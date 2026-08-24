@@ -58,9 +58,11 @@ Animate the logo as a spinning 2.5D relief before printing the static output.
 is
 .BR x ,
 .BR y ,
-or
 .B xy
-(default). The animation needs a terminal on both standard input and standard
+(default), or
+.BR z ,
+which turns the logo clockwise in the plane of the screen like a wheel facing
+the viewer. The animation needs a terminal on both standard input and standard
 output; otherwise it is skipped silently.
 .TP
 .BI \-\-spin\-speed " N"
@@ -241,6 +243,55 @@ and
 .PP
 Counts are taken from local package database state only; language-specific
 package managers are intentionally ignored.
+.SH CUSTOM LOGOS
+A logo name is normalized before lookup: it is lower-cased and any hyphens
+or spaces become underscores.  With
+.B logo
+set to
+.BR auto
+(the default) the running distribution's ID is used, for example
+.B arch
+on Arch Linux; otherwise the name given to
+.BI \-l ", " \-\-logo
+is used.
+.PP
+If the normalized name does not match a built-in logo, a plain-text file
+of the same name is read from the ASCII logo directory.  By default the
+directory is
+.IR /usr/local/share/shitfetch/ascii
+in source builds, or
+.IR /usr/share/shitfetch/ascii
+in packaged installs; it is overridable with the
+.B asciiDir
+configuration key (see
+.BR shitfetch (5)).
+The directory is not created by the install, so create it yourself before
+adding logo files.  Each line of the file is printed as one row of the
+logo.
+.PP
+Colors are applied per glyph.  A row starts in the first slot of the
+logo's nine-color palette; inline markers switch slots:
+.B $1
+through
+.B $9
+select the corresponding slot for the following glyphs on that row, and
+.B $$
+renders a literal dollar sign.  For a logo name without a built-in
+palette the default slots are 1 white, 2 cyan, 3 green, 4 blue,
+5 magenta, 6 red, 7 yellow, 8 bright black, and 9 bright white.
+.PP
+To color the art exactly as you like, embed ANSI escape sequences
+directly in the file: they are passed through to the terminal unchanged,
+so a glyph preceded by the bytes
+.I ESC[31m
+is rendered red whatever the palette.  The
+.B \-\-spin
+animation shades the logo from the palette instead and ignores embedded
+escapes.
+.PP
+If the requested name matches neither a built-in logo nor a file, the
+distribution's own art is used instead; if that is missing too, no logo
+is printed.
 .SH FILES
 .TP
 .B ~/.config/shitfetch/config.jsonc

@@ -32,7 +32,15 @@ Boolean. Enables or disables the ANSI color block.
 String. Separator between keys and values.
 .TP
 .B asciiDir
-String. Override the ASCII logo directory.
+String. Override the directory where custom logo files are read from.  By
+default the directory is
+.IR /usr/share/shitfetch/ascii
+for packaged installs, or
+.IR /usr/local/share/shitfetch/ascii
+for source builds.  The directory is not created on install, so create it
+yourself before adding logo files.  See
+.B LOGO FILES
+below for the file naming and format.
 .TP
 .B colors
 Object. Global color selection.
@@ -167,8 +175,11 @@ Boolean. Runs the animation before the static output.
 String.
 .BR x ,
 .BR y ,
+.BR xy ,
 or
-.BR xy .
+.BR z .
+.B z
+turns the logo clockwise in the plane of the screen.
 .TP
 .B light
 String. One of
@@ -214,6 +225,36 @@ Integer. Target frame rate, 1 to 120.
 String. Shading ramp from darkest to brightest, used by the
 .B ascii
 shading mode.
+.SH LOGO FILES
+Custom logo files are looked up in the ASCII logo directory (see
+.BR asciiDir ),
+one file per logo.  The file name is the normalized logo name: lower-cased,
+with hyphens and spaces replaced by underscores.  If the directory does not
+exist yet, create it before adding logo files.  Built-in logos take
+precedence over files.
+.PP
+Logo files are plain text, one row per line.  A row starts in the first
+slot of the logo palette.  Inline markers switch colors:
+.TP
+.B $1 ... $9
+Switch following glyphs on the row to the given slot (1-9) of the logo
+palette.
+.TP
+.B $$
+Render a literal dollar sign.
+.PP
+For a logo name without a built-in palette the default slots are 1 white,
+2 cyan, 3 green, 4 blue, 5 magenta, 6 red, 7 yellow, 8 bright black, and
+9 bright white.
+.PP
+For full color control, embed ANSI escape sequences directly in the art:
+they are passed through to the terminal unchanged, so a glyph preceded by
+the bytes
+.I ESC[31m
+is rendered red regardless of the palette.  The
+.B spin
+animation shades the logo from the palette instead and ignores embedded
+escapes.
 .SH EXAMPLE
 .nf
 {

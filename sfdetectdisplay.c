@@ -18,8 +18,11 @@
 #else
 #include <fcntl.h>
 #include <unistd.h>
+#include <dirent.h>
+#ifdef HAVE_LIBDRM
 #include <xf86drm.h>
 #include <xf86drmMode.h>
+#endif
 #endif
 
 #ifdef _WIN32
@@ -178,6 +181,7 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 }
 #else
 
+#ifdef HAVE_LIBDRM
 static void
 get_monitor_name(const unsigned char *edid, char *out, size_t cap)
 {
@@ -251,24 +255,86 @@ pick_connector_mode(drmModeConnector *conn)
 
 	return fallback;
 }
+#endif
+
+/* No /dev/dri access (e.g. Termux app): read the connector modes straight from
+   sysfs, which is world-readable and needs no root. */
+static void
+detect_display_sysfs(char *id, size_t id_cap, char *out, size_t cap)
+{
+	DIR *drmdir = opendir("/sys/class/drm");
+
+	if (drmdir == NULL)
+		return;
+	while (out[0] == '\0') {
+		struct dirent *ent = readdir(drmdir);
+
+		if (ent == NULL)
+			break;
+		if (strncmp(ent->d_name, "card", 4) != 0)
+			continue;
+		{
+			char path[SHITFETCH_MAX_PATH];
+			char status[16];
+			FILE *mf;
+			char mode[64];
+			int w = 0;
+			int h = 0;
+
+			snprintf(path, sizeof(path), "/sys/class/drm/%s/status", ent->d_name);
+			read_first_line(path, status, sizeof(status));
+			if (strcmp(status, "connected") != 0)
+				continue;
+			snprintf(path, sizeof(path), "/sys/class/drm/%s/modes", ent->d_name);
+			mf = fopen(path, "r");
+			if (mf == NULL)
+				continue;
+			if (fgets(mode, sizeof(mode), mf) != NULL) {
+				char *dash;
+
+				shitfetch_trim(mode);
+				if (sscanf(mode, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+					dash = strchr(ent->d_name, '-');
+					if (dash != NULL && id[0] == '\0')
+						snprintf(id, id_cap, "%s", dash + 1);
+					snprintf(out, cap, "%dx%d", w, h);
+				}
+			}
+			fclose(mf);
+		}
+	}
+	closedir(drmdir);
+}
 
 void
 detect_display(char *id, size_t id_cap, char *out, size_t cap)
 {
-	int fd;
-	drmModeRes *res;
-	drmModeConnector *conn;
-	drmModeEncoder *enc;
-	drmModeCrtc *crtc;
-	int i;
-	bool found = false;
-	char card_path[64];
-
 	id[0] = '\0';
 	out[0] = '\0';
 
-	for (int card_idx = 0; card_idx < 8; card_idx++) {
-		snprintf(card_path, sizeof(card_path), "/dev/dri/card%d", card_idx);
+	if (shitfetch_is_android()) {
+		char vs[64];
+		int w = 0;
+		int h = 0;
+
+		read_first_line("/sys/class/graphics/fb0/virtual_size", vs, sizeof(vs));
+		if (vs[0] != '\0' &&
+		    (sscanf(vs, "%d,%d", &w, &h) == 2 || sscanf(vs, "%d %d", &w, &h) == 2) &&
+		    w > 0 && h > 0) {
+			snprintf(out, cap, "%dx%d", w, h);
+			return;
+		}
+	}
+
+#ifdef HAVE_LIBDRM
+	{
+		char card_path[64];
+
+		for (int card_idx = 0; card_idx < 8 && out[0] == '\0'; card_idx++) {
+			int fd;
+			drmModeRes *res;
+
+			snprintf(card_path, sizeof(card_path), "/dev/dri/card%d", card_idx);
 		fd = open(card_path, O_RDONLY | O_CLOEXEC);
 		if (fd < 0) continue;
 
@@ -278,8 +344,9 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 			continue;
 		}
 
-		for (i = 0; i < res->count_connectors; i++) {
-			conn = drmModeGetConnector(fd, res->connectors[i]);
+		for (int i = 0; i < res->count_connectors && out[0] == '\0'; i++) {
+			drmModeConnector *conn = drmModeGetConnector(fd, res->connectors[i]);
+
 			if (!conn) continue;
 
 			if (conn->connection == DRM_MODE_CONNECTED) {
@@ -291,14 +358,15 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 					"TV", "eDP", "VIRTUAL", "DSI", "DPI", "Writeback",
 					"SPI", "USB"
 				};
+				drmModePropertyBlobPtr edid_blob = NULL;
+
 				if (conn->connector_type < sizeof(connector_names)/sizeof(connector_names[0]))
 					connector_name = connector_names[conn->connector_type];
-
 				snprintf(id, id_cap, "%s-%d", connector_name, conn->connector_type_id);
 
-				drmModePropertyBlobPtr edid_blob = NULL;
 				for (int j = 0; j < conn->count_props; j++) {
 					drmModePropertyPtr prop = drmModeGetProperty(fd, conn->props[j]);
+
 					if (prop) {
 						if (strcmp(prop->name, "EDID") == 0) {
 							edid_blob = drmModeGetPropertyBlob(fd, conn->prop_values[j]);
@@ -310,21 +378,25 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 				}
 				if (edid_blob) {
 					char monitor_name[64];
+
 					get_monitor_name((const unsigned char *)edid_blob->data, monitor_name, sizeof(monitor_name));
-					if (monitor_name[0] != '\0') {
+					if (monitor_name[0] != '\0')
 						snprintf(id, id_cap, "%s", monitor_name);
-					}
 					drmModeFreePropertyBlob(edid_blob);
 				}
 
-				enc = drmModeGetEncoder(fd, conn->encoder_id);
-				if (enc) {
-					crtc = drmModeGetCrtc(fd, enc->crtc_id);
-					if (crtc != NULL && crtc->mode_valid)
-						format_display_mode(&crtc->mode, conn, out, cap);
-					if (crtc != NULL)
-						drmModeFreeCrtc(crtc);
-					drmModeFreeEncoder(enc);
+				{
+					drmModeEncoder *enc = drmModeGetEncoder(fd, conn->encoder_id);
+
+					if (enc) {
+						drmModeCrtc *crtc = drmModeGetCrtc(fd, enc->crtc_id);
+
+						if (crtc != NULL && crtc->mode_valid)
+							format_display_mode(&crtc->mode, conn, out, cap);
+						if (crtc != NULL)
+							drmModeFreeCrtc(crtc);
+						drmModeFreeEncoder(enc);
+					}
 				}
 				if (out[0] == '\0') {
 					const drmModeModeInfo *mode = pick_connector_mode(conn);
@@ -333,17 +405,19 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 						format_display_mode(mode, conn, out, cap);
 				}
 				drmModeFreeConnector(conn);
-				found = true;
 				break;
 			}
 			drmModeFreeConnector(conn);
 		}
-		drmModeFreeResources(res);
-		close(fd);
-		if (found) break;
+			drmModeFreeResources(res);
+			close(fd);
+		}
 	}
+#endif
 
-	if (!found)
+	if (out[0] == '\0')
+		detect_display_sysfs(id, id_cap, out, cap);
+	if (out[0] == '\0')
 		snprintf(out, cap, "unknown");
 }
 #endif

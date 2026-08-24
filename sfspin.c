@@ -594,6 +594,9 @@ shitfetch_spin_parse_axis(const char *value, enum shitfetch_spin_axis *out)
 		*out = SHITFETCH_SPIN_AXIS_Y;
 	else if (strcmp(value, "xy") == 0 || strcmp(value, "yx") == 0 || strcmp(value, "both") == 0)
 		*out = SHITFETCH_SPIN_AXIS_XY;
+	else if (strcmp(value, "z") == 0 || strcmp(value, "cw") == 0 ||
+		strcmp(value, "clockwise") == 0)
+		*out = SHITFETCH_SPIN_AXIS_Z;
 	else
 		return false;
 	return true;
@@ -650,7 +653,8 @@ shitfetch_spin_parse_shade(const char *value, enum shitfetch_spin_shade *out)
 void
 shitfetch_spin_clamp(struct shitfetch_spin *spin)
 {
-	if (spin->axis != SHITFETCH_SPIN_AXIS_X && spin->axis != SHITFETCH_SPIN_AXIS_Y)
+	if (spin->axis != SHITFETCH_SPIN_AXIS_X && spin->axis != SHITFETCH_SPIN_AXIS_Y &&
+		spin->axis != SHITFETCH_SPIN_AXIS_Z)
 		spin->axis = SHITFETCH_SPIN_AXIS_XY;
 	if ((int)spin->light < 0 || (int)spin->light > 8)
 		spin->light = SHITFETCH_SPIN_LIGHT_TOP_LEFT;
@@ -775,7 +779,8 @@ frame_alloc(struct spin_frame *f, int cols, int rows, enum shitfetch_spin_shade 
    is never dithered, so a silhouette edge keeps the exact subpixel it landed on. */
 static void
 render_frame(struct spin_frame *f, const struct spin_model *model,
-	const struct shitfetch_spin *spin, float angle_x, float angle_y, float cam, float k1)
+	const struct shitfetch_spin *spin, float angle_x, float angle_y, float angle_z,
+	float cam, float k1)
 {
 	bool sub = f->sub_x > 1 || f->sub_y > 1;
 	int width = f->cols * f->sub_x;
@@ -786,6 +791,8 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 	float cosx = cosf(angle_x);
 	float siny = sinf(angle_y);
 	float cosy = cosf(angle_y);
+	float sinz = sinf(angle_z);
+	float cosz = cosf(angle_z);
 	float cx = (float)width * 0.5f;
 	float cy = (float)height * 0.5f;
 	float fx = (float)f->sub_x;
@@ -813,14 +820,20 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 
 	for (i = 0; i < model->count; i++) {
 		const struct spin_point *p = &model->points[i];
-		float y1 = p->y * cosx - p->z * sinx;
-		float z1 = p->y * sinx + p->z * cosx;
-		float x2 = p->x * cosy + z1 * siny;
-		float z2 = -p->x * siny + z1 * cosy;
-		float ny1 = p->ny * cosx - p->nz * sinx;
-		float nz1 = p->ny * sinx + p->nz * cosx;
-		float nx2 = p->nx * cosy + nz1 * siny;
-		float nz2 = -p->nx * siny + nz1 * cosy;
+		/* Clockwise in-plane turn first: the logo spins like a wheel facing the
+		   camera, then the x/y tumbles tilt the disc if those axes are also on. */
+		float xr = p->x * cosz + p->y * sinz;
+		float yr = p->y * cosz - p->x * sinz;
+		float nxr = p->nx * cosz + p->ny * sinz;
+		float nyr = p->ny * cosz - p->nx * sinz;
+		float y1 = yr * cosx - p->z * sinx;
+		float z1 = yr * sinx + p->z * cosx;
+		float x2 = xr * cosy + z1 * siny;
+		float z2 = -xr * siny + z1 * cosy;
+		float ny1 = nyr * cosx - p->nz * sinx;
+		float nz1 = nyr * sinx + p->nz * cosx;
+		float nx2 = nxr * cosy + nz1 * siny;
+		float nz2 = -nxr * siny + nz1 * cosy;
 		float denom = z2 + cam;
 		float ooz;
 		float ndotl;
@@ -1200,14 +1213,26 @@ relayout(struct spin_frame *frame, char **out, size_t *out_cap,
 
 /* Largest projection scale that still keeps the cloud inside the relief box at its closest
    approach to the camera. Both extents are widened by the Z extent because rotation swaps
-   depth into width and height; --spin-size is already folded into the box dimensions. */
+   depth into width and height, and by the x/y diagonal when the logo turns in-plane — that
+   turn shrinks the scale instead of growing the box, so the relief keeps its place next to
+   the info panel; --spin-size is already folded into the box dimensions. */
 static float
-projection_scale(const struct spin_model *model, int cols, int rows, float cam)
+projection_scale(const struct spin_model *model, int cols, int rows, float cam,
+	enum shitfetch_spin_axis axis)
 {
 	float wide = sqrtf(model->ext_x * model->ext_x + model->ext_z * model->ext_z);
 	float tall = sqrtf(model->ext_y * model->ext_y + model->ext_z * model->ext_z);
 	float front = cam - model->radius;
 	float fit;
+
+	if ((axis & SHITFETCH_SPIN_AXIS_Z) != 0) {
+		float diag = sqrtf(model->ext_x * model->ext_x + model->ext_y * model->ext_y);
+
+		if (diag > wide)
+			wide = diag;
+		if (diag > tall)
+			tall = diag;
+	}
 
 	if (wide < 1e-3f)
 		wide = 1e-3f;
@@ -1240,6 +1265,7 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 	long frame_no = 0;
 	float angle_x = 0.0f;
 	float angle_y = 0.0f;
+	float angle_z = 0.0f;
 	float cam;
 	float k1 = 1.0f;
 	double last;
@@ -1294,9 +1320,9 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 					break;
 				}
 				panel_w = side_width(side, visible_side);
-				k1 = projection_scale(&model, frame.cols, frame.rows, cam);
+				k1 = projection_scale(&model, frame.cols, frame.rows, cam, spin.axis);
 			}
-			render_frame(&frame, &model, &spin, angle_x, angle_y, cam, k1);
+			render_frame(&frame, &model, &spin, angle_x, angle_y, angle_z, cam, k1);
 			len = serialize(&frame, &grid, side, visible_side, out, out_cap, g_block_rows);
 			emit(out, len);
 			g_block_rows = frame.rows;
@@ -1323,6 +1349,8 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 				angle_x = fmodf(angle_x + spin.speed * (float)dt, 6.283185307f);
 			if ((spin.axis & SHITFETCH_SPIN_AXIS_Y) != 0)
 				angle_y = fmodf(angle_y + spin.speed * (float)dt, 6.283185307f);
+			if ((spin.axis & SHITFETCH_SPIN_AXIS_Z) != 0)
+				angle_z = fmodf(angle_z + spin.speed * (float)dt, 6.283185307f);
 			sleep_seconds(last + target - now_seconds());
 		}
 	}

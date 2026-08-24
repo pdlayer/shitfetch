@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <locale.h>
 #ifdef _WIN32
@@ -34,6 +35,9 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 #endif
 
 void
@@ -475,6 +479,10 @@ detect_dewm_from_env(void)
 		return "Wayfire";
 	if (getenv("LABWC_PID") != NULL)
 		return "labwc";
+	if (getenv("I3SOCK") != NULL)
+		return "i3";
+	if (getenv("BSPWM_SOCKET") != NULL)
+		return "bspwm";
 
 	desktop_env = getenv("XDG_CURRENT_DESKTOP");
 	if (desktop_env != NULL) {
@@ -582,6 +590,90 @@ read_os_release_fields(const char *path, char *id, size_t id_cap, char *name, si
 	fclose(fp);
 }
 
+bool
+shitfetch_is_android(void)
+{
+	struct utsname u;
+
+	if (shitfetch_file_exists("/system/build.prop"))
+		return true;
+	if (uname(&u) == 0 && strstr(u.release, "android") != NULL)
+		return true;
+	if (getenv("PREFIX") != NULL && strstr(getenv("PREFIX"), "com.termux") != NULL)
+		return true;
+	return false;
+}
+
+/* Android properties live in build.prop files scattered across the read-only
+   partitions; /system has the OS-level ones. Returns the last found value. */
+static bool
+read_android_build_prop(const char *prop, char *out, size_t cap)
+{
+	static const char *paths[] = {
+		"/system/build.prop",
+		"/vendor/build.prop",
+		"/product/build.prop",
+		"/system_ext/build.prop",
+		"/odm/build.prop",
+	};
+	size_t len;
+	size_t i;
+
+	if (out == NULL || cap == 0 || prop == NULL)
+		return false;
+	out[0] = '\0';
+	len = strlen(prop);
+	for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+		FILE *fp;
+		char line[512];
+
+		fp = fopen(paths[i], "r");
+		if (fp == NULL)
+			continue;
+		while (fgets(line, sizeof(line), fp) != NULL) {
+			if (strncmp(line, prop, len) == 0 && line[len] == '=') {
+				char *value = line + len + 1;
+
+				shitfetch_trim(value);
+				snprintf(out, cap, "%s", value);
+				fclose(fp);
+				return out[0] != '\0';
+			}
+		}
+		fclose(fp);
+	}
+	return false;
+}
+
+bool
+shitfetch_android_prop(const char *name, char *out, size_t cap)
+{
+	if (out == NULL || cap == 0 || name == NULL)
+		return false;
+	out[0] = '\0';
+#ifdef __ANDROID__
+	if (__system_property_get(name, out) > 0)
+		return true;
+#endif
+	/* Termux builds may not define __ANDROID__; the getprop tool talks to the
+	   same property service and needs no root. */
+	{
+		char cmd[256];
+		FILE *fp;
+
+		snprintf(cmd, sizeof(cmd), "getprop %s", name);
+		fp = popen(cmd, "r");
+		if (fp != NULL) {
+			if (fgets(out, (int)cap, fp) != NULL)
+				shitfetch_trim(out);
+			pclose(fp);
+			if (out[0] != '\0')
+				return true;
+		}
+	}
+	return read_android_build_prop(name, out, cap);
+}
+
 static void
 read_os_release(char *id, size_t id_cap, char *pretty, size_t pretty_cap)
 {
@@ -593,6 +685,27 @@ read_os_release(char *id, size_t id_cap, char *pretty, size_t pretty_cap)
 
 	id[0] = '\0';
 	pretty[0] = '\0';
+
+	if (shitfetch_is_android()) {
+		char model[128];
+		char release[64];
+
+		model[0] = '\0';
+		release[0] = '\0';
+		shitfetch_android_prop("ro.build.version.release", release, sizeof(release));
+		shitfetch_android_prop("ro.product.model", model, sizeof(model));
+		snprintf(id, id_cap, "android");
+		if (release[0] != '\0' && model[0] != '\0')
+			snprintf(pretty, pretty_cap, "Android %s (%s)", release, model);
+		else if (release[0] != '\0')
+			snprintf(pretty, pretty_cap, "Android %s", release);
+		else if (model[0] != '\0')
+			snprintf(pretty, pretty_cap, "Android (%s)", model);
+		else
+			snprintf(pretty, pretty_cap, "Android");
+		return;
+	}
+
 	name[0] = '\0';
 	version_id[0] = '\0';
 	read_os_release_fields("/etc/os-release", id, id_cap, name, sizeof(name), version_id, sizeof(version_id));
@@ -801,7 +914,15 @@ detect_init(char *out, size_t cap)
 			snprintf(out, cap, "OpenRC");
 			return;
 		}
+		if (shitfetch_is_android()) {
+			snprintf(out, cap, "Android init");
+			return;
+		}
 		snprintf(out, cap, "%s", generic);
+		return;
+	}
+	if (shitfetch_is_android()) {
+		snprintf(out, cap, "Android init");
 		return;
 	}
 	snprintf(out, cap, "unknown");
@@ -813,9 +934,28 @@ detect_shell(char *out, size_t cap)
 	const char *shell;
 
 	shell = getenv("SHELL");
-	if (shell == NULL || shell[0] == '\0')
-		shell = "unknown";
-	shitfetch_basename(shell, out, cap);
+	if (shell != NULL && shell[0] != '\0') {
+		shitfetch_basename(shell, out, cap);
+		return;
+	}
+	/* sudo and other wrappers clear $SHELL; walk the parent chain for the shell. */
+	{
+		pid_t walk_pid = getppid();
+		pid_t next_ppid;
+		char comm[256];
+		int i;
+
+		for (i = 0; i < 24 && walk_pid > 1; i++) {
+			if (read_proc_stat(walk_pid, comm, sizeof(comm), &next_ppid) != 0 || comm[0] == '\0')
+				break;
+			if (is_shell_name(comm)) {
+				snprintf(out, cap, "%s", comm);
+				return;
+			}
+			walk_pid = next_ppid;
+		}
+	}
+	snprintf(out, cap, "unknown");
 }
 
 static void
@@ -852,10 +992,6 @@ detect_dewm(char *out, size_t cap)
 			snprintf(out, cap, "%s (%s)", desktop_name, session_type);
 		else
 			snprintf(out, cap, "%s", desktop_name);
-		return;
-	}
-	if (session_type != NULL && session_type[0] != '\0') {
-		snprintf(out, cap, "%s", session_type);
 		return;
 	}
 
@@ -904,12 +1040,21 @@ detect_dewm(char *out, size_t cap)
 		return;
 	}
 
+	if (session_type != NULL && session_type[0] != '\0') {
+		snprintf(out, cap, "%s", session_type);
+		return;
+	}
+
 	if (getenv("WAYLAND_DISPLAY") != NULL) {
 		snprintf(out, cap, "Wayland");
 		return;
 	}
 	if (getenv("DISPLAY") != NULL) {
 		snprintf(out, cap, "X11");
+		return;
+	}
+	if (shitfetch_is_android()) {
+		snprintf(out, cap, "WindowManager (SurfaceFlinger)");
 		return;
 	}
 	snprintf(out, cap, "unknown");
@@ -922,6 +1067,7 @@ detect_term(char *out, size_t cap)
 	const char *e;
 	const char *term;
 	const char *est_tty;
+	const char *tv;
 	pid_t walk_pid;
 	pid_t next_ppid;
 	char comm[256];
@@ -931,6 +1077,12 @@ detect_term(char *out, size_t cap)
 	est_tty = getenv("EST_TTY");
 	if (est_tty != NULL && est_tty[0] != '\0') {
 		snprintf(out, cap, "est");
+		return;
+	}
+
+	tv = getenv("TERMUX_VERSION");
+	if (tv != NULL && tv[0] != '\0') {
+		snprintf(out, cap, "Termux %s", tv);
 		return;
 	}
 
@@ -983,11 +1135,227 @@ detect_term(char *out, size_t cap)
 		walk_pid = next_ppid;
 	}
 	if (first_term[0] != '\0') {
-		snprintf(out, cap, "%s", first_term);
+		if (strcmp(first_term, "com.termux") == 0)
+			snprintf(out, cap, "Termux");
+		else
+			snprintf(out, cap, "%s", first_term);
 		return;
 	}
 
 	snprintf(out, cap, "unknown");
+}
+
+static const char *
+arm_cpu_part_name(unsigned int part)
+{
+	switch (part) {
+	case 0xd03: return "Cortex-A53";
+	case 0xd04: return "Cortex-A35";
+	case 0xd05: return "Cortex-A55";
+	case 0xd07: return "Cortex-A57";
+	case 0xd08: return "Cortex-A72";
+	case 0xd09: return "Cortex-A73";
+	case 0xd0a: return "Cortex-A75";
+	case 0xd0b: return "Cortex-A76";
+	case 0xd0d: return "Cortex-A77";
+	case 0xd40: return "Cortex-A78AE";
+	case 0xd41: return "Cortex-A78";
+	case 0xd42: return "Cortex-A78AE";
+	case 0xd44: return "Cortex-X1";
+	case 0xd45: return "Cortex-A710";
+	case 0xd46: return "Cortex-A510";
+	case 0xd47: return "Cortex-A710";
+	case 0xd48: return "Cortex-X2";
+	case 0xd49: return "Cortex-X1C";
+	case 0xd4d: return "Cortex-A715";
+	case 0xd4e: return "Cortex-X3";
+	case 0xd80: return "Cortex-A520";
+	case 0xd81: return "Cortex-A720";
+	case 0xd82: return "Cortex-X4";
+	case 0x800: return "Kryo 260 Gold";
+	case 0x801: return "Kryo 260 Silver";
+	case 0x802: return "Kryo 280 Gold";
+	case 0x803: return "Kryo 280 Silver";
+	case 0x804: return "Kryo 385 Gold";
+	case 0x805: return "Kryo 385 Silver";
+	case 0x806: return "Kryo 485 Gold";
+	case 0x807: return "Kryo 468";
+	case 0x808: return "Kryo 460 Gold";
+	case 0x809: return "Kryo 460 Silver";
+	case 0xc00: return "Kryo 485 Gold";
+	case 0xc01: return "Kryo 485 Silver";
+	case 0xf00: return "Kryo 495 Gold";
+	case 0xf01: return "Kryo 495 Silver";
+	default:
+		return NULL;
+	}
+}
+
+static const char *
+arm_implementer_name(unsigned int impl)
+{
+	switch (impl) {
+	case 0x41: return "ARM";
+	case 0x42: return "Broadcom";
+	case 0x43: return "Cavium";
+	case 0x44: return "NXP";
+	case 0x48: return "HiSilicon";
+	case 0x4e: return "NVIDIA";
+	case 0x51: return "Qualcomm";
+	case 0x53: return "Samsung";
+	case 0x56: return "Marvell";
+	case 0x69: return "Intel";
+	case 0xc0: return "Ampere";
+	default:
+		return NULL;
+	}
+}
+
+static void
+append_arm_cpu(char *buf, size_t cap, const char *vendor, const char *name)
+{
+	size_t len;
+
+	if (buf == NULL || cap == 0)
+		return;
+	len = strlen(buf);
+	if (len == 0) {
+		if (vendor != NULL && strcmp(vendor, "ARM") != 0)
+			snprintf(buf, cap, "%s %s", vendor, name);
+		else
+			snprintf(buf, cap, "%s", name);
+		return;
+	}
+	snprintf(buf + len, cap - len, " / %s%s%s",
+		vendor != NULL && strcmp(vendor, "ARM") != 0 ? vendor : "",
+		vendor != NULL && strcmp(vendor, "ARM") != 0 ? " " : "",
+		name);
+}
+
+static const char *
+soc_qualcomm_name(unsigned int code)
+{
+	switch (code) {
+	case 8845: return "8 Gen 5";
+	case 8850: return "8 Elite Gen 5";
+	case 8735: return "8s Gen 4";
+	case 8750: return "8 Elite";
+	case 8635: return "8s Gen 3";
+	case 8650: return "8 Gen 3";
+	case 8550: return "8 Gen 2";
+	case 8475: return "8+ Gen 1";
+	case 8450: return "8 Gen 1";
+	case 7750: return "7 Gen 4";
+	case 7675: return "7+ Gen 3";
+	case 7635: return "7s Gen 3";
+	case 7550: return "7 Gen 3";
+	case 7475: return "7+ Gen 2";
+	case 7435: return "7s Gen 2";
+	case 7450: return "7 Gen 1";
+	case 6650: return "6 Gen 4";
+	case 6375: return "6s Gen 3";
+	case 6475: return "6 Gen 3";
+	case 6115: return "6s Gen 1";
+	case 6450: return "6 Gen 1";
+	case 4635: return "4s Gen 2";
+	case 4450: return "4 Gen 2";
+	case 4375: return "4 Gen 1";
+	default: return NULL;
+	}
+}
+
+static const char *
+soc_mediatek_name(unsigned int code)
+{
+	switch (code) {
+	case 6993: return "9500";
+	case 6991: return "9400";
+	case 6989:
+	case 8796: return "9300";
+	case 6985: return "9200";
+	case 6983:
+	case 8798: return "9000";
+	case 6899: return "8400";
+	case 6897:
+	case 8792: return "8300";
+	case 6896: return "8200";
+	case 8795: return "8100";
+	case 6895: return "8000";
+	case 6878: return "7300";
+	case 6877: return "900";
+	default: return NULL;
+	}
+}
+
+static const char *
+soc_exynos_name(unsigned int code)
+{
+	switch (code) {
+	case 9965: return "2600";
+	case 9955: return "2500";
+	case 9945: return "2400";
+	case 9925: return "2200";
+	case 9840: return "2100";
+	case 8855: return "1580";
+	case 8845: return "1480";
+	case 8835: return "1380";
+	case 8535: return "1330";
+	case 8825: return "1280";
+	case 9815: return "1080";
+	case 9830: return "990";
+	case 9630: return "980";
+	case 8805: return "880";
+	case 3830: return "850";
+	default: return NULL;
+	}
+}
+
+static void
+android_soc_pretty(const char *soc, const char *manufacturer, char *out, size_t cap)
+{
+	unsigned int code;
+	const char *name = NULL;
+
+	if (out == NULL || cap == 0)
+		return;
+	out[0] = '\0';
+	if (soc == NULL || soc[0] == '\0')
+		return;
+
+	if (strncmp(soc, "SM", 2) == 0 && isdigit((unsigned char)soc[2])) {
+		code = (unsigned int)strtoul(soc + 2, NULL, 10);
+		name = soc_qualcomm_name(code);
+		if (name != NULL) {
+			snprintf(out, cap, "Qualcomm Snapdragon %s [%s]", name, soc);
+			return;
+		}
+	} else if (strncmp(soc, "MT", 2) == 0 && isdigit((unsigned char)soc[2])) {
+		code = (unsigned int)strtoul(soc + 2, NULL, 10);
+		name = soc_mediatek_name(code);
+		if (name != NULL) {
+			snprintf(out, cap, "MediaTek Dimensity %s [%s]", name, soc);
+			return;
+		}
+	} else if ((soc[0] == 's' || soc[0] == 'S') && soc[1] == '5' &&
+	    (soc[2] == 'e' || soc[2] == 'E')) {
+		code = (unsigned int)strtoul(soc + 3, NULL, 10);
+		name = soc_exynos_name(code);
+		if (name != NULL) {
+			snprintf(out, cap, "Samsung Exynos %s [%s]", name, soc);
+			return;
+		}
+	}
+
+	if (manufacturer != NULL && manufacturer[0] != '\0' &&
+	    strcmp(manufacturer, "unknown") != 0) {
+		if (strcasecmp(manufacturer, "MediaTek") == 0 || strcasecmp(manufacturer, "MTK") == 0)
+			snprintf(out, cap, "MediaTek %s", soc);
+		else if (strcasecmp(manufacturer, "QTI") == 0 || strcasecmp(manufacturer, "Qualcomm") == 0)
+			snprintf(out, cap, "Qualcomm %s", soc);
+		else
+			snprintf(out, cap, "%s %s", manufacturer, soc);
+	} else
+		snprintf(out, cap, "%s", soc);
 }
 
 static void
@@ -995,27 +1363,112 @@ detect_cpu(char *out, size_t cap)
 {
 	FILE *fp;
 	char line[512];
+	char hardware[256] = "";
+	char processor[256] = "";
+	char arm_cpus[256] = "";
+	char soc[128];
+	unsigned int arm_seen[8];
+	unsigned int implementer = 0;
+	const char *impl_name = NULL;
+	size_t seen_count = 0;
+	size_t i;
 
 	out[0] = '\0';
-	fp = fopen("/proc/cpuinfo", "r");
-	if (fp == NULL)
-		return;
 
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		char *value;
+	/* Phones don't report a useful "model name" in /proc/cpuinfo; the SoC is the
+	   real value and it wins over the generic core parts. Read via the property
+	   service so it works without root and without file permissions. */
+	if (shitfetch_is_android()) {
+		char manu[64];
+		char dt[128];
 
-		if (strncmp(line, "model name", 10) != 0)
-			continue;
-		value = strchr(line, ':');
-		if (value == NULL)
-			continue;
-		value++;
-		shitfetch_trim(value);
-		snprintf(out, cap, "%s", value);
-		break;
+		soc[0] = '\0';
+		manu[0] = '\0';
+		shitfetch_android_prop("ro.soc.manufacturer", manu, sizeof(manu));
+		if (!shitfetch_android_prop("ro.soc.model", soc, sizeof(soc)) &&
+		    !shitfetch_android_prop("ro.board.platform", soc, sizeof(soc)))
+			shitfetch_android_prop("ro.product.board", soc, sizeof(soc));
+
+		if (soc[0] == '\0') {
+			/* Properties missing (custom ROM): the device tree compatible string
+			   is readable without root and carries "qcom,sm8550" style names. */
+			read_first_line("/sys/firmware/devicetree/base/compatible", dt, sizeof(dt));
+			if (dt[0] != '\0') {
+				char *comma = strchr(dt, ',');
+
+				if (comma != NULL) {
+					*comma = '\0';
+					if (manu[0] == '\0') {
+						if (strcmp(dt, "qcom") == 0)
+							snprintf(manu, sizeof(manu), "Qualcomm");
+						else if (strcmp(dt, "mediatek") == 0)
+							snprintf(manu, sizeof(manu), "MediaTek");
+						else if (strcmp(dt, "samsung") == 0)
+							snprintf(manu, sizeof(manu), "Samsung");
+						else {
+							snprintf(manu, sizeof(manu), "%s", dt);
+							manu[0] = (char)toupper((unsigned char)manu[0]);
+						}
+					}
+					snprintf(soc, sizeof(soc), "%s", comma + 1);
+				}
+			}
+		}
+
+		if (soc[0] != '\0') {
+			android_soc_pretty(soc, manu, out, cap);
+			return;
+		}
 	}
 
-	fclose(fp);
+	fp = fopen("/proc/cpuinfo", "r");
+	if (fp != NULL) {
+		while (fgets(line, sizeof(line), fp) != NULL) {
+			char *value = strchr(line, ':');
+
+			if (value == NULL)
+				continue;
+			value++;
+			shitfetch_trim(value);
+			if (out[0] == '\0' && strncmp(line, "model name", 10) == 0)
+				snprintf(out, cap, "%s", value);
+			else if (hardware[0] == '\0' && strncmp(line, "Hardware", 8) == 0)
+				snprintf(hardware, sizeof(hardware), "%s", value);
+			else if (processor[0] == '\0' && strncmp(line, "Processor", 9) == 0)
+				snprintf(processor, sizeof(processor), "%s", value);
+			else if (strncmp(line, "CPU implementer", 15) == 0)
+				implementer = (unsigned int)strtoul(value, NULL, 16);
+			else if (strncmp(line, "CPU part", 8) == 0) {
+				unsigned int part = (unsigned int)strtoul(value, NULL, 16);
+				const char *name = arm_cpu_part_name(part);
+
+				if (name != NULL && seen_count < 8) {
+					bool dup = false;
+
+					for (i = 0; i < seen_count; i++) {
+						if (arm_seen[i] == part) {
+							dup = true;
+							break;
+						}
+					}
+					if (!dup) {
+						arm_seen[seen_count++] = part;
+						append_arm_cpu(arm_cpus, sizeof(arm_cpus), impl_name, name);
+					}
+				}
+			}
+			if (impl_name == NULL && implementer != 0)
+				impl_name = arm_implementer_name(implementer);
+		}
+		fclose(fp);
+	}
+
+	if (out[0] == '\0' && arm_cpus[0] != '\0')
+		snprintf(out, cap, "%s", arm_cpus);
+	if (out[0] == '\0' && hardware[0] != '\0')
+		snprintf(out, cap, "%s", hardware);
+	if (out[0] == '\0' && processor[0] != '\0')
+		snprintf(out, cap, "%s", processor);
 	if (out[0] == '\0')
 		snprintf(out, cap, "unknown");
 }
@@ -1098,6 +1551,33 @@ detect_host(char *out, size_t cap)
 	char hostname[128];
 	bool board_vendor_ok;
 	bool board_name_ok;
+
+	if (shitfetch_is_android()) {
+		char vendor[128];
+		char name[128];
+		char brand[128];
+
+		vendor[0] = '\0';
+		name[0] = '\0';
+		brand[0] = '\0';
+		shitfetch_android_prop("ro.product.manufacturer", vendor, sizeof(vendor));
+		shitfetch_android_prop("ro.product.brand", brand, sizeof(brand));
+		if (!shitfetch_android_prop("ro.product.marketname", name, sizeof(name)))
+			shitfetch_android_prop("ro.product.model", name, sizeof(name));
+		if (vendor[0] == '\0' && brand[0] != '\0')
+			snprintf(vendor, sizeof(vendor), "%s", brand);
+		if (name[0] != '\0') {
+			if (vendor[0] != '\0' && strncasecmp(name, vendor, strlen(vendor)) != 0)
+				snprintf(out, cap, "%s %s", vendor, name);
+			else
+				snprintf(out, cap, "%s", name);
+			return;
+		}
+		if (vendor[0] != '\0') {
+			snprintf(out, cap, "%s", vendor);
+			return;
+		}
+	}
 
 	read_first_line("/sys/devices/virtual/dmi/id/board_vendor", board_vendor, sizeof(board_vendor));
 	read_first_line("/sys/devices/virtual/dmi/id/board_name", board_name, sizeof(board_name));

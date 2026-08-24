@@ -58,6 +58,7 @@ enum shitfetch_spin_axis {
 	SHITFETCH_SPIN_AXIS_X = 1,
 	SHITFETCH_SPIN_AXIS_Y = 2,
 	SHITFETCH_SPIN_AXIS_XY = 3,
+	SHITFETCH_SPIN_AXIS_Z = 4,
 };
 
 enum shitfetch_spin_light {

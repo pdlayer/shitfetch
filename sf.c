@@ -11,6 +11,7 @@
 
 static const enum shitfetch_module default_order[] = {
 	SHITFETCH_MODULE_OS,
+	SHITFETCH_MODULE_HOST,
 	SHITFETCH_MODULE_KERNEL,
 	SHITFETCH_MODULE_INIT,
 	SHITFETCH_MODULE_UPTIME,
@@ -58,6 +59,7 @@ shitfetch_settings_apply_template(struct shitfetch_settings *settings,
 {
 	static const enum shitfetch_module mini_order[] = {
 		SHITFETCH_MODULE_OS,
+		SHITFETCH_MODULE_HOST,
 		SHITFETCH_MODULE_KERNEL,
 		SHITFETCH_MODULE_INIT,
 		SHITFETCH_MODULE_DEWM,
@@ -140,7 +142,7 @@ print_help(FILE *out)
 	fputs("      --no-config   skip automatic config loading\n", out);
 	fputs("\n", out);
 	fputs("spin options:\n", out);
-	fputs("      --spin[=AXIS] animate the logo as spinning 2.5D relief (x, y or xy)\n", out);
+	fputs("      --spin[=AXIS] animate the logo as spinning 2.5D relief (x, y, xy or z)\n", out);
 	fputs("      --spin-speed N    radians per second (0.05-20, default 1)\n", out);
 	fputs("      --spin-size N     projection scale (0.5-5, default 1)\n", out);
 	fputs("      --spin-depth N    relief thickness (0.1-10, 0 = auto)\n", out);

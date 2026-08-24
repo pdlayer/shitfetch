@@ -437,6 +437,10 @@ shitfetch_build_info_lines(const struct shitfetch_settings *settings, const char
 			continue;
 		if (!settings->module_enabled[module])
 			continue;
+		/* The display module needs /dev/dri or root; hide it instead of printing
+		   "unknown" when it could not be probed (e.g. Termux without root). */
+		if (module == SHITFETCH_MODULE_DISPLAY && strcmp(data->display, "unknown") == 0)
+			continue;
 		if (settings->entries[i].key_color_set && settings->entries[i].key_color[0] != '\0' &&
 			sfcolor_resolve(settings->entries[i].key_color, key_color,
 				entry_key_color_resolved, sizeof(entry_key_color_resolved)))

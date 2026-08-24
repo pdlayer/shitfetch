@@ -10,6 +10,8 @@
 
 void read_first_line(const char *path, char *out, size_t cap);
 bool read_keyed_line(const char *path, const char *key, char *out, size_t cap);
+bool shitfetch_is_android(void);
+bool shitfetch_android_prop(const char *name, char *out, size_t cap);
 
 /*
  * Module-level detect functions called from sfdetect.c

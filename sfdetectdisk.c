@@ -151,14 +151,38 @@ is_ignored_mount(const char *mountpoint)
 		"/efi",
 		"/snap",
 	};
+	/* Android's read-only system partitions plus all /apex runtime images; the
+	   only mounts worth showing there are the ones carrying user data. */
+	static const char *android_ignored[] = {
+		"/apex",
+		"/bootstrap-apex",
+		"/metadata",
+		"/system",
+		"/system_ext",
+		"/vendor",
+		"/product",
+		"/odm",
+		"/vendor_dlkm",
+		"/odm_dlkm",
+		"/system_dlkm",
+		"/mnt/vendor",
+		"/mnt/product",
+	};
+	const char *const *list = ignored;
+	size_t list_count = sizeof(ignored) / sizeof(ignored[0]);
 	size_t i;
 
-	for (i = 0; i < sizeof(ignored) / sizeof(ignored[0]); i++) {
-		size_t len = strlen(ignored[i]);
+	if (shitfetch_is_android()) {
+		list = android_ignored;
+		list_count = sizeof(android_ignored) / sizeof(android_ignored[0]);
+	}
 
-		if (strcmp(mountpoint, ignored[i]) == 0)
+	for (i = 0; i < list_count; i++) {
+		size_t len = strlen(list[i]);
+
+		if (strcmp(mountpoint, list[i]) == 0)
 			return true;
-		if (strncmp(mountpoint, ignored[i], len) == 0 && mountpoint[len] == '/')
+		if (strncmp(mountpoint, list[i], len) == 0 && mountpoint[len] == '/')
 			return true;
 	}
 	if (strlen(mountpoint) >= 9 && strcmp(mountpoint + strlen(mountpoint) - 9, "/boot/efi") == 0)

@@ -8,7 +8,7 @@ _shitfetch() {
 	logos='auto none'
 	templates='default mini'
 	modules='os kernel init uptime host shell wm dewm wm/de term terminal cpu gpu memory swap disk packages pkgs display locale lang local-ip local_ip ip'
-	axes='x y xy'
+	axes='x y xy z'
 	lights='top-left top top-right left front right bottom-left bottom bottom-right'
 	shades='auto ascii braille blocks'
 

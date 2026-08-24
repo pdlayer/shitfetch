@@ -236,6 +236,62 @@ detect_gpu(struct shitfetch_data *data)
 	size_t gpu_count = 0;
 	data->gpu[0] = '\0';
 	data->gpu_count = 0;
+
+	if (shitfetch_is_android()) {
+		char gpu_model[256];
+
+		gpu_model[0] = '\0';
+		/* Qualcomm 4.x/5.x exposes the Adreno model here; kernel 6.x with the
+		   msm DRM driver keeps it under debugfs (root only). */
+		read_first_line("/sys/class/kgsl/kgsl-3d0/gpu_model", gpu_model, sizeof(gpu_model));
+		if (gpu_model[0] == '\0')
+			read_first_line("/sys/kernel/debug/msm_gpu/gpu_model", gpu_model, sizeof(gpu_model));
+		if (gpu_model[0] == '\0')
+			read_first_line("/sys/kernel/gpu/gpu_model", gpu_model, sizeof(gpu_model));
+		if (gpu_model[0] != '\0') {
+			char *tm = strstr(gpu_model, "(TM)");
+
+			if (tm != NULL) {
+				memmove(tm, tm + 4, strlen(tm + 4) + 1);
+				shitfetch_trim(gpu_model);
+			}
+			if ((gpu_model[0] == 'N' || gpu_model[0] == 'A') &&
+			    (gpu_model[1] == ' ' || (gpu_model[1] >= '0' && gpu_model[1] <= '9'))) {
+				char tmp[256];
+
+				/* newer kernels report the Adreno generational letter, e.g. "N 730" */
+				snprintf(tmp, sizeof(tmp), "Adreno %s", gpu_model + 1);
+				snprintf(gpu_model, sizeof(gpu_model), "%s", tmp);
+			} else {
+				gpu_model[0] = (char)toupper((unsigned char)gpu_model[0]);
+			}
+			snprintf(data->gpu_ids[0], sizeof(data->gpu_ids[0]), "kgsl-3d0");
+			snprintf(data->gpu_values[0], sizeof(data->gpu_values[0]), "%s", gpu_model);
+			data->gpu_count = 1;
+			snprintf(data->gpu, sizeof(data->gpu), "%s", gpu_model);
+			return;
+		}
+		{
+			char egl[64];
+
+			/* ro.hardware.egl is the standard GL driver property ("adreno", "mali",
+			   "powervr"); ro.board.gpu is a vendor/ROM-specific extra. */
+			egl[0] = '\0';
+			if (!shitfetch_android_prop("ro.hardware.egl", egl, sizeof(egl)))
+				shitfetch_android_prop("ro.board.gpu", egl, sizeof(egl));
+			if (egl[0] != '\0') {
+				if (strcmp(egl, "powervr") == 0)
+					snprintf(egl, sizeof(egl), "PowerVR");
+				else
+					egl[0] = (char)toupper((unsigned char)egl[0]);
+				snprintf(data->gpu_ids[0], sizeof(data->gpu_ids[0]), "egl");
+				snprintf(data->gpu_values[0], sizeof(data->gpu_values[0]), "%s", egl);
+				data->gpu_count = 1;
+				snprintf(data->gpu, sizeof(data->gpu), "%s", egl);
+				return;
+			}
+		}
+	}
 	dir = opendir("/sys/class/drm");
 	if (dir != NULL) {
 		while ((ent = readdir(dir)) != NULL) {

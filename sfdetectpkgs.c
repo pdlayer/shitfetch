@@ -1080,10 +1080,18 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 	bool have_flatpak_user = false;
 	bool have_snap = shitfetch_file_exists("/var/lib/snapd/snaps") || shitfetch_file_exists("/snap");
 	const char *home = getenv("HOME");
+	const char *prefix = getenv("PREFIX");
 	char path[SHITFETCH_MAX_PATH];
 	size_t i;
 	int count;
 	packages[0] = '\0';
+	/* Termux installs packages with apt into $PREFIX/var/lib/dpkg/status. */
+	if (prefix != NULL && prefix[0] != '\0') {
+		snprintf(path, sizeof(path), "%s/var/lib/dpkg/status", prefix);
+		count = count_dpkg_status_file(path);
+		if (append_pkg_count(packages, packages_cap, "dpkg", count))
+			return;
+	}
 	if (is_bedrock && collect_bedrock_packages(packages, packages_cap))
 		return;
 	if (home == NULL)
