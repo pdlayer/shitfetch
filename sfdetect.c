@@ -928,11 +928,67 @@ detect_init(char *out, size_t cap)
 	snprintf(out, cap, "unknown");
 }
 
+static bool
+read_passwd_shell(char *out, size_t cap)
+{
+	const char *user;
+	FILE *fp;
+	char line[1024];
+	size_t user_len;
+	int field;
+
+	out[0] = '\0';
+	user = getenv("USER");
+	if (user == NULL || user[0] == '\0')
+		return false;
+	user_len = strlen(user);
+	fp = fopen("/etc/passwd", "r");
+	if (fp == NULL)
+		return false;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		char *p;
+		char *shell;
+
+		if (strncmp(line, user, user_len) != 0 || line[user_len] != ':')
+			continue;
+		/* name:passwd:uid:gid:gecos:home:shell */
+		p = line + user_len;
+		for (field = 0; field < 6; field++) {
+			p = strchr(p, ':');
+			if (p == NULL)
+				break;
+			p++;
+		}
+		shell = p;
+		if (shell == NULL)
+			break;
+		{
+			char *nl = strchr(shell, '\n');
+			if (nl != NULL)
+				*nl = '\0';
+			nl = strchr(shell, '\r');
+			if (nl != NULL)
+				*nl = '\0';
+		}
+		if (shell[0] == '\0')
+			break;
+		snprintf(out, cap, "%s", shell);
+		break;
+	}
+	fclose(fp);
+	return out[0] != '\0';
+}
+
 static void
 detect_shell(char *out, size_t cap)
 {
+	char passwd_shell[256];
 	const char *shell;
 
+	if (read_passwd_shell(passwd_shell, sizeof(passwd_shell))) {
+		shitfetch_basename(passwd_shell, out, cap);
+		return;
+	}
 	shell = getenv("SHELL");
 	if (shell != NULL && shell[0] != '\0') {
 		shitfetch_basename(shell, out, cap);
