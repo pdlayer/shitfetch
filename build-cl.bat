@@ -1,19 +1,4 @@
 @echo off
-rem ---------------------------------------------------------------------------
-rem build-cl.bat - build shitfetch with the Microsoft C/C++ compiler (cl.exe).
-rem
-rem   build-cl.bat                 release build, x64
-rem   build-cl.bat debug           debug build (/Od /Zi, keeps the .pdb)
-rem   build-cl.bat x86|arm64       32-bit x86 / ARM64 target
-rem   build-cl.bat clean           remove the build directory
-rem
-rem Deliberately does NOT use vcvarsall.bat / vsdevcmd.bat: they query the
-rem registry, never report failure through errorlevel, and swallow their own
-rem diagnostics. Visual Studio is found with vswhere.exe, then the newest MSVC
-rem toolset and the newest Windows SDK are picked straight off the disk, and
-rem cl.exe is addressed by full path. Works from cmd, PowerShell or Explorer
-rem with no developer prompt. Result: build\shitfetch.exe.
-rem ---------------------------------------------------------------------------
 setlocal
 
 set "ROOT=%~dp0"
@@ -38,7 +23,6 @@ echo build-cl.bat: removed %ROOT%build
 exit /b 0
 
 :parsed
-rem --- locate Visual Studio -------------------------------------------------
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" set "VSWHERE=%ProgramFiles%\Microsoft Visual Studio\Installer\vswhere.exe"
 
@@ -51,7 +35,6 @@ echo build-cl.bat: no Visual Studio with the C++ workload found. 1>&2
 exit /b 1
 
 :have_vs
-rem --- newest MSVC toolset --------------------------------------------------
 set "TOOLS=%VSROOT%\VC\Tools\MSVC"
 set "MSVCVER="
 for /f "delims=" %%d in ('dir /b /ad /o-n "%TOOLS%" 2^>nul') do if not defined MSVCVER set "MSVCVER=%%d"
@@ -60,7 +43,6 @@ echo build-cl.bat: no MSVC toolset under %TOOLS% 1>&2
 exit /b 1
 
 :have_toolset
-rem --- newest Windows SDK ---------------------------------------------------
 set "KITS=%ProgramFiles(x86)%\Windows Kits\10"
 set "SDKVER="
 for /f "delims=" %%d in ('dir /b /ad /o-n "%KITS%\Include" 2^>nul') do if not defined SDKVER set "SDKVER=%%d"
@@ -78,9 +60,6 @@ exit /b 1
 :have_cl
 echo build-cl.bat: MSVC %MSVCVER%, SDK %SDKVER%, target %ARCH% %CONFIG%
 
-rem --- flags ----------------------------------------------------------------
-rem /utf-8 is mandatory: the built-in logos carry non-ASCII glyphs and MSVC
-rem would otherwise decode the sources as ANSI and mangle them.
 set "COMMON=/nologo /std:c11 /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS"
 set "OPTFLAGS=/O2 /DNDEBUG"
 if /i "%CONFIG%"=="debug" set "OPTFLAGS=/Od /Zi /D_DEBUG"
