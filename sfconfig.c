@@ -8,13 +8,17 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define SHITFETCH_MAX_CONFIG_SIZE (1024 * 1024)
+#define SHITFETCH_MAX_JSON_DEPTH 64
 
 enum json_type {
 	JSON_NULL,
@@ -62,6 +66,7 @@ struct json_parser {
 	size_t pos;
 	size_t line;
 	size_t col;
+	size_t depth;
 	char *err;
 	size_t err_cap;
 };
@@ -129,12 +134,19 @@ strbuf_reserve(struct strbuf *buf, size_t extra)
 	size_t need;
 	size_t cap;
 
+	if (extra > SIZE_MAX - buf->len - 1)
+		return false;
 	need = buf->len + extra + 1;
 	if (need <= buf->cap)
 		return true;
-	cap = buf->cap;
-	while (cap < need)
+	cap = buf->cap > 0 ? buf->cap : 64;
+	while (cap < need) {
+		if (cap > SIZE_MAX / 2) {
+			cap = need;
+			break;
+		}
 		cap *= 2;
+	}
 	next = realloc(buf->buf, cap);
 	if (next == NULL)
 		return false;
@@ -222,7 +234,7 @@ skip_ws_comments(struct json_parser *parser)
 			return true;
 
 		if (parser->src[parser->pos + 1] == '/') {
-			while (parser_peek(parser) != '\0' && parser_peek(parser) != '\n')
+			while (parser->pos < parser->len && parser_peek(parser) != '\n')
 				parser_next(parser);
 			continue;
 		}
@@ -323,6 +335,10 @@ parse_unicode_escape(struct json_parser *parser, struct strbuf *buf)
 
 	if (!parse_hex4(parser, &cp))
 		return false;
+	if (cp == 0) {
+		parser_error(parser, "NUL byte escape '\\u0000' is not allowed");
+		return false;
+	}
 
 	if (cp >= 0xD800U && cp <= 0xDBFFU) {
 		unsigned int low;
@@ -545,10 +561,15 @@ parse_object(struct json_parser *parser)
 	struct json_value *object;
 	struct json_member **tail;
 
+	if (parser->depth >= SHITFETCH_MAX_JSON_DEPTH) {
+		parser_error(parser, "JSON nesting too deep");
+		return NULL;
+	}
 	if (parser_next(parser) != '{') {
 		parser_error(parser, "expected object");
 		return NULL;
 	}
+	parser->depth++;
 	object = json_alloc(JSON_OBJECT);
 	if (object == NULL) {
 		parser_error(parser, "out of memory");
@@ -560,6 +581,7 @@ parse_object(struct json_parser *parser)
 		goto fail;
 	if (parser_peek(parser) == '}') {
 		parser_next(parser);
+		parser->depth--;
 		return object;
 	}
 
@@ -610,12 +632,14 @@ parse_object(struct json_parser *parser)
 				goto fail;
 			if (parser_peek(parser) == '}') {
 				parser_next(parser);
+				parser->depth--;
 				return object;
 			}
 			continue;
 		}
 		if (parser_peek(parser) == '}') {
 			parser_next(parser);
+			parser->depth--;
 			return object;
 		}
 		parser_error(parser, "expected ',' or '}'");
@@ -629,6 +653,7 @@ member_fail:
 	}
 
 fail:
+	parser->depth--;
 	json_free(object);
 	return NULL;
 }
@@ -639,13 +664,19 @@ parse_array(struct json_parser *parser)
 	struct json_value *array;
 	struct json_item **tail;
 
+	if (parser->depth >= SHITFETCH_MAX_JSON_DEPTH) {
+		parser_error(parser, "JSON nesting too deep");
+		return NULL;
+	}
 	if (parser_next(parser) != '[') {
 		parser_error(parser, "expected array");
 		return NULL;
 	}
+	parser->depth++;
 	array = json_alloc(JSON_ARRAY);
 	if (array == NULL) {
 		parser_error(parser, "out of memory");
+		parser->depth--;
 		return NULL;
 	}
 	tail = &array->as.array.head;
@@ -654,6 +685,7 @@ parse_array(struct json_parser *parser)
 		goto fail;
 	if (parser_peek(parser) == ']') {
 		parser_next(parser);
+		parser->depth--;
 		return array;
 	}
 
@@ -683,12 +715,14 @@ parse_array(struct json_parser *parser)
 				goto fail;
 			if (parser_peek(parser) == ']') {
 				parser_next(parser);
+				parser->depth--;
 				return array;
 			}
 			continue;
 		}
 		if (parser_peek(parser) == ']') {
 			parser_next(parser);
+			parser->depth--;
 			return array;
 		}
 		parser_error(parser, "expected ',' or ']'");
@@ -696,6 +730,7 @@ parse_array(struct json_parser *parser)
 	}
 
 fail:
+	parser->depth--;
 	json_free(array);
 	return NULL;
 }
@@ -785,6 +820,14 @@ json_parse(const char *path, const char *src, size_t len, char *err, size_t err_
 	parser.col = 1;
 	parser.err = err;
 	parser.err_cap = err_cap;
+
+	/* Skip optional UTF-8 BOM. */
+	if (parser.len >= 3 &&
+		(unsigned char)parser.src[0] == 0xEF &&
+		(unsigned char)parser.src[1] == 0xBB &&
+		(unsigned char)parser.src[2] == 0xBF) {
+		parser.pos = 3;
+	}
 
 	root = parse_value(&parser);
 	if (root == NULL)
@@ -925,8 +968,9 @@ expect_number(const struct json_value *value, const char *field, const char *pat
 
 	if (value == NULL || value->type != JSON_NUMBER)
 		return config_error(err, err_cap, path, "'%s' must be a number", field);
+	errno = 0;
 	v = strtod(value->as.number, &end);
-	if (end == NULL || *end != '\0')
+	if (end == NULL || *end != '\0' || errno == ERANGE || !isfinite(v))
 		return config_error(err, err_cap, path, "'%s' is not a valid number", field);
 	*out = v;
 	return 0;
@@ -1035,10 +1079,9 @@ int
 shitfetch_apply_modules_csv(struct shitfetch_settings *settings, const char *csv,
 	char *err, size_t err_cap)
 {
-	struct shitfetch_settings next;
+	struct shitfetch_settings *next;
 	char *buf;
-	char *part;
-	char *save;
+	char *cursor;
 	bool seen[SHITFETCH_MODULE_COUNT];
 	bool seen_colors = false;
 
@@ -1049,18 +1092,29 @@ shitfetch_apply_modules_csv(struct shitfetch_settings *settings, const char *csv
 	if (buf == NULL)
 		return config_error(err, err_cap, NULL, "out of memory");
 
-	next = *settings;
-	clear_modules(&next);
-	next.entry_count = 0;
+	next = malloc(sizeof(*next));
+	if (next == NULL) {
+		free(buf);
+		return config_error(err, err_cap, NULL, "out of memory");
+	}
+	*next = *settings;
+	clear_modules(next);
+	next->entry_count = 0;
 	memset(seen, 0, sizeof(seen));
 
-	for (part = strtok_r(buf, ",", &save); part != NULL; part = strtok_r(NULL, ",", &save)) {
+	cursor = buf;
+	for (;;) {
 		enum shitfetch_module module;
+		char *comma = strchr(cursor, ',');
+		char *part = cursor;
 
+		if (comma != NULL)
+			*comma = '\0';
 		shitfetch_trim(part);
 		if (part[0] == '\0') {
 			int rc = config_error(err, err_cap, NULL, "empty modules entry");
 
+			free(next);
 			free(buf);
 			return rc;
 		}
@@ -1068,40 +1122,54 @@ shitfetch_apply_modules_csv(struct shitfetch_settings *settings, const char *csv
 			if (seen_colors) {
 				int rc = config_error(err, err_cap, NULL, "duplicate modules entry 'colors'");
 
+				free(next);
 				free(buf);
 				return rc;
 			}
 			seen_colors = true;
-			if (append_config_colors_entry(&next, true, NULL, err, err_cap) < 0) {
+			if (append_config_colors_entry(next, true, NULL, err, err_cap) < 0) {
+				free(next);
 				free(buf);
 				return -1;
 			}
+			if (comma == NULL)
+				break;
+			cursor = comma + 1;
 			continue;
 		}
 		if (module_from_name(part, &module) < 0) {
 			int rc = config_error(err, err_cap, NULL, "unknown module '%s'", part);
 
+			free(next);
 			free(buf);
 			return rc;
 		}
 		if (seen[module]) {
 			int rc = config_error(err, err_cap, NULL, "duplicate module '%s'", part);
 
+			free(next);
 			free(buf);
 			return rc;
 		}
 		seen[module] = true;
-		if (enable_module(&next, module, NULL, err, err_cap) < 0 ||
-			append_config_module_entry(&next, module, NULL, err, err_cap) < 0) {
+		if (enable_module(next, module, NULL, err, err_cap) < 0 ||
+			append_config_module_entry(next, module, NULL, err, err_cap) < 0) {
+			free(next);
 			free(buf);
 			return -1;
 		}
+		if (comma == NULL)
+			break;
+		cursor = comma + 1;
 	}
 
 	free(buf);
-	if (next.entry_count == 0)
+	if (next->entry_count == 0) {
+		free(next);
 		return config_error(err, err_cap, NULL, "modules list is empty");
-	*settings = next;
+	}
+	*settings = *next;
+	free(next);
 	return 0;
 }
 
@@ -1546,45 +1614,54 @@ static int
 read_config_file(const char *path, char **out, size_t *out_len, char *err, size_t err_cap)
 {
 	FILE *fp;
-	long len;
-	char *buf;
-	size_t got;
+	struct stat st;
+	struct strbuf sb;
+	char chunk[4096];
 
 	fp = fopen(path, "rb");
 	if (fp == NULL)
 		return config_error(err, err_cap, path, "%s", strerror(errno));
-	if (fseek(fp, 0, SEEK_END) != 0) {
+	if (fstat(fileno(fp), &st) == 0 &&
+#ifdef _WIN32
+		(st.st_mode & _S_IFDIR) != 0
+#else
+		S_ISDIR(st.st_mode)
+#endif
+	) {
 		fclose(fp);
-		return config_error(err, err_cap, path, "could not seek file");
+		return config_error(err, err_cap, path, "is a directory");
 	}
-	len = ftell(fp);
-	if (len < 0) {
-		fclose(fp);
-		return config_error(err, err_cap, path, "could not determine file size");
-	}
-	if (len > SHITFETCH_MAX_CONFIG_SIZE) {
-		fclose(fp);
-		return config_error(err, err_cap, path, "file is too large");
-	}
-	if (fseek(fp, 0, SEEK_SET) != 0) {
-		fclose(fp);
-		return config_error(err, err_cap, path, "could not rewind file");
-	}
-	buf = malloc((size_t)len + 1);
-	if (buf == NULL) {
+	if (!strbuf_init(&sb)) {
 		fclose(fp);
 		return config_error(err, err_cap, path, "out of memory");
 	}
-	got = fread(buf, 1, (size_t)len, fp);
-	if (got != (size_t)len || ferror(fp)) {
-		free(buf);
-		fclose(fp);
-		return config_error(err, err_cap, path, "could not read file");
+	for (;;) {
+		size_t got = fread(chunk, 1, sizeof(chunk), fp);
+
+		if (got > 0) {
+			if (sb.len + got > SHITFETCH_MAX_CONFIG_SIZE) {
+				free(sb.buf);
+				fclose(fp);
+				return config_error(err, err_cap, path, "file is too large");
+			}
+			if (!strbuf_append_bytes(&sb, chunk, got)) {
+				free(sb.buf);
+				fclose(fp);
+				return config_error(err, err_cap, path, "out of memory");
+			}
+		}
+		if (got < sizeof(chunk)) {
+			if (ferror(fp)) {
+				free(sb.buf);
+				fclose(fp);
+				return config_error(err, err_cap, path, "could not read file");
+			}
+			break;
+		}
 	}
 	fclose(fp);
-	buf[got] = '\0';
-	*out = buf;
-	*out_len = got;
+	*out = sb.buf;
+	*out_len = sb.len;
 	return 0;
 }
 
@@ -1632,7 +1709,8 @@ shitfetch_load_config(struct shitfetch_settings *settings, const char *path,
 	};
 	char *buf = NULL;
 	size_t len = 0;
-	struct json_value *root;
+	struct json_value *root = NULL;
+	struct shitfetch_settings *next = NULL;
 	const struct json_value *field;
 	enum shitfetch_template template;
 	bool b;
@@ -1642,6 +1720,8 @@ shitfetch_load_config(struct shitfetch_settings *settings, const char *path,
 
 	if (err != NULL && err_cap > 0)
 		err[0] = '\0';
+	if (settings == NULL || path == NULL)
+		return config_error(err, err_cap, path, "invalid arguments");
 	if (read_config_file(path, &buf, &len, err, err_cap) < 0)
 		return -1;
 	root = json_parse(path, buf, len, err, err_cap);
@@ -1655,71 +1735,81 @@ shitfetch_load_config(struct shitfetch_settings *settings, const char *path,
 	if (validate_keys(root, top_allowed, "top-level", path, err, err_cap) < 0)
 		goto fail;
 
+	next = malloc(sizeof(*next));
+	if (next == NULL) {
+		config_error(err, err_cap, path, "out of memory");
+		goto fail;
+	}
+	*next = *settings;
+
 	field = object_get(root, "template");
 	if (field != NULL) {
 		if (template_from_value(field, path, err, err_cap, &template) < 0)
 			goto fail;
-		shitfetch_settings_apply_template(settings, template);
+		shitfetch_settings_apply_template(next, template);
 	}
 
 	field = object_get(root, "logo");
 	if (field != NULL) {
 		if (expect_string(field, "logo", path, err, err_cap, &s) < 0 ||
-			copy_string_field(settings->logo, sizeof(settings->logo), s, "logo",
+			copy_string_field(next->logo, sizeof(next->logo), s, "logo",
 				path, err, err_cap) < 0)
 			goto fail;
-		settings->show_logo = strcmp(settings->logo, "none") != 0;
+		next->show_logo = strcmp(next->logo, "none") != 0;
 	}
 	field = object_get(root, "header");
 	if (field != NULL) {
 		if (expect_bool(field, "header", path, err, err_cap, &b) < 0)
 			goto fail;
-		settings->show_header = b;
+		next->show_header = b;
 	}
 	field = object_get(root, "ansi");
 	if (field != NULL) {
 		if (expect_bool(field, "ansi", path, err, err_cap, &b) < 0)
 			goto fail;
-		settings->show_ansi = b;
+		next->show_ansi = b;
 	}
 	field = object_get(root, "separator");
 	if (field != NULL) {
 		if (expect_string(field, "separator", path, err, err_cap, &s) < 0 ||
-			copy_string_field(settings->separator, sizeof(settings->separator), s,
+			copy_string_field(next->separator, sizeof(next->separator), s,
 				"separator", path, err, err_cap) < 0)
 			goto fail;
 	}
 	field = object_get(root, "asciiDir");
 	if (field != NULL) {
 		if (expect_string(field, "asciiDir", path, err, err_cap, &s) < 0 ||
-			copy_string_field(settings->ascii_dir, sizeof(settings->ascii_dir), s,
+			copy_string_field(next->ascii_dir, sizeof(next->ascii_dir), s,
 				"asciiDir", path, err, err_cap) < 0)
 			goto fail;
 	}
 	field = object_get(root, "colors");
-	if (field != NULL && apply_colors(settings, field, path, err, err_cap) < 0)
+	if (field != NULL && apply_colors(next, field, path, err, err_cap) < 0)
 		goto fail;
 	field = object_get(root, "disk");
-	if (field != NULL && apply_disk(settings, field, path, err, err_cap) < 0)
+	if (field != NULL && apply_disk(next, field, path, err, err_cap) < 0)
 		goto fail;
 
 	field = object_get(root, "spin");
-	if (field != NULL && apply_spin(settings, field, path, err, err_cap) < 0)
+	if (field != NULL && apply_spin(next, field, path, err, err_cap) < 0)
 		goto fail;
 
 	modules_present = object_get(root, "modules") != NULL;
 	entries_present = object_get(root, "entries") != NULL;
 	field = object_get(root, "modules");
-	if (field != NULL && apply_modules(settings, field, !entries_present, path, err, err_cap) < 0)
+	if (field != NULL && apply_modules(next, field, !entries_present, path, err, err_cap) < 0)
 		goto fail;
 	field = object_get(root, "entries");
-	if (field != NULL && apply_entries(settings, field, modules_present, path, err, err_cap) < 0)
+	if (field != NULL && apply_entries(next, field, modules_present, path, err, err_cap) < 0)
 		goto fail;
 
+	*settings = *next;
+	free(next);
 	json_free(root);
 	return 0;
 
 fail:
+	free(next);
 	json_free(root);
 	return -1;
 }

@@ -15,6 +15,7 @@
 #define X_OK 0
 #endif
 #else
+#include <pwd.h>
 #include <unistd.h>
 #endif
 
@@ -42,6 +43,13 @@ shitfetch_identity(char *user_out, size_t user_cap, char *host_out, size_t host_
 	if (user_cap == 0 || host_cap == 0)
 		return;
 	if (user == NULL || user[0] == '\0')
+		user = getenv("LOGNAME");
+	if (user == NULL || user[0] == '\0') {
+		struct passwd *pw = getpwuid(geteuid());
+		if (pw != NULL && pw->pw_name != NULL && pw->pw_name[0] != '\0')
+			user = pw->pw_name;
+	}
+	if (user == NULL || user[0] == '\0')
 		user = "user";
 	if (gethostname(host, sizeof(host)) != 0) {
 		snprintf(host, sizeof(host), "host");
@@ -66,6 +74,25 @@ shitfetch_file_exists(const char *path)
 	return stat(path, &st) == 0;
 }
 
+static bool
+is_regular_executable(const char *path)
+{
+	struct stat st;
+
+	if (path == NULL || path[0] == '\0')
+		return false;
+	if (stat(path, &st) != 0)
+		return false;
+#ifdef _WIN32
+	if ((st.st_mode & _S_IFREG) == 0)
+		return false;
+#else
+	if (!S_ISREG(st.st_mode))
+		return false;
+#endif
+	return access(path, X_OK) == 0;
+}
+
 bool
 shitfetch_executable_exists(const char *name)
 {
@@ -86,15 +113,15 @@ shitfetch_executable_exists(const char *name)
 #ifdef _WIN32
 	if (strchr(name, '/') != NULL || strchr(name, '\\') != NULL) {
 		for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
-			snprintf(full, sizeof(full), "%s%s", name, exts[i]);
-			if (access(full, X_OK) == 0)
+			int n = snprintf(full, sizeof(full), "%s%s", name, exts[i]);
+			if (n > 0 && (size_t)n < sizeof(full) && is_regular_executable(full))
 				return true;
 		}
 		return false;
 	}
 #else
 	if (strchr(name, '/') != NULL)
-		return access(name, X_OK) == 0;
+		return is_regular_executable(name);
 #endif
 
 	path_env = getenv("PATH");
@@ -110,22 +137,33 @@ shitfetch_executable_exists(const char *name)
 		return false;
 
 #ifdef _WIN32
-	token = strtok(paths, ";");
-	while (token != NULL) {
-		for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
-			snprintf(full, sizeof(full), "%s\\%s%s", token, name, exts[i]);
-			if (access(full, X_OK) == 0) {
-				free(paths);
-				return true;
+	{
+		char *next = paths;
+		while (next != NULL) {
+			char *sep = strchr(next, ';');
+			token = next;
+			if (sep != NULL) {
+				*sep = '\0';
+				next = sep + 1;
+			} else {
+				next = NULL;
+			}
+			if (token[0] == '\0')
+				continue;
+			for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
+				int n = snprintf(full, sizeof(full), "%s\\%s%s", token, name, exts[i]);
+				if (n > 0 && (size_t)n < sizeof(full) && is_regular_executable(full)) {
+					free(paths);
+					return true;
+				}
 			}
 		}
-		token = strtok(NULL, ";");
 	}
 #else
 	token = strtok_r(paths, ":", &saveptr);
 	while (token != NULL) {
-		snprintf(full, sizeof(full), "%s/%s", token, name);
-		if (access(full, X_OK) == 0) {
+		int n = snprintf(full, sizeof(full), "%s/%s", token, name);
+		if (n > 0 && (size_t)n < sizeof(full) && is_regular_executable(full)) {
 			free(paths);
 			return true;
 		}

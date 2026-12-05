@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+
+#define SHITFETCH_MAX_LOGO_FILE_SIZE (1024 * 1024)
 
 static void
 normalize_logo_name(const char *src, char *dst, size_t cap)
@@ -70,13 +73,21 @@ find_logo_text(const struct shitfetch_settings *settings, const char *name, char
 	if (builtin != NULL)
 		return builtin;
 
+	if (strchr(name, '/') != NULL || strchr(name, '\\') != NULL || strstr(name, "..") != NULL)
+		return NULL;
+
 	snprintf(path, sizeof(path), "%s/%s", settings->ascii_dir, name);
-	fp = fopen(path, "r");
+	fp = fopen(path, "rb");
 	if (fp) {
-		fseek(fp, 0, SEEK_END);
-		long len = ftell(fp);
-		fseek(fp, 0, SEEK_SET);
-		if (len > 0 && file_buf) {
+		struct stat st;
+		if (fstat(fileno(fp), &st) == 0 &&
+#ifdef _WIN32
+			(st.st_mode & _S_IFREG) != 0 &&
+#else
+			S_ISREG(st.st_mode) &&
+#endif
+			st.st_size > 0 && st.st_size <= SHITFETCH_MAX_LOGO_FILE_SIZE && file_buf) {
+			size_t len = (size_t)st.st_size;
 			*file_buf = malloc(len + 1);
 			if (*file_buf) {
 				size_t n = fread(*file_buf, 1, len, fp);
@@ -215,10 +226,12 @@ grid_scan(const char *text, struct shitfetch_logo_grid *grid, bool fill)
 			p++;
 			if (*p == '[') {
 				p++;
-				while (*p != '\0' && !((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')))
+				while (*p != '\0' && *p != '\n') {
+					unsigned char ch = (unsigned char)*p;
 					p++;
-				if (*p != '\0')
-					p++;
+					if (ch >= 0x40 && ch <= 0x7E)
+						break;
+				}
 			}
 			continue;
 		}
@@ -328,6 +341,8 @@ shitfetch_load_logo(const struct shitfetch_settings *settings, const char *os_id
 
 		while (*p != '\0' && *p != '\n' && n < sizeof(raw) - 1)
 			raw[n++] = *p++;
+		while (*p != '\0' && *p != '\n')
+			p++;
 		if (*p == '\n')
 			p++;
 		raw[n] = '\0';

@@ -4,26 +4,31 @@
 #include <stddef.h>
 #include <string.h>
 
-static void
-append_bytes(char *dst, size_t cap, const char *src, size_t n)
+static bool
+append_all(char *dst, size_t *len, size_t limit, const char *src, size_t n)
 {
-	size_t have;
-
-	if (cap == 0)
-		return;
-	have = strlen(dst);
-	if (have >= cap - 1)
-		return;
-	if (n > cap - have - 1)
-		n = cap - have - 1;
-	memcpy(dst + have, src, n);
-	dst[have + n] = '\0';
+	if (*len + n > limit)
+		return false;
+	memcpy(dst + *len, src, n);
+	*len += n;
+	dst[*len] = '\0';
+	return true;
 }
 
-static void
-append_cstr(char *dst, size_t cap, const char *src)
+static bool
+append_sgr(char *dst, size_t *len, size_t limit, const char *code)
 {
-	append_bytes(dst, cap, src, strlen(src));
+	size_t code_len = strlen(code);
+
+	if (*len + 2 + code_len + 1 > limit)
+		return false;
+	dst[(*len)++] = '\033';
+	dst[(*len)++] = '[';
+	memcpy(dst + *len, code, code_len);
+	*len += code_len;
+	dst[(*len)++] = 'm';
+	dst[*len] = '\0';
+	return true;
 }
 
 static size_t
@@ -48,30 +53,16 @@ utf8_seq_len(const char *s)
 	return len;
 }
 
-/* Appends one whole character or nothing at all, so a line that runs out of room still ends
-   on a complete UTF-8 sequence. Returns false when the cell was dropped, which keeps the
-   reported width in step with what actually landed in the buffer. */
-static bool
-append_cell(char *dst, size_t cap, const char *src, size_t n)
-{
-	size_t have;
-
-	if (cap == 0)
-		return false;
-	have = strlen(dst);
-	if (have + n > cap - 1)
-		return false;
-	memcpy(dst + have, src, n);
-	dst[have + n] = '\0';
-	return true;
-}
-
 void
 sfansi_parse_logo_line(const char *input, const char *palette[9],
 	char *output, size_t output_cap, size_t *visible_len)
 {
 	const char *p = input;
 	const char esc = '\033';
+	const char reset[] = "\033[0m";
+	size_t reset_len = sizeof(reset) - 1;
+	size_t len = 0;
+	size_t limit;
 	size_t seq;
 
 	if (output_cap == 0)
@@ -80,9 +71,9 @@ sfansi_parse_logo_line(const char *input, const char *palette[9],
 	if (visible_len != NULL)
 		*visible_len = 0;
 
-	append_cstr(output, output_cap, "\033[");
-	append_cstr(output, output_cap, palette[0]);
-	append_cstr(output, output_cap, "m");
+	/* Reserve room for the trailing reset sequence so it is never truncated. */
+	limit = output_cap - 1 > reset_len ? output_cap - 1 - reset_len : 0;
+	append_sgr(output, &len, limit, palette[0]);
 
 	while (*p != '\0') {
 		if (*p == '\n' || *p == '\r') {
@@ -95,17 +86,15 @@ sfansi_parse_logo_line(const char *input, const char *palette[9],
 			p++;
 			if (*p == '[') {
 				p++;
-				while (*p != '\0') {
-					if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) {
-						p++;
-						break;
-					}
+				while (*p != '\0' && *p != '\n') {
+					unsigned char ch = (unsigned char)*p;
 					p++;
+					if (ch >= 0x40 && ch <= 0x7E)
+						break;
 				}
-				append_bytes(output, output_cap, start, (size_t)(p - start));
+				append_all(output, &len, limit, start, (size_t)(p - start));
 				continue;
 			}
-			append_bytes(output, output_cap, start, 1);
 			continue;
 		}
 
@@ -113,7 +102,7 @@ sfansi_parse_logo_line(const char *input, const char *palette[9],
 			char n = *(p + 1);
 
 			if (n == '$') {
-				if (append_cell(output, output_cap, "$", 1) && visible_len != NULL)
+				if (append_all(output, &len, limit, "$", 1) && visible_len != NULL)
 					(*visible_len)++;
 				p += 2;
 				continue;
@@ -121,19 +110,21 @@ sfansi_parse_logo_line(const char *input, const char *palette[9],
 			if (n >= '1' && n <= '9') {
 				int idx = n - '1';
 
-				append_cstr(output, output_cap, "\033[");
-				append_cstr(output, output_cap, palette[idx]);
-				append_cstr(output, output_cap, "m");
+				append_sgr(output, &len, limit, palette[idx]);
 				p += 2;
 				continue;
 			}
 		}
 
 		seq = utf8_seq_len(p);
-		if (append_cell(output, output_cap, p, seq) && visible_len != NULL)
+		if (append_all(output, &len, limit, p, seq) && visible_len != NULL)
 			(*visible_len)++;
 		p += seq;
 	}
 
-	append_cstr(output, output_cap, "\033[0m");
+	if (len + reset_len <= output_cap - 1) {
+		memcpy(output + len, reset, reset_len);
+		len += reset_len;
+		output[len] = '\0';
+	}
 }

@@ -5,6 +5,9 @@
 #include "sfspin.h"
 #include "sfutil.h"
 
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,8 +199,9 @@ parse_float(const char *s, float *out)
 
 	if (s == NULL || s[0] == '\0')
 		return false;
+	errno = 0;
 	v = strtod(s, &end);
-	if (end == NULL || *end != '\0')
+	if (end == NULL || *end != '\0' || errno == ERANGE || !isfinite(v))
 		return false;
 	*out = (float)v;
 	return true;
@@ -211,8 +215,9 @@ parse_long(const char *s, long *out)
 
 	if (s == NULL || s[0] == '\0')
 		return false;
+	errno = 0;
 	v = strtol(s, &end, 10);
-	if (end == NULL || *end != '\0')
+	if (end == NULL || *end != '\0' || errno == ERANGE)
 		return false;
 	*out = v;
 	return true;
@@ -300,7 +305,7 @@ parse_spin_arg(char **argv, int argc, int *i, struct shitfetch_spin *spin, struc
 	}
 	m = flag_value(argv, argc, i, "--spin-height", &value);
 	if (m != 0) {
-		if (m < 0 || !parse_long(value, &n))
+		if (m < 0 || !parse_long(value, &n) || n < INT_MIN || n > INT_MAX)
 			goto bad;
 		spin->height = (int)n;
 		set->height = true;
@@ -316,7 +321,7 @@ parse_spin_arg(char **argv, int argc, int *i, struct shitfetch_spin *spin, struc
 	}
 	m = flag_value(argv, argc, i, "--spin-fps", &value);
 	if (m != 0) {
-		if (m < 0 || !parse_long(value, &n))
+		if (m < 0 || !parse_long(value, &n) || n < INT_MIN || n > INT_MAX)
 			goto bad;
 		spin->fps = (int)n;
 		set->fps = true;

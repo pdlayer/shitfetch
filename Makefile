@@ -37,8 +37,8 @@ OBJ = \
 	$(BUILD_DIR)/sfcolor.o \
 	$(BUILD_DIR)/sfspin.o
 
-CPPFLAGS += -DSHITFETCH_ASCII_DIR='"/usr/local/share/shitfetch/ascii"'
-CFLAGS += -std=$(CSTD) -Wall -Wextra -Wpedantic -Wno-trigraphs -Wno-format-truncation
+CPPFLAGS += -DSHITFETCH_ASCII_DIR='"$(PREFIX)/share/shitfetch/ascii"'
+CFLAGS += -std=$(CSTD) -Wall -Wextra -Wpedantic -Wno-trigraphs -Wno-format-truncation -MMD -MP
 
 .PHONY: all clean deb install uninstall
 
@@ -50,14 +50,10 @@ $(TARGET): $(OBJ) | $(BUILD_DIR)
 $(BUILD_DIR):
 	$(MKDIR_P)
 
-$(OBJ): $(BUILD_DIR)/%.o: %.c sf.h | $(BUILD_DIR)
+$(OBJ): $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/sflogo.o: sfascii.h sfminiascii.h sfansi.h sfcolor.h
-
-$(BUILD_DIR)/sfspin.o: sfspin.h sfcolor.h sfutil.h
-
-$(BUILD_DIR)/sf.o: sfspin.h sfconfig.h sfutil.h
+-include $(OBJ:.o=.d)
 
 clean:
 	$(RM_RF_BUILD)

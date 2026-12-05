@@ -33,7 +33,8 @@ format_value(char *out, size_t out_cap, const char *value, const char *value_col
 
 			while (value[j] >= '0' && value[j] <= '9') {
 				ok = true;
-				pct = pct * 10 + (value[j] - '0');
+				if (pct < 1000000)
+					pct = pct * 10 + (value[j] - '0');
 				j++;
 			}
 			if (ok && value[j] == '}') {
@@ -42,12 +43,9 @@ format_value(char *out, size_t out_cap, const char *value, const char *value_col
 				else if (pct >= 50)
 					color = 33;
 				n = snprintf(seq, sizeof(seq), "\033[%dm%d%%\033[%sm", color, pct, value_color);
-				if (n > 0) {
-					size_t copy = (size_t)n;
-					if (copy > out_cap - o - 1)
-						copy = out_cap - o - 1;
-					memcpy(out + o, seq, copy);
-					o += copy;
+				if (n > 0 && (size_t)n <= out_cap - o - 1) {
+					memcpy(out + o, seq, (size_t)n);
+					o += (size_t)n;
 				}
 				i = j + 1;
 				continue;
@@ -87,6 +85,28 @@ apply_template(const char *fmt, const char *value, char *out, size_t out_cap)
 	out[o] = '\0';
 }
 
+static size_t
+utf8_char_len(const char *s)
+{
+	unsigned char c = (unsigned char)s[0];
+	size_t len;
+	size_t i;
+
+	if ((c & 0xE0u) == 0xC0u)
+		len = 2;
+	else if ((c & 0xF0u) == 0xE0u)
+		len = 3;
+	else if ((c & 0xF8u) == 0xF0u)
+		len = 4;
+	else
+		return 1;
+	for (i = 1; i < len; i++) {
+		if (((unsigned char)s[i] & 0xC0u) != 0x80u)
+			return i;
+	}
+	return len;
+}
+
 static void
 append_sized_text(char *dst, size_t cap, size_t *o, const char *src, int width, bool lower)
 {
@@ -95,13 +115,18 @@ append_sized_text(char *dst, size_t cap, size_t *o, const char *src, int width, 
 
 	if (src == NULL)
 		src = "";
-	while (src[i] != '\0' && *o + 1 < cap && (width <= 0 || (int)n < width)) {
-		char c = src[i++];
+	while (src[i] != '\0' && (width <= 0 || (int)n < width)) {
+		size_t clen = utf8_char_len(src + i);
 
-		if (lower)
-			c = (char)tolower((unsigned char)c);
-		dst[*o] = c;
-		(*o)++;
+		if (*o + clen >= cap)
+			break;
+		if (clen == 1 && lower) {
+			dst[*o] = (char)tolower((unsigned char)src[i]);
+		} else {
+			memcpy(dst + *o, src + i, clen);
+		}
+		*o += clen;
+		i += clen;
 		n++;
 	}
 	if (width > 0) {
@@ -214,7 +239,22 @@ add_line(struct shitfetch_info_line *lines, size_t *count, size_t cap, const cha
 	int n = snprintf(lines[*count].text, sizeof(lines[*count].text), "\033[1;%sm%s\033[0m%s\033[%sm%s\033[0m",
 		key_color, key, separator, value_color, value_fmt);
 	if (n < 0 || (size_t)n >= sizeof(lines[*count].text)) {
-		// Truncated, but at least we tried
+		const char reset[] = "\033[0m";
+		size_t cap_sz = sizeof(lines[*count].text);
+		if (cap_sz > sizeof(reset)) {
+			size_t pos = cap_sz - sizeof(reset);
+			/* Back up past any incomplete UTF-8 or CSI sequence. */
+			while (pos > 0 && ((unsigned char)lines[*count].text[pos] & 0xC0u) == 0x80u)
+				pos--;
+			{
+				size_t k = pos;
+				while (k > 0 && k + 24 > pos && lines[*count].text[k - 1] != '\033')
+					k--;
+				if (k > 0 && lines[*count].text[k - 1] == '\033')
+					pos = k - 1;
+			}
+			memcpy(lines[*count].text + pos, reset, sizeof(reset));
+		}
 	}
 	(*count)++;
 }
@@ -593,7 +633,8 @@ shitfetch_render(const struct shitfetch_settings *settings,
 			if (logo_count > 0)
 				printf("%*s", (int)max_logo + 2, "");
 			fputs(info_lines[i - header_rows].text, stdout);
-		} else if (settings->show_ansi && i >= header_rows + info_count + 1 && i < header_rows + info_count + 3) {
+		} else if (settings->show_ansi && !has_colors_entry &&
+			i >= header_rows + info_count + 1 && i < header_rows + info_count + 3) {
 			int j;
 
 			if (logo_count > 0 && i < logo_count) {

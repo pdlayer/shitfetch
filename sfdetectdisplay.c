@@ -57,7 +57,7 @@ static bool
 read_monitor_name_from_registry(const char *device_id, char *out, size_t cap)
 {
 	HKEY key;
-	BYTE edid[256];
+	BYTE edid[512];
 	DWORD type = 0;
 	DWORD size = sizeof(edid);
 	char path[512];
@@ -65,10 +65,14 @@ read_monitor_name_from_registry(const char *device_id, char *out, size_t cap)
 	if (out == NULL || cap == 0)
 		return false;
 	out[0] = '\0';
-	if (device_id == NULL || strncmp(device_id, "MONITOR\\", 8) != 0)
+	if (device_id == NULL)
 		return false;
-
-	snprintf(path, sizeof(path), "SYSTEM\\CurrentControlSet\\Enum\\%s\\Device Parameters", device_id);
+	if (strncmp(device_id, "MONITOR\\", 8) == 0)
+		snprintf(path, sizeof(path), "SYSTEM\\CurrentControlSet\\Enum\\DISPLAY\\%s\\Device Parameters", device_id + 8);
+	else if (strncmp(device_id, "DISPLAY\\", 8) == 0)
+		snprintf(path, sizeof(path), "SYSTEM\\CurrentControlSet\\Enum\\%s\\Device Parameters", device_id);
+	else
+		return false;
 	if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key) != ERROR_SUCCESS)
 		return false;
 	if (RegQueryValueExA(key, "EDID", NULL, &type, edid, &size) == ERROR_SUCCESS &&
@@ -107,7 +111,7 @@ find_monitor_name_from_registry(char *out, size_t cap)
 
 		for (instance_idx = 0; ; instance_idx++) {
 			HKEY params_key;
-			BYTE edid[256];
+			BYTE edid[512];
 			DWORD type = 0;
 			DWORD size = sizeof(edid);
 			char instance[128];
@@ -215,7 +219,7 @@ format_display_mode(const drmModeModeInfo *mode, drmModeConnector *conn, char *o
 
 	vrefresh = mode->vrefresh;
 	if (vrefresh == 0 && mode->clock > 0 && mode->htotal > 0 && mode->vtotal > 0)
-		vrefresh = (double)mode->clock * 1000.0 / (mode->htotal * mode->vtotal);
+		vrefresh = (double)mode->clock * 1000.0 / ((double)mode->htotal * (double)mode->vtotal);
 
 	is_internal = conn->connector_type == DRM_MODE_CONNECTOR_eDP ||
 		conn->connector_type == DRM_MODE_CONNECTOR_LVDS ||
@@ -362,7 +366,7 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 
 				if (conn->connector_type < sizeof(connector_names)/sizeof(connector_names[0]))
 					connector_name = connector_names[conn->connector_type];
-				snprintf(id, id_cap, "%s-%d", connector_name, conn->connector_type_id);
+				snprintf(id, id_cap, "%s-%u", connector_name, (unsigned int)conn->connector_type_id);
 
 				for (int j = 0; j < conn->count_props; j++) {
 					drmModePropertyPtr prop = drmModeGetProperty(fd, conn->props[j]);
@@ -377,11 +381,13 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 					}
 				}
 				if (edid_blob) {
-					char monitor_name[64];
+					if (edid_blob->data != NULL && edid_blob->length >= 128) {
+						char monitor_name[64];
 
-					get_monitor_name((const unsigned char *)edid_blob->data, monitor_name, sizeof(monitor_name));
-					if (monitor_name[0] != '\0')
-						snprintf(id, id_cap, "%s", monitor_name);
+						get_monitor_name((const unsigned char *)edid_blob->data, monitor_name, sizeof(monitor_name));
+						if (monitor_name[0] != '\0')
+							snprintf(id, id_cap, "%s", monitor_name);
+					}
 					drmModeFreePropertyBlob(edid_blob);
 				}
 
@@ -405,7 +411,9 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 						format_display_mode(mode, conn, out, cap);
 				}
 				drmModeFreeConnector(conn);
-				break;
+				if (out[0] != '\0')
+					break;
+				continue;
 			}
 			drmModeFreeConnector(conn);
 		}

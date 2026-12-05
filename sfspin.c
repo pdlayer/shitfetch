@@ -5,6 +5,7 @@
 #include "sfcolor.h"
 #include "sfutil.h"
 
+#include <errno.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -49,7 +50,7 @@ struct spin_model {
 };
 
 struct spin_frame {
-	char *ch;
+	unsigned int *ch;
 	unsigned char *color;
 	float *zbuf;
 	int cols;
@@ -144,11 +145,15 @@ visible_width(const char *s)
 			s++;
 			if (*s == '[') {
 				s++;
-				while (*s != '\0' && !((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z')))
+				while (*s != '\0' && *s != '\n') {
+					unsigned char ch = (unsigned char)*s;
 					s++;
-			}
-			if (*s != '\0')
+					if (ch >= 0x40 && ch <= 0x7E)
+						break;
+				}
+			} else if (*s != '\0') {
 				s++;
+			}
 			continue;
 		}
 		if (((unsigned char)*s & 0xC0u) != 0x80u)
@@ -161,7 +166,7 @@ visible_width(const char *s)
 static float
 clampf(float v, float lo, float hi)
 {
-	if (v < lo)
+	if (isnan(v) || v < lo)
 		return lo;
 	if (v > hi)
 		return hi;
@@ -356,20 +361,39 @@ static DWORD g_saved_in_mode;
 static DWORD g_saved_out_mode;
 #else
 static struct termios g_saved_term;
+static struct sigaction g_prev_sigint;
+static struct sigaction g_prev_sigterm;
+static struct sigaction g_prev_sighup;
+static struct sigaction g_prev_sigwinch;
+static bool g_signals_installed;
 #endif
 
 static void
 emit(const char *buf, size_t len)
 {
 #ifdef _WIN32
-	(void)_write(_fileno(stdout), buf, (unsigned int)len);
+	size_t off = 0;
+
+	while (off < len) {
+		unsigned int chunk = (len - off) > 0x7fffffffu ? 0x7fffffffu : (unsigned int)(len - off);
+		int n = _write(_fileno(stdout), buf + off, chunk);
+
+		if (n <= 0)
+			break;
+		off += (size_t)n;
+	}
 #else
 	size_t off = 0;
 
 	while (off < len) {
 		ssize_t n = write(STDOUT_FILENO, buf + off, len - off);
 
-		if (n <= 0)
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		if (n == 0)
 			break;
 		off += (size_t)n;
 	}
@@ -409,6 +433,13 @@ term_leave(void)
 	SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), g_saved_out_mode);
 #else
 	tcsetattr(STDIN_FILENO, TCSAFLUSH, &g_saved_term);
+	if (g_signals_installed) {
+		sigaction(SIGINT, &g_prev_sigint, NULL);
+		sigaction(SIGTERM, &g_prev_sigterm, NULL);
+		sigaction(SIGHUP, &g_prev_sighup, NULL);
+		sigaction(SIGWINCH, &g_prev_sigwinch, NULL);
+		g_signals_installed = false;
+	}
 #endif
 }
 
@@ -440,11 +471,12 @@ install_signals(void)
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_stop;
 	sigemptyset(&sa.sa_mask);
-	sigaction(SIGINT, &sa, NULL);
-	sigaction(SIGTERM, &sa, NULL);
-	sigaction(SIGHUP, &sa, NULL);
+	sigaction(SIGINT, &sa, &g_prev_sigint);
+	sigaction(SIGTERM, &sa, &g_prev_sigterm);
+	sigaction(SIGHUP, &sa, &g_prev_sighup);
 	sa.sa_handler = on_winch;
-	sigaction(SIGWINCH, &sa, NULL);
+	sigaction(SIGWINCH, &sa, &g_prev_sigwinch);
+	g_signals_installed = true;
 #endif
 }
 
@@ -518,7 +550,9 @@ key_pressed(void)
 {
 #ifdef _WIN32
 	if (_kbhit()) {
-		(void)_getch();
+		int ch = _getch();
+		if ((ch == 0 || ch == 0xE0) && _kbhit())
+			(void)_getch();
 		return true;
 	}
 	return false;
@@ -555,6 +589,12 @@ sleep_seconds(double s)
 
 	ts.tv_sec = (time_t)s;
 	ts.tv_nsec = (long)((s - (double)ts.tv_sec) * 1e9);
+	if (ts.tv_nsec >= 1000000000L) {
+		ts.tv_sec += ts.tv_nsec / 1000000000L;
+		ts.tv_nsec %= 1000000000L;
+	} else if (ts.tv_nsec < 0) {
+		ts.tv_nsec = 0;
+	}
 	nanosleep(&ts, NULL);
 #endif
 }
@@ -658,6 +698,11 @@ shitfetch_spin_clamp(struct shitfetch_spin *spin)
 		spin->axis = SHITFETCH_SPIN_AXIS_XY;
 	if ((int)spin->light < 0 || (int)spin->light > 8)
 		spin->light = SHITFETCH_SPIN_LIGHT_TOP_LEFT;
+	if (spin->shade != SHITFETCH_SPIN_SHADE_AUTO &&
+		spin->shade != SHITFETCH_SPIN_SHADE_ASCII &&
+		spin->shade != SHITFETCH_SPIN_SHADE_BRAILLE &&
+		spin->shade != SHITFETCH_SPIN_SHADE_BLOCKS)
+		spin->shade = SHITFETCH_SPIN_SHADE_AUTO;
 	spin->speed = clampf(spin->speed, 0.05f, 20.0f);
 	spin->size = clampf(spin->size, 0.5f, 5.0f);
 	if (spin->depth > 0.0f)
@@ -759,7 +804,7 @@ frame_alloc(struct spin_frame *f, int cols, int rows, enum shitfetch_spin_shade 
 	n = (size_t)cols * (size_t)sub_x * (size_t)rows * (size_t)sub_y;
 
 	frame_free(f);
-	f->ch = malloc(n);
+	f->ch = malloc(n * sizeof(*f->ch));
 	f->color = malloc(n);
 	f->zbuf = malloc(n * sizeof(*f->zbuf));
 	if (f->ch == NULL || f->color == NULL || f->zbuf == NULL) {
@@ -803,17 +848,46 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 	float hx;
 	float hy;
 	float hz;
-	size_t ramp_len = strlen(spin->ramp);
+	unsigned int ramp_cps[64];
+	size_t ramp_len = 0;
 
-	if (ramp_len == 0)
-		ramp_len = 1;
+	{
+		const unsigned char *rp = (const unsigned char *)spin->ramp;
+
+		while (*rp != '\0' && ramp_len < 64) {
+			unsigned int cp = *rp;
+			size_t adv = 1;
+
+			if (cp < 0x80u) {
+				adv = 1;
+			} else if ((cp & 0xE0u) == 0xC0u && (rp[1] & 0xC0u) == 0x80u) {
+				cp = ((cp & 0x1Fu) << 6) | (rp[1] & 0x3Fu);
+				adv = 2;
+			} else if ((cp & 0xF0u) == 0xE0u && (rp[1] & 0xC0u) == 0x80u && (rp[2] & 0xC0u) == 0x80u) {
+				cp = ((cp & 0x0Fu) << 12) | ((rp[1] & 0x3Fu) << 6) | (rp[2] & 0x3Fu);
+				adv = 3;
+			} else if ((cp & 0xF8u) == 0xF0u && (rp[1] & 0xC0u) == 0x80u &&
+				(rp[2] & 0xC0u) == 0x80u && (rp[3] & 0xC0u) == 0x80u) {
+				cp = ((cp & 0x07u) << 18) | ((rp[1] & 0x3Fu) << 12) |
+					((rp[2] & 0x3Fu) << 6) | (rp[3] & 0x3Fu);
+				adv = 4;
+			}
+			ramp_cps[ramp_len++] = cp;
+			rp += adv;
+		}
+		if (ramp_len == 0) {
+			ramp_cps[0] = '#';
+			ramp_len = 1;
+		}
+	}
 	light_vector(spin->light, &lx, &ly, &lz);
 	hx = lx;
 	hy = ly;
 	hz = lz - 1.0f;
 	vec_norm(&hx, &hy, &hz);
 
-	memset(f->ch, ' ', n);
+	for (i = 0; i < n; i++)
+		f->ch[i] = ' ';
 	memset(f->color, SPIN_EMPTY, n);
 	for (i = 0; i < n; i++)
 		f->zbuf[i] = 0.0f;
@@ -839,7 +913,7 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 		float ndotl;
 		float ndoth;
 		float bright;
-		char ink;
+		unsigned int ink;
 		int span_x;
 		int span_y;
 		int sx;
@@ -861,8 +935,8 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 			ndoth = 0.0f;
 		bright = 0.15f + 0.65f * ndotl + 0.35f * powf(ndoth, SPIN_SPEC_POWER);
 		bright = clampf(bright, 0.0f, 1.0f);
-		ink = sub ? (char)(unsigned char)(bright * 255.0f)
-			: spin->ramp[(size_t)(bright * (float)(ramp_len - 1))];
+		ink = sub ? (unsigned int)(bright * 255.0f)
+			: ramp_cps[(size_t)(bright * (float)(ramp_len - 1))];
 
 		/* One source cell covers k1*ooz cells on each axis, so a magnified cloud is splatted
 		   over that footprint; without it the samples separate into holes. */
@@ -997,7 +1071,7 @@ cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_ou
 	if (lit == 0)
 		return 0;
 	if (f->sub_x == 1 && f->sub_y == 1)
-		return (unsigned char)f->ch[(size_t)base_y * (size_t)width + (size_t)base_x];
+		return f->ch[(size_t)base_y * (size_t)width + (size_t)base_x];
 
 	if (lit < f->sub_x * f->sub_y)
 		return braille ? 0x2800u + mask : blocks[mask & 0xFu];
@@ -1305,6 +1379,7 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 		target = 1.0 / (double)(spin.fps > 0 ? spin.fps : 30);
 		last = now_seconds();
 		tick = last;
+		g_stop = 0;
 		g_resized = 1;
 		while (!g_stop) {
 			double now;
@@ -1337,12 +1412,14 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 				dt = target;
 			last = now;
 			if (now - tick >= 1.0) {
+				int prev_side = side_count;
+
 				tick = now;
 				shitfetch_refresh_live(settings, data);
 				side_count = build_side(settings, data, key_color, info, side, side_cap);
 				/* A longer uptime or a wider memory reading steals a column from the
 				   relief, so the box has to be measured again. */
-				if (side_width(side, visible_side) != panel_w)
+				if (side_count != prev_side || side_width(side, visible_side) != panel_w)
 					g_resized = 1;
 			}
 			if ((spin.axis & SHITFETCH_SPIN_AXIS_X) != 0)

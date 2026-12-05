@@ -194,22 +194,27 @@ void
 detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *data)
 {
 	FILE *fp;
-	char line[512];
-	char seen_dev[SHITFETCH_MAX_DISKS][128];
+	char line[2048];
+	char seen_dev[SHITFETCH_MAX_DISKS][256];
 	char seen_fs[SHITFETCH_MAX_DISKS][64];
 
 	data->disk_count = 0;
 	data->disk[0] = '\0';
 	fp = fopen("/proc/self/mounts", "r");
-	if (fp == NULL)
+	if (fp == NULL) {
+		snprintf(data->disk, sizeof(data->disk), "unknown");
 		return;
+	}
 
 	while (fgets(line, sizeof(line), fp) != NULL && data->disk_count < SHITFETCH_MAX_DISKS) {
 		struct statvfs st;
-		char dev[128];
-		char mnt_enc[128];
-		char mnt[128];
+		char dev_enc[256];
+		char dev[256];
+		char mnt_enc[512];
+		char mnt[512];
 		char fstype[64];
+		bool is_zfs;
+		unsigned long long block_size;
 		unsigned long long total;
 		unsigned long long avail;
 		unsigned long long used;
@@ -218,12 +223,21 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 		size_t i;
 		bool merged = false;
 
-		if (sscanf(line, "%127s %127s %63s", dev, mnt_enc, fstype) != 3)
+		if (strchr(line, '\n') == NULL) {
+			int ch;
+			while ((ch = fgetc(fp)) != '\n' && ch != EOF)
+				;
+		}
+		if (sscanf(line, "%255s %511s %63s", dev_enc, mnt_enc, fstype) != 3)
 			continue;
+		decode_mount_token(dev_enc, dev, sizeof(dev));
 		decode_mount_token(mnt_enc, mnt, sizeof(mnt));
 		if (is_pseudo_fs(fstype))
 			continue;
-		if (dev[0] != '/')
+		is_zfs = strcmp(fstype, "zfs") == 0;
+		if (dev[0] != '/' && !is_zfs)
+			continue;
+		if (is_zfs && strchr(dev, '@') != NULL)
 			continue;
 		if (is_ignored_mount(mnt))
 			continue;
@@ -232,12 +246,14 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 		if (statvfs(mnt, &st) != 0)
 			continue;
 
-		total = (unsigned long long)st.f_blocks * st.f_frsize;
-		avail = (unsigned long long)st.f_bavail * st.f_frsize;
+		block_size = st.f_frsize != 0 ? (unsigned long long)st.f_frsize
+			: (unsigned long long)st.f_bsize;
+		total = (unsigned long long)st.f_blocks * block_size;
+		avail = (unsigned long long)st.f_bavail * block_size;
 		if (total == 0)
 			continue;
 		used = total > avail ? total - avail : 0;
-		percent = total == 0 ? 0 : (unsigned int)((used * 100ULL) / total);
+		percent = (unsigned int)(((double)used * 100.0) / (double)total);
 
 		for (i = 0; i < data->disk_count; i++) {
 			if (strcmp(seen_dev[i], dev) == 0 && strcmp(seen_fs[i], fstype) == 0) {
@@ -251,7 +267,7 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 			continue;
 
 		idx = data->disk_count++;
-		snprintf(seen_dev[idx], sizeof(seen_dev[idx]), "%.127s", dev);
+		snprintf(seen_dev[idx], sizeof(seen_dev[idx]), "%.255s", dev);
 		snprintf(seen_fs[idx], sizeof(seen_fs[idx]), "%.63s", fstype);
 		snprintf(data->disk_mounts[idx], sizeof(data->disk_mounts[idx]), "%.63s", mnt);
 		if (settings->disk_show_fs) {

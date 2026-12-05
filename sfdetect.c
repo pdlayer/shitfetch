@@ -175,7 +175,7 @@ static void
 detect_shell(char *out, size_t cap)
 {
 	HANDLE snap;
-	PROCESSENTRY32 pe;
+	PROCESSENTRY32A pe;
 	DWORD pid = GetCurrentProcessId();
 	DWORD parent = 0;
 	char name[128] = "";
@@ -185,24 +185,24 @@ detect_shell(char *out, size_t cap)
 	if (snap != INVALID_HANDLE_VALUE) {
 		memset(&pe, 0, sizeof(pe));
 		pe.dwSize = sizeof(pe);
-		if (Process32First(snap, &pe)) {
+		if (Process32FirstA(snap, &pe)) {
 			do {
 				if (pe.th32ProcessID == pid) {
 					parent = pe.th32ParentProcessID;
 					break;
 				}
-			} while (Process32Next(snap, &pe));
+			} while (Process32NextA(snap, &pe));
 		}
 		if (parent != 0) {
 			memset(&pe, 0, sizeof(pe));
 			pe.dwSize = sizeof(pe);
-			if (Process32First(snap, &pe)) {
+			if (Process32FirstA(snap, &pe)) {
 				do {
 					if (pe.th32ProcessID == parent) {
 						snprintf(name, sizeof(name), "%s", pe.szExeFile);
 						break;
 					}
-				} while (Process32Next(snap, &pe));
+				} while (Process32NextA(snap, &pe));
 			}
 		}
 		CloseHandle(snap);
@@ -262,14 +262,16 @@ detect_cpu(char *out, size_t cap)
 {
 	HKEY key;
 	char value[256];
-	DWORD value_size = sizeof(value);
+	DWORD value_size = sizeof(value) - 1;
+	DWORD type = 0;
 
 	out[0] = '\0';
 	if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
 	    "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0, KEY_READ, &key) == ERROR_SUCCESS) {
-		if (RegQueryValueExA(key, "ProcessorNameString", NULL, NULL,
-		    (LPBYTE)value, &value_size) == ERROR_SUCCESS) {
-			value[sizeof(value) - 1] = '\0';
+		if (RegQueryValueExA(key, "ProcessorNameString", NULL, &type,
+		    (LPBYTE)value, &value_size) == ERROR_SUCCESS &&
+		    (type == REG_SZ || type == REG_EXPAND_SZ)) {
+			value[value_size < sizeof(value) ? value_size : sizeof(value) - 1] = '\0';
 			shitfetch_trim(value);
 			snprintf(out, cap, "%s", value);
 		}
@@ -296,12 +298,25 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 		return;
 	}
 	total_mb = st.ullTotalPhys / (1024ULL * 1024ULL);
-	used_mb = (st.ullTotalPhys - st.ullAvailPhys) / (1024ULL * 1024ULL);
+	used_mb = st.ullTotalPhys >= st.ullAvailPhys
+		? (st.ullTotalPhys - st.ullAvailPhys) / (1024ULL * 1024ULL) : 0;
 	snprintf(mem_out, mem_cap, "%lluMB / %lluMB (%%{%lu})",
 		used_mb, total_mb, (unsigned long)st.dwMemoryLoad);
 
-	swap_total_mb = st.ullTotalPageFile / (1024ULL * 1024ULL);
-	swap_used_mb = (st.ullTotalPageFile - st.ullAvailPageFile) / (1024ULL * 1024ULL);
+	/* ullTotalPageFile is the system commit limit (RAM + pagefile); subtract physical RAM
+	   for an approximate pagefile size when possible. */
+	if (st.ullTotalPageFile > st.ullTotalPhys) {
+		unsigned long long pf_total = st.ullTotalPageFile - st.ullTotalPhys;
+		unsigned long long pf_avail = st.ullAvailPageFile > st.ullAvailPhys
+			? st.ullAvailPageFile - st.ullAvailPhys : 0;
+		if (pf_avail > pf_total)
+			pf_avail = pf_total;
+		swap_total_mb = pf_total / (1024ULL * 1024ULL);
+		swap_used_mb = (pf_total - pf_avail) / (1024ULL * 1024ULL);
+	} else {
+		swap_total_mb = 0;
+		swap_used_mb = 0;
+	}
 	snprintf(swap_out, swap_cap, "%lluMB / %lluMB (%%{%u})",
 		swap_used_mb, swap_total_mb,
 		swap_total_mb == 0 ? 0 : (unsigned int)((swap_used_mb * 100ULL) / swap_total_mb));
@@ -418,11 +433,31 @@ read_proc_stat(pid_t pid, char *comm, size_t comm_cap, pid_t *ppid_out)
 	fp = fopen(path, "r");
 	if (fp == NULL)
 		return -1;
-	if (fscanf(fp, "%d (%255[^)]) %c %d", &parsed_pid, comm_buf, &state, &ppid) != 4) {
+	{
+		char stat_line[512];
+		char *lparen;
+		char *rparen;
+
+		if (fgets(stat_line, sizeof(stat_line), fp) == NULL) {
+			fclose(fp);
+			return -1;
+		}
 		fclose(fp);
-		return -1;
+		lparen = strchr(stat_line, '(');
+		rparen = strrchr(stat_line, ')');
+		if (lparen == NULL || rparen == NULL || rparen <= lparen)
+			return -1;
+		{
+			size_t clen = (size_t)(rparen - lparen - 1);
+			if (clen >= sizeof(comm_buf))
+				clen = sizeof(comm_buf) - 1;
+			memcpy(comm_buf, lparen + 1, clen);
+			comm_buf[clen] = '\0';
+		}
+		if (sscanf(rparen + 1, " %c %d", &state, &ppid) != 2)
+			return -1;
+		(void)parsed_pid;
 	}
-	fclose(fp);
 	if (comm != NULL && comm_cap > 0)
 		snprintf(comm, comm_cap, "%s", comm_buf);
 	if (ppid_out != NULL)
@@ -458,7 +493,7 @@ is_known_dewm_name(const char *s)
 	size_t i;
 
 	for (i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
-		if (strcmp(s, known[i]) == 0)
+		if (strcasecmp(s, known[i]) == 0)
 			return true;
 	}
 	return false;
@@ -595,14 +630,26 @@ read_os_release_fields(const char *path, char *id, size_t id_cap, char *name, si
 bool
 shitfetch_is_android(void)
 {
+	static int cached = -1;
 	struct utsname u;
+	const char *prefix;
 
-	if (shitfetch_file_exists("/system/build.prop"))
+	if (cached >= 0)
+		return cached != 0;
+	if (shitfetch_file_exists("/system/build.prop")) {
+		cached = 1;
 		return true;
-	if (uname(&u) == 0 && strstr(u.release, "android") != NULL)
+	}
+	if (uname(&u) == 0 && strstr(u.release, "android") != NULL) {
+		cached = 1;
 		return true;
-	if (getenv("PREFIX") != NULL && strstr(getenv("PREFIX"), "com.termux") != NULL)
+	}
+	prefix = getenv("PREFIX");
+	if (prefix != NULL && strstr(prefix, "com.termux") != NULL) {
+		cached = 1;
 		return true;
+	}
+	cached = 0;
 	return false;
 }
 
@@ -633,13 +680,15 @@ read_android_build_prop(const char *prop, char *out, size_t cap)
 		if (fp == NULL)
 			continue;
 		while (fgets(line, sizeof(line), fp) != NULL) {
-			if (strncmp(line, prop, len) == 0 && line[len] == '=') {
+			if (len < sizeof(line) - 1 && strncmp(line, prop, len) == 0 && line[len] == '=') {
 				char *value = line + len + 1;
 
 				shitfetch_trim(value);
-				snprintf(out, cap, "%s", value);
-				fclose(fp);
-				return out[0] != '\0';
+				if (value[0] != '\0') {
+					snprintf(out, cap, "%s", value);
+					fclose(fp);
+					return true;
+				}
 			}
 		}
 		fclose(fp);
@@ -647,30 +696,52 @@ read_android_build_prop(const char *prop, char *out, size_t cap)
 	return false;
 }
 
+static bool
+is_safe_prop_name(const char *name)
+{
+	size_t i;
+
+	if (name == NULL || name[0] == '\0')
+		return false;
+	for (i = 0; name[i] != '\0'; i++) {
+		unsigned char c = (unsigned char)name[i];
+		if (!isalnum(c) && c != '.' && c != '_' && c != '-')
+			return false;
+	}
+	return true;
+}
+
 bool
 shitfetch_android_prop(const char *name, char *out, size_t cap)
 {
-	if (out == NULL || cap == 0 || name == NULL)
+	if (out == NULL || cap == 0 || !is_safe_prop_name(name))
 		return false;
 	out[0] = '\0';
 #ifdef __ANDROID__
-	if (__system_property_get(name, out) > 0)
-		return true;
+	{
+		char tmp[PROP_VALUE_MAX];
+		if (__system_property_get(name, tmp) > 0) {
+			snprintf(out, cap, "%s", tmp);
+			return out[0] != '\0';
+		}
+	}
 #endif
 	/* Termux builds may not define __ANDROID__; the getprop tool talks to the
 	   same property service and needs no root. */
 	{
 		char cmd[256];
 		FILE *fp;
+		int n = snprintf(cmd, sizeof(cmd), "getprop '%s' 2>/dev/null", name);
 
-		snprintf(cmd, sizeof(cmd), "getprop %s", name);
-		fp = popen(cmd, "r");
-		if (fp != NULL) {
-			if (fgets(out, (int)cap, fp) != NULL)
-				shitfetch_trim(out);
-			pclose(fp);
-			if (out[0] != '\0')
-				return true;
+		if (n > 0 && (size_t)n < sizeof(cmd)) {
+			fp = popen(cmd, "r");
+			if (fp != NULL) {
+				if (fgets(out, (int)cap, fp) != NULL)
+					shitfetch_trim(out);
+				pclose(fp);
+				if (out[0] != '\0')
+					return true;
+			}
 		}
 	}
 	return read_android_build_prop(name, out, cap);
@@ -1088,8 +1159,6 @@ detect_dewm(char *out, size_t cap)
 			snprintf(wm_found, sizeof(wm_found), "%s", basename_buf);
 			break;
 		}
-		if (strlen(basename_buf) > strlen(wm_found))
-			snprintf(wm_found, sizeof(wm_found), "%s", basename_buf);
 	}
 	closedir(procdir);
 
@@ -1175,7 +1244,7 @@ detect_term(char *out, size_t cap)
 		return;
 	}
 	term = getenv("TERM");
-	if (term != NULL && strstr(term, "est") != NULL) {
+	if (term != NULL && strcmp(term, "est") == 0) {
 		snprintf(out, cap, "est");
 		return;
 	}
@@ -1494,9 +1563,10 @@ detect_cpu(char *out, size_t cap)
 				snprintf(hardware, sizeof(hardware), "%s", value);
 			else if (processor[0] == '\0' && strncmp(line, "Processor", 9) == 0)
 				snprintf(processor, sizeof(processor), "%s", value);
-			else if (strncmp(line, "CPU implementer", 15) == 0)
+			else if (strncmp(line, "CPU implementer", 15) == 0) {
 				implementer = (unsigned int)strtoul(value, NULL, 16);
-			else if (strncmp(line, "CPU part", 8) == 0) {
+				impl_name = arm_implementer_name(implementer);
+			} else if (strncmp(line, "CPU part", 8) == 0) {
 				unsigned int part = (unsigned int)strtoul(value, NULL, 16);
 				const char *name = arm_cpu_part_name(part);
 
@@ -1515,8 +1585,6 @@ detect_cpu(char *out, size_t cap)
 					}
 				}
 			}
-			if (impl_name == NULL && implementer != 0)
-				impl_name = arm_implementer_name(implementer);
 		}
 		fclose(fp);
 	}
@@ -1539,6 +1607,10 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 	char line[256];
 	unsigned long long mem_total = 0;
 	unsigned long long mem_avail = 0;
+	bool has_mem_avail = false;
+	unsigned long long mem_free = 0;
+	unsigned long long buffers = 0;
+	unsigned long long cached = 0;
 	unsigned long long swap_total = 0;
 	unsigned long long free_kib = 0;
 	unsigned long long used;
@@ -1549,8 +1621,11 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 	mem_out[0] = '\0';
 	swap_out[0] = '\0';
 	fp = fopen("/proc/meminfo", "r");
-	if (fp == NULL)
+	if (fp == NULL) {
+		snprintf(mem_out, mem_cap, "unknown");
+		snprintf(swap_out, swap_cap, "unknown");
 		return;
+	}
 
 	while (fgets(line, sizeof(line), fp) != NULL) {
 		char *key;
@@ -1567,8 +1642,15 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 
 		if (strcmp(key, "MemTotal") == 0)
 			mem_total = val;
-		else if (strcmp(key, "MemAvailable") == 0)
+		else if (strcmp(key, "MemAvailable") == 0) {
 			mem_avail = val;
+			has_mem_avail = true;
+		} else if (strcmp(key, "MemFree") == 0)
+			mem_free = val;
+		else if (strcmp(key, "Buffers") == 0)
+			buffers = val;
+		else if (strcmp(key, "Cached") == 0)
+			cached = val;
 		else if (strcmp(key, "SwapTotal") == 0)
 			swap_total = val;
 		else if (strcmp(key, "SwapFree") == 0)
@@ -1579,8 +1661,10 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 	if (mem_total == 0) {
 		snprintf(mem_out, mem_cap, "unknown");
 	} else {
+		if (!has_mem_avail)
+			mem_avail = mem_free + buffers + cached;
 		if (mem_avail > mem_total)
-			mem_avail = 0;
+			mem_avail = mem_total;
 		used = mem_total - mem_avail;
 		used_mb = used / 1024ULL;
 		total_mb = mem_total / 1024ULL;
@@ -1650,9 +1734,10 @@ detect_host(char *out, size_t cap)
 		snprintf(out, cap, "%s", board_name);
 	else if (board_vendor_ok)
 		snprintf(out, cap, "%s", board_vendor);
-	else if (gethostname(hostname, sizeof(hostname)) == 0)
+	else if (gethostname(hostname, sizeof(hostname)) == 0) {
+		hostname[sizeof(hostname) - 1] = '\0';
 		snprintf(out, cap, "%s", hostname);
-	else
+	} else
 		snprintf(out, cap, "unknown");
 }
 

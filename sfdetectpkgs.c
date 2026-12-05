@@ -25,14 +25,14 @@ static bool
 append_pkg_segment(char *dst, size_t cap, const char *segment)
 {
 	size_t have = strlen(dst);
+	size_t seg_len = strlen(segment);
 	if (have == 0)
 		return snprintf(dst, cap, "%s", segment) > 0;
-	if (have + 2 >= cap)
+	if (have + 2 + seg_len >= cap)
 		return false;
 	dst[have++] = ',';
 	dst[have++] = ' ';
-	dst[have] = '\0';
-	strncat(dst, segment, cap - have - 1);
+	memcpy(dst + have, segment, seg_len + 1);
 	return true;
 }
 
@@ -103,14 +103,14 @@ static bool
 append_pkg_segment(char *dst, size_t cap, const char *segment)
 {
 	size_t have = strlen(dst);
+	size_t seg_len = strlen(segment);
 	if (have == 0)
 		return snprintf(dst, cap, "%s", segment) > 0;
-	if (have + 2 >= cap)
+	if (have + 2 + seg_len >= cap)
 		return false;
 	dst[have++] = ',';
 	dst[have++] = ' ';
-	dst[have] = '\0';
-	strncat(dst, segment, cap - have - 1);
+	memcpy(dst + have, segment, seg_len + 1);
 	return true;
 }
 
@@ -588,16 +588,37 @@ count_manifest_nix_file(const char *path)
 static int
 count_manifest_json_file(const char *path)
 {
+	static const char needle[] = "\"storePath\"";
+	const size_t nlen = sizeof(needle) - 1;
 	FILE *fp;
-	char line[1024];
+	char buf[4096];
+	size_t carry = 0;
 	int count = 0;
 
-	fp = fopen(path, "r");
+	fp = fopen(path, "rb");
 	if (fp == NULL)
 		return -1;
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		if (strstr(line, "\"storePath\"") != NULL)
+	for (;;) {
+		size_t got = fread(buf + carry, 1, sizeof(buf) - 1 - carry, fp);
+		size_t total = carry + got;
+		char *p;
+
+		if (total == 0)
+			break;
+		buf[total] = '\0';
+		p = buf;
+		while ((p = strstr(p, needle)) != NULL) {
 			count++;
+			p += nlen;
+		}
+		if (got == 0)
+			break;
+		if (total >= nlen - 1) {
+			carry = nlen - 1;
+			memmove(buf, buf + total - carry, carry);
+		} else {
+			carry = total;
+		}
 	}
 	fclose(fp);
 	return count;
@@ -781,22 +802,23 @@ count_flatpak_user(void)
 {
 	const char *home;
 	char path[SHITFETCH_MAX_PATH];
-	DIR *dir;
-	struct dirent *ent;
+	int apps;
+	int runtimes;
 	int count = 0;
+
 	home = getenv("HOME");
 	if (home == NULL || home[0] == '\0')
 		return -1;
 	snprintf(path, sizeof(path), "%s/.local/share/flatpak/app", home);
-	dir = opendir(path);
-	if (dir == NULL)
+	apps = count_nonhidden_dir_entries(path);
+	snprintf(path, sizeof(path), "%s/.local/share/flatpak/runtime", home);
+	runtimes = count_nonhidden_dir_entries(path);
+	if (apps < 0 && runtimes < 0)
 		return -1;
-	while ((ent = readdir(dir)) != NULL) {
-		if (ent->d_name[0] == '.')
-			continue;
-		count++;
-	}
-	closedir(dir);
+	if (apps > 0)
+		count += apps;
+	if (runtimes > 0)
+		count += runtimes;
 	return count;
 }
 
@@ -819,9 +841,19 @@ count_snap_core(void)
 	if (dir == NULL)
 		return -1;
 	while ((ent = readdir(dir)) != NULL) {
-		if (ent->d_name[0] == '.')
+		bool is_dir = false;
+		if (ent->d_name[0] == '.' || strcmp(ent->d_name, "bin") == 0)
 			continue;
-		if (ent->d_type == DT_DIR)
+		if (ent->d_type == DT_DIR) {
+			is_dir = true;
+		} else if (ent->d_type == DT_UNKNOWN) {
+			char full[SHITFETCH_MAX_PATH];
+			struct stat st;
+			snprintf(full, sizeof(full), "/snap/%s", ent->d_name);
+			if (stat(full, &st) == 0 && S_ISDIR(st.st_mode))
+				is_dir = true;
+		}
+		if (is_dir)
 			count++;
 	}
 	closedir(dir);
@@ -921,7 +953,7 @@ count_homebrew_opt(void)
 	char user_linuxbrew[SHITFETCH_MAX_PATH];
 	char user_homebrew[SHITFETCH_MAX_PATH];
 	const char *paths[4];
-	if (home == NULL)
+	if (home == NULL || home[0] == '\0')
 		home = "/root";
 	snprintf(user_linuxbrew, sizeof(user_linuxbrew), "%s/.linuxbrew/opt", home);
 	snprintf(user_homebrew, sizeof(user_homebrew), "%s/homebrew/opt", home);
@@ -939,7 +971,7 @@ count_homebrew_cellar(void)
 	char user_linuxbrew[SHITFETCH_MAX_PATH];
 	char user_homebrew[SHITFETCH_MAX_PATH];
 	const char *paths[4];
-	if (home == NULL)
+	if (home == NULL || home[0] == '\0')
 		home = "/root";
 	snprintf(user_linuxbrew, sizeof(user_linuxbrew), "%s/.linuxbrew/Cellar", home);
 	snprintf(user_homebrew, sizeof(user_homebrew), "%s/homebrew/Cellar", home);
@@ -1086,7 +1118,7 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 	int count;
 	packages[0] = '\0';
 	/* Termux installs packages with apt into $PREFIX/var/lib/dpkg/status. */
-	if (prefix != NULL && prefix[0] != '\0') {
+	if (prefix != NULL && prefix[0] != '\0' && strstr(prefix, "com.termux") != NULL) {
 		snprintf(path, sizeof(path), "%s/var/lib/dpkg/status", prefix);
 		count = count_dpkg_status_file(path);
 		if (append_pkg_count(packages, packages_cap, "dpkg", count))
@@ -1094,10 +1126,14 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 	}
 	if (is_bedrock && collect_bedrock_packages(packages, packages_cap))
 		return;
-	if (home == NULL)
+	if (home == NULL || home[0] == '\0')
 		home = "/root";
 	snprintf(path, sizeof(path), "%s/.local/share/flatpak/app", home);
 	have_flatpak_user = shitfetch_file_exists(path);
+	if (!have_flatpak_user) {
+		snprintf(path, sizeof(path), "%s/.local/share/flatpak/runtime", home);
+		have_flatpak_user = shitfetch_file_exists(path);
+	}
 	for (i = 0; i < sizeof(package_specs) / sizeof(package_specs[0]); i++) {
 		count = package_specs[i].count();
 		if (append_pkg_count(packages, packages_cap, package_specs[i].label, count))

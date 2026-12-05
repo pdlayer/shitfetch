@@ -177,11 +177,17 @@ lookup_pci_device_name(const char *vendor_id, const char *device_id,
 	if (fp == NULL)
 		return false;
 	(void)setvbuf(fp, io_buf, _IOFBF, sizeof(io_buf));
+	if (strlen(vendor_hex) < 4 || strlen(device_hex) < 4) {
+		fclose(fp);
+		return false;
+	}
 	while (fgets(line, sizeof(line), fp) != NULL) {
 		char *name;
 		if (line[0] == '#')
 			continue;
 		if (line[0] != '\t') {
+			if (in_vendor && out[0] != '\0')
+				break;
 			in_vendor = false;
 			in_device = false;
 			if (strncmp(line, vendor_hex, 4) == 0 &&
@@ -203,7 +209,7 @@ lookup_pci_device_name(const char *vendor_id, const char *device_id,
 			}
 			continue;
 		}
-		if (!in_device || subvendor_hex[0] == '\0' || subdevice_hex[0] == '\0')
+		if (!in_device || strlen(subvendor_hex) < 4 || strlen(subdevice_hex) < 4)
 			continue;
 		if (strncmp(line + 2, subvendor_hex, 4) == 0 &&
 			isspace((unsigned char)line[6]) &&
@@ -258,9 +264,12 @@ detect_gpu(struct shitfetch_data *data)
 			if ((gpu_model[0] == 'N' || gpu_model[0] == 'A') &&
 			    (gpu_model[1] == ' ' || (gpu_model[1] >= '0' && gpu_model[1] <= '9'))) {
 				char tmp[256];
+				const char *num = gpu_model + 1;
 
+				while (*num == ' ')
+					num++;
 				/* newer kernels report the Adreno generational letter, e.g. "N 730" */
-				snprintf(tmp, sizeof(tmp), "Adreno %s", gpu_model + 1);
+				snprintf(tmp, sizeof(tmp), "Adreno %s", num);
 				snprintf(gpu_model, sizeof(gpu_model), "%s", tmp);
 			} else {
 				gpu_model[0] = (char)toupper((unsigned char)gpu_model[0]);

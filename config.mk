@@ -1,21 +1,27 @@
 PREFIX ?= /usr/local
 
+ifeq ($(origin CC),default)
 CC = clang
+endif
 CSTD ?= c11
 
 CPPFLAGS ?=
 CFLAGS ?= -O2 -pipe
 ifeq ($(OS),Windows_NT)
-LDLIBS = -lm -luser32 -liphlpapi -ladvapi32 -lws2_32
+LDLIBS += -lm -luser32 -liphlpapi -ladvapi32 -lws2_32
 else
 # libdrm is a hard dependency for DRM display probing.
+DRM_CFLAGS := $(shell pkg-config --cflags libdrm 2>/dev/null)
+DRM_LIBS := $(shell pkg-config --libs libdrm 2>/dev/null)
 CPPFLAGS += -DHAVE_LIBDRM
-LDLIBS = -lm $(shell pkg-config --libs libdrm)
-CFLAGS += $(shell pkg-config --cflags libdrm)
-endif
+CFLAGS += $(DRM_CFLAGS)
+LDLIBS += -lm $(DRM_LIBS)
 
-# Termux's lld silently drops the output with -s (strip); probe it first.
-STRIP_OK := $(shell printf 'int main(void){return 0;}' | $(CC) -s -x c - -o /tmp/sf_strip_probe 2>/dev/null && test -s /tmp/sf_strip_probe && echo 1; rm -f /tmp/sf_strip_probe)
+# Termux's lld silently drops the output with -s (strip); probe it safely with mktemp.
+ifeq ($(filter clean uninstall,$(MAKECMDGOALS)),)
+STRIP_OK := $(shell f=$$(mktemp) && printf 'int main(void){return 0;}' | $(CC) -s -x c - -o "$$f" 2>/dev/null && test -s "$$f" && echo 1; rm -f "$$f")
 ifeq ($(STRIP_OK),1)
 LDFLAGS ?= -s
+endif
+endif
 endif

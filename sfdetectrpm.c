@@ -66,19 +66,32 @@ rpm_be16(const unsigned char *p)
 }
 
 static bool
-rpm_read_at(FILE *fp, long offset, unsigned char *buf, size_t len)
+rpm_read_at(FILE *fp, int64_t offset, unsigned char *buf, size_t len)
 {
-	if (offset < 0 || fseek(fp, offset, SEEK_SET) != 0)
+	if (offset < 0)
 		return false;
+#ifdef _WIN32
+	if (_fseeki64(fp, offset, SEEK_SET) != 0)
+		return false;
+#else
+	if (fseeko(fp, (off_t)offset, SEEK_SET) != 0)
+		return false;
+#endif
 	return fread(buf, 1, len, fp) == len;
 }
 
-static long
+static int64_t
 rpm_file_size(FILE *fp)
 {
-	if (fseek(fp, 0, SEEK_END) != 0)
+#ifdef _WIN32
+	if (_fseeki64(fp, 0, SEEK_END) != 0)
 		return -1;
-	return ftell(fp);
+	return _ftelli64(fp);
+#else
+	if (fseeko(fp, 0, SEEK_END) != 0)
+		return -1;
+	return (int64_t)ftello(fp);
+#endif
 }
 
 /* ndb: a 32 byte header followed by slot pages, one 16 byte slot per
@@ -373,7 +386,7 @@ rpm_sqlite_count_rows(struct rpm_sqlite *db, uint32_t pgno, int depth)
 			return -1;
 		}
 		sub = rpm_sqlite_count_rows(db, rpm_be32(page + cell_offset), depth + 1);
-		if (sub < 0) {
+		if (sub < 0 || total > INT_MAX - sub) {
 			free(page);
 			return -1;
 		}
@@ -382,7 +395,9 @@ rpm_sqlite_count_rows(struct rpm_sqlite *db, uint32_t pgno, int depth)
 	right_pgno = rpm_be32(page + header_offset + 8);
 	free(page);
 	sub = rpm_sqlite_count_rows(db, right_pgno, depth + 1);
-	return sub < 0 ? -1 : total + sub;
+	if (sub < 0 || total > INT_MAX - sub)
+		return -1;
+	return total + sub;
 }
 
 static int
@@ -393,7 +408,7 @@ rpm_count_sqlite(const char *path)
 	unsigned char header[RPM_SQLITE_HEADER_SIZE];
 	uint32_t reserved;
 	uint32_t root;
-	long size;
+	int64_t size;
 	long rows;
 
 	db.fp = fopen(path, "rb");
