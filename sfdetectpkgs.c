@@ -196,7 +196,7 @@ DEFINE_PATH_COUNTER(count_pacman_local, count_nonhidden_dir_entries, "/var/lib/p
 
 
 #define SF_PKG_CACHE_MAGIC 0x434B5053u
-#define SF_PKG_CACHE_VER   1u
+#define SF_PKG_CACHE_VER   2u
 #define SF_PKG_CACHE_SLOTS 16u
 
 struct pkg_cache_entry {
@@ -372,11 +372,25 @@ pkg_cache_store(const char *path, const struct stat *st, int count)
 	g_pkg_cache_dirty = true;
 }
 
+static bool
+dpkg_status_line_installed(const char *line, size_t len)
+{
+	static const char prefix[] = "Status: ";
+	static const char suffix[] = " ok installed";
+	const size_t plen = sizeof(prefix) - 1;
+	const size_t slen = sizeof(suffix) - 1;
+
+	while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n' || line[len - 1] == ' '))
+		len--;
+	if (len < plen + slen)
+		return false;
+	return memcmp(line, prefix, plen) == 0 &&
+		memcmp(line + len - slen, suffix, slen) == 0;
+}
+
 static int
 count_dpkg_status_file(const char *path)
 {
-	static const char needle[] = "Status: install ok installed";
-	const size_t nlen = sizeof(needle) - 1;
 	struct stat st;
 	int fd;
 	int count = 0;
@@ -398,19 +412,16 @@ count_dpkg_status_file(const char *path)
 		if (data != MAP_FAILED) {
 			size_t pos = 0;
 
-			if (sz >= nlen && memcmp(data, needle, nlen) == 0)
-				count++;
 			while (pos < sz) {
 				const char *nl = memchr(data + pos, '\n', sz - pos);
+				size_t line_len = nl != NULL ? (size_t)(nl - (data + pos)) : (sz - pos);
 
+				if (line_len >= 21 && data[pos] == 'S' &&
+					dpkg_status_line_installed(data + pos, line_len))
+					count++;
 				if (nl == NULL)
 					break;
 				pos = (size_t)(nl - data) + 1;
-				if (pos + nlen <= sz && data[pos] == 'S' &&
-					memcmp(data + pos, needle, nlen) == 0) {
-					count++;
-					pos += nlen;
-				}
 			}
 			munmap((void *)data, sz);
 			close(fd);
@@ -429,7 +440,7 @@ count_dpkg_status_file(const char *path)
 		}
 		(void)setvbuf(fp, io_buf, _IOFBF, sizeof(io_buf));
 		while (fgets(line, sizeof(line), fp) != NULL) {
-			if (strncmp(line, needle, nlen) == 0)
+			if (line[0] == 'S' && dpkg_status_line_installed(line, strlen(line)))
 				count++;
 		}
 		fclose(fp);
