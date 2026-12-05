@@ -1165,7 +1165,12 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 				ndoth = nx * hx + ny * hy + nz * hz;
 				if (ndotl < 0.0f) ndotl = 0.0f;
 				if (ndoth < 0.0f) ndoth = 0.0f;
-				bright = 0.15f + 0.65f * ndotl + 0.35f * powf(ndoth, SPIN_SPEC_POWER);
+				{
+					float spec = ndoth * ndoth;
+					spec *= spec;
+					spec *= spec;
+					bright = 0.15f + 0.65f * ndotl + 0.35f * spec;
+				}
 				bright = clampf(bright, 0.0f, 1.0f);
 				ink = sub ? (unsigned int)(bright * 255.0f)
 					: ramp_cps[(size_t)(bright * (float)(ramp_len - 1))];

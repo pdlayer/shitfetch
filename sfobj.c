@@ -6,9 +6,16 @@
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #ifdef HAVE_LIBPNG
 #include <png.h>
@@ -16,6 +23,9 @@
 
 #define SFOBJ_TARGET_EXTENT 12.0f
 #define SFOBJ_MAX_FACE_VERTS 64
+#define SFOBJ_TEX_MAX_DIM 256
+#define SFOBJ_CACHE_MAGIC 0x434F4653u
+#define SFOBJ_CACHE_VER 1u
 
 struct vec2 {
 	float u;
@@ -64,6 +74,24 @@ struct mtl_buf {
 	size_t cap;
 };
 
+struct sfobj_cache_hdr {
+	uint32_t magic;
+	uint32_t version;
+	int64_t src_mtime;
+	uint64_t src_size;
+	float radius;
+	float ext_x;
+	float ext_y;
+	float ext_z;
+	uint32_t tri_count;
+	uint32_t texture_count;
+	uint32_t color_count;
+	uint32_t has_textures;
+	char palette[SFOBJ_MAX_COLORS][32];
+	uint8_t palette_has_mtl[SFOBJ_MAX_COLORS];
+	int32_t mat_tex[SFOBJ_MAX_COLORS];
+};
+
 static void
 set_err(char *err, size_t cap, const char *msg)
 {
@@ -75,7 +103,7 @@ static bool
 vec2_push(struct vec2_buf *buf, float u, float v)
 {
 	if (buf->count == buf->cap) {
-		size_t next = buf->cap == 0 ? 256u : buf->cap * 2u;
+		size_t next = buf->cap == 0 ? 4096u : buf->cap * 2u;
 		struct vec2 *p;
 
 		if (next < buf->cap)
@@ -96,7 +124,7 @@ static bool
 vec3_push(struct vec3_buf *buf, float x, float y, float z)
 {
 	if (buf->count == buf->cap) {
-		size_t next = buf->cap == 0 ? 256u : buf->cap * 2u;
+		size_t next = buf->cap == 0 ? 4096u : buf->cap * 2u;
 		struct vec3 *p;
 
 		if (next < buf->cap)
@@ -118,7 +146,7 @@ static bool
 tri_push(struct tri_buf *buf, const struct sfobj_tri *tri)
 {
 	if (buf->count == buf->cap) {
-		size_t next = buf->cap == 0 ? 256u : buf->cap * 2u;
+		size_t next = buf->cap == 0 ? 4096u : buf->cap * 2u;
 		struct sfobj_tri *p;
 
 		if (next < buf->cap)
@@ -175,7 +203,7 @@ normalize3(float v[3])
 	v[2] /= len;
 }
 
-static const char *
+static inline const char *
 skip_ws(const char *p)
 {
 	while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
@@ -183,21 +211,94 @@ skip_ws(const char *p)
 	return p;
 }
 
-static bool
+/* Fast locale-independent float parser (avoids strtod overhead on 100k+ OBJ lines). */
+static inline bool
 parse_f32(const char **pp, float *out)
 {
-	const char *p = skip_ws(*pp);
-	char *end = NULL;
-	double v;
+	const char *p = *pp;
+	bool neg = false;
+	double val = 0.0;
+	bool any = false;
 
-	if (*p == '\0')
+	while (*p == ' ' || *p == '\t')
+		p++;
+	if (*p == '-') {
+		neg = true;
+		p++;
+	} else if (*p == '+') {
+		p++;
+	}
+	while (*p >= '0' && *p <= '9') {
+		val = val * 10.0 + (double)(*p - '0');
+		any = true;
+		p++;
+	}
+	if (*p == '.') {
+		double scale = 0.1;
+
+		p++;
+		while (*p >= '0' && *p <= '9') {
+			if (scale >= 1e-9) {
+				val += (double)(*p - '0') * scale;
+				scale *= 0.1;
+			}
+			any = true;
+			p++;
+		}
+	}
+	if (!any)
 		return false;
-	errno = 0;
-	v = strtod(p, &end);
-	if (end == p || !isfinite(v))
+	if (*p == 'e' || *p == 'E') {
+		bool eneg = false;
+		int expv = 0;
+
+		p++;
+		if (*p == '-') {
+			eneg = true;
+			p++;
+		} else if (*p == '+') {
+			p++;
+		}
+		while (*p >= '0' && *p <= '9') {
+			if (expv < 300)
+				expv = expv * 10 + (*p - '0');
+			p++;
+		}
+		if (expv != 0)
+			val *= pow(10.0, eneg ? -expv : expv);
+	}
+	if (neg)
+		val = -val;
+	if (!isfinite(val))
 		return false;
-	*out = (float)v;
-	*pp = end;
+	*out = (float)val;
+	*pp = p;
+	return true;
+}
+
+static inline bool
+parse_long_fast(const char **pp, long *out)
+{
+	const char *p = *pp;
+	bool neg = false;
+	long val = 0;
+	bool any = false;
+
+	if (*p == '-') {
+		neg = true;
+		p++;
+	} else if (*p == '+') {
+		p++;
+	}
+	while (*p >= '0' && *p <= '9') {
+		val = val * 10L + (long)(*p - '0');
+		any = true;
+		p++;
+	}
+	if (!any)
+		return false;
+	*out = neg ? -val : val;
+	*pp = p;
 	return true;
 }
 
@@ -289,31 +390,379 @@ is_abs_path(const char *p)
 	return false;
 }
 
+static unsigned char *
+read_whole_file(const char *path, size_t *out_len)
+{
+	unsigned char *buf = NULL;
+	size_t len = 0;
+
+	*out_len = 0;
+#ifndef _WIN32
+	{
+		int fd = open(path, O_RDONLY);
+		struct stat st;
+		size_t off = 0;
+
+		if (fd < 0)
+			return NULL;
+		if (fstat(fd, &st) != 0 || st.st_size <= 0) {
+			close(fd);
+			return NULL;
+		}
+		len = (size_t)st.st_size;
+		buf = malloc(len + 1u);
+		if (buf == NULL) {
+			close(fd);
+			return NULL;
+		}
+		while (off < len) {
+			ssize_t n = read(fd, buf + off, len - off);
+
+			if (n < 0) {
+				if (errno == EINTR)
+					continue;
+				free(buf);
+				close(fd);
+				return NULL;
+			}
+			if (n == 0)
+				break;
+			off += (size_t)n;
+		}
+		close(fd);
+		buf[off] = '\0';
+		*out_len = off;
+		return buf;
+	}
+#else
+	{
+		FILE *fp = fopen(path, "rb");
+		struct stat st;
+		size_t n;
+
+		if (fp == NULL)
+			return NULL;
+		if (fstat(fileno(fp), &st) != 0 || st.st_size <= 0) {
+			fclose(fp);
+			return NULL;
+		}
+		len = (size_t)st.st_size;
+		buf = malloc(len + 1u);
+		if (buf == NULL) {
+			fclose(fp);
+			return NULL;
+		}
+		n = fread(buf, 1, len, fp);
+		fclose(fp);
+		buf[n] = '\0';
+		*out_len = n;
+		return buf;
+	}
+#endif
+}
+
+static uint64_t
+fnv1a64(const char *s)
+{
+	uint64_t h = 14695981039346656037ULL;
+
+	while (*s != '\0') {
+		h ^= (unsigned char)*s++;
+		h *= 1099511628211ULL;
+	}
+	return h;
+}
+
+static bool
+obj_cache_path(const char *obj_path, char *dir_out, size_t dir_cap, char *file_out, size_t file_cap)
+{
+#ifndef _WIN32
+	const char *xdg = getenv("XDG_CACHE_HOME");
+	const char *home = getenv("HOME");
+	uint64_t h = fnv1a64(obj_path);
+	int n;
+
+	if (xdg != NULL && xdg[0] != '\0')
+		n = snprintf(dir_out, dir_cap, "%s/shitfetch", xdg);
+	else if (home != NULL && home[0] != '\0')
+		n = snprintf(dir_out, dir_cap, "%s/.cache/shitfetch", home);
+	else
+		return false;
+	if (n <= 0 || (size_t)n >= dir_cap)
+		return false;
+	n = snprintf(file_out, file_cap, "%s/obj_%016llx.bin", dir_out, (unsigned long long)h);
+	return n > 0 && (size_t)n < file_cap;
+#else
+	(void)obj_path;
+	(void)dir_out;
+	(void)dir_cap;
+	(void)file_out;
+	(void)file_cap;
+	return false;
+#endif
+}
+
+static bool
+load_from_cache(const char *obj_path, int64_t src_mtime, uint64_t src_size, struct sfobj_mesh *out)
+{
+	char dir_path[4096];
+	char cache_file[4096];
+	unsigned char *buf;
+	size_t len = 0;
+	size_t off = 0;
+	struct sfobj_cache_hdr hdr;
+	size_t tri_bytes;
+	size_t i;
+
+	if (!obj_cache_path(obj_path, dir_path, sizeof(dir_path), cache_file, sizeof(cache_file)))
+		return false;
+	buf = read_whole_file(cache_file, &len);
+	if (buf == NULL || len < sizeof(hdr)) {
+		free(buf);
+		return false;
+	}
+	memcpy(&hdr, buf, sizeof(hdr));
+	off = sizeof(hdr);
+	if (hdr.magic != SFOBJ_CACHE_MAGIC || hdr.version != SFOBJ_CACHE_VER ||
+		hdr.src_mtime != src_mtime || hdr.src_size != src_size || hdr.tri_count == 0) {
+		free(buf);
+		return false;
+	}
+	tri_bytes = (size_t)hdr.tri_count * sizeof(struct sfobj_tri);
+	if (off + tri_bytes > len) {
+		free(buf);
+		return false;
+	}
+	out->tris = malloc(tri_bytes);
+	if (out->tris == NULL) {
+		free(buf);
+		return false;
+	}
+	memcpy(out->tris, buf + off, tri_bytes);
+	off += tri_bytes;
+
+	out->tri_count = hdr.tri_count;
+	out->radius = hdr.radius;
+	out->ext_x = hdr.ext_x;
+	out->ext_y = hdr.ext_y;
+	out->ext_z = hdr.ext_z;
+	out->color_count = hdr.color_count;
+	out->has_textures = hdr.has_textures != 0;
+	memcpy(out->palette, hdr.palette, sizeof(out->palette));
+	for (i = 0; i < SFOBJ_MAX_COLORS; i++) {
+		out->palette_has_mtl[i] = hdr.palette_has_mtl[i] != 0;
+		out->mat_tex[i] = (int)hdr.mat_tex[i];
+	}
+
+	if (hdr.texture_count > 0) {
+		out->textures = calloc(hdr.texture_count, sizeof(*out->textures));
+		if (out->textures == NULL) {
+			free(buf);
+			sfobj_free(out);
+			return false;
+		}
+		out->texture_count = hdr.texture_count;
+		for (i = 0; i < hdr.texture_count; i++) {
+			int32_t dims[2];
+			size_t px_bytes;
+
+			if (off + sizeof(dims) > len) {
+				free(buf);
+				sfobj_free(out);
+				return false;
+			}
+			memcpy(dims, buf + off, sizeof(dims));
+			off += sizeof(dims);
+			if (dims[0] <= 0 || dims[1] <= 0 || dims[0] > 4096 || dims[1] > 4096) {
+				free(buf);
+				sfobj_free(out);
+				return false;
+			}
+			px_bytes = (size_t)dims[0] * (size_t)dims[1] * 4u;
+			if (off + px_bytes > len) {
+				free(buf);
+				sfobj_free(out);
+				return false;
+			}
+			out->textures[i].rgba = malloc(px_bytes);
+			if (out->textures[i].rgba == NULL) {
+				free(buf);
+				sfobj_free(out);
+				return false;
+			}
+			memcpy(out->textures[i].rgba, buf + off, px_bytes);
+			off += px_bytes;
+			out->textures[i].width = dims[0];
+			out->textures[i].height = dims[1];
+		}
+	}
+
+	free(buf);
+	return true;
+}
+
+static void
+save_to_cache(const char *obj_path, int64_t src_mtime, uint64_t src_size,
+	const struct sfobj_mesh *mesh)
+{
+#ifndef _WIN32
+	char dir_path[4096];
+	char cache_file[4096];
+	struct sfobj_cache_hdr hdr;
+	int fd;
+	size_t i;
+
+	if (!obj_cache_path(obj_path, dir_path, sizeof(dir_path), cache_file, sizeof(cache_file)))
+		return;
+	/* Ensure parent ~/.cache and ~/.cache/shitfetch exist. */
+	{
+		char parent[4096];
+
+		path_dirname(dir_path, parent, sizeof(parent));
+		if (parent[0] != '\0')
+			(void)mkdir(parent, 0755);
+		(void)mkdir(dir_path, 0755);
+	}
+	fd = open(cache_file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0)
+		return;
+
+	memset(&hdr, 0, sizeof(hdr));
+	hdr.magic = SFOBJ_CACHE_MAGIC;
+	hdr.version = SFOBJ_CACHE_VER;
+	hdr.src_mtime = src_mtime;
+	hdr.src_size = src_size;
+	hdr.radius = mesh->radius;
+	hdr.ext_x = mesh->ext_x;
+	hdr.ext_y = mesh->ext_y;
+	hdr.ext_z = mesh->ext_z;
+	hdr.tri_count = (uint32_t)mesh->tri_count;
+	hdr.texture_count = (uint32_t)mesh->texture_count;
+	hdr.color_count = (uint32_t)mesh->color_count;
+	hdr.has_textures = mesh->has_textures ? 1u : 0u;
+	memcpy(hdr.palette, mesh->palette, sizeof(hdr.palette));
+	for (i = 0; i < SFOBJ_MAX_COLORS; i++) {
+		hdr.palette_has_mtl[i] = mesh->palette_has_mtl[i] ? 1u : 0u;
+		hdr.mat_tex[i] = (int32_t)mesh->mat_tex[i];
+	}
+
+	if (write(fd, &hdr, sizeof(hdr)) != (ssize_t)sizeof(hdr))
+		goto done;
+	{
+		const unsigned char *p = (const unsigned char *)mesh->tris;
+		size_t rem = mesh->tri_count * sizeof(struct sfobj_tri);
+
+		while (rem > 0) {
+			ssize_t n = write(fd, p, rem);
+			if (n <= 0)
+				goto done;
+			p += (size_t)n;
+			rem -= (size_t)n;
+		}
+	}
+	for (i = 0; i < mesh->texture_count; i++) {
+		int32_t dims[2] = { mesh->textures[i].width, mesh->textures[i].height };
+		const unsigned char *p = mesh->textures[i].rgba;
+		size_t rem = (size_t)dims[0] * (size_t)dims[1] * 4u;
+
+		if (write(fd, dims, sizeof(dims)) != (ssize_t)sizeof(dims))
+			goto done;
+		while (rem > 0) {
+			ssize_t n = write(fd, p, rem);
+			if (n <= 0)
+				goto done;
+			p += (size_t)n;
+			rem -= (size_t)n;
+		}
+	}
+done:
+	close(fd);
+#else
+	(void)obj_path;
+	(void)src_mtime;
+	(void)src_size;
+	(void)mesh;
+#endif
+}
+
 #ifdef HAVE_LIBPNG
+/* Downsamples oversized textures to <= SFOBJ_TEX_MAX_DIM so sampling stays cache-friendly
+   and the on-disk cache stays tiny. */
+static void
+downsample_texture(struct sfobj_tex *tex)
+{
+	int nw, nh, y, x;
+	unsigned char *dst;
+
+	if (tex->width <= SFOBJ_TEX_MAX_DIM && tex->height <= SFOBJ_TEX_MAX_DIM)
+		return;
+	if (tex->width >= tex->height) {
+		nw = SFOBJ_TEX_MAX_DIM;
+		nh = (int)((long)tex->height * SFOBJ_TEX_MAX_DIM / tex->width);
+	} else {
+		nh = SFOBJ_TEX_MAX_DIM;
+		nw = (int)((long)tex->width * SFOBJ_TEX_MAX_DIM / tex->height);
+	}
+	if (nw < 1) nw = 1;
+	if (nh < 1) nh = 1;
+	dst = malloc((size_t)nw * (size_t)nh * 4u);
+	if (dst == NULL)
+		return;
+	for (y = 0; y < nh; y++) {
+		int sy = (int)((long)y * tex->height / nh);
+
+		for (x = 0; x < nw; x++) {
+			int sx = (int)((long)x * tex->width / nw);
+			const unsigned char *sp = tex->rgba + ((size_t)sy * (size_t)tex->width + (size_t)sx) * 4u;
+			unsigned char *dp = dst + ((size_t)y * (size_t)nw + (size_t)x) * 4u;
+
+			dp[0] = sp[0];
+			dp[1] = sp[1];
+			dp[2] = sp[2];
+			dp[3] = sp[3];
+		}
+	}
+	free(tex->rgba);
+	tex->rgba = dst;
+	tex->width = nw;
+	tex->height = nh;
+}
+
 static bool
 try_load_png(const char *path, struct sfobj_tex *out)
 {
 	png_image img;
+	unsigned char *file_buf;
+	size_t file_len = 0;
 	unsigned char *buf;
 
+	file_buf = read_whole_file(path, &file_len);
+	if (file_buf == NULL)
+		return false;
 	memset(&img, 0, sizeof(img));
 	img.version = PNG_IMAGE_VERSION;
-	if (!png_image_begin_read_from_file(&img, path))
+	if (!png_image_begin_read_from_memory(&img, file_buf, file_len)) {
+		free(file_buf);
 		return false;
+	}
 	img.format = PNG_FORMAT_RGBA;
 	buf = malloc(PNG_IMAGE_SIZE(img));
 	if (buf == NULL) {
 		png_image_free(&img);
+		free(file_buf);
 		return false;
 	}
 	if (!png_image_finish_read(&img, NULL, buf, 0, NULL)) {
 		free(buf);
 		png_image_free(&img);
+		free(file_buf);
 		return false;
 	}
+	free(file_buf);
 	out->rgba = buf;
 	out->width = (int)img.width;
 	out->height = (int)img.height;
+	downsample_texture(out);
 	return true;
 }
 
@@ -459,48 +908,41 @@ load_mtl_file(const char *obj_path, const char *mtl_rel, struct mtl_buf *mtls)
 	fclose(fp);
 }
 
-/* Parses one OBJ face vertex token: v, v/vt, v//vn, or v/vt/vn.
-   Returns false if the token is not a valid vertex reference. */
-static bool
+static inline bool
 parse_face_token(const char **pp, size_t v_count, size_t vt_count, size_t vn_count,
 	size_t *v_idx, bool *has_vt, size_t *vt_idx, bool *has_vn, size_t *vn_idx)
 {
-	const char *p = skip_ws(*pp);
-	char *end = NULL;
+	const char *p = *pp;
 	long vi;
 	long ti = 0;
 	long ni = 0;
 	bool got_vt = false;
 	bool got_vn = false;
 
+	while (*p == ' ' || *p == '\t' || *p == '\r')
+		p++;
 	if (*p == '\0' || *p == '#')
 		return false;
 
-	vi = strtol(p, &end, 10);
-	if (end == p || vi == 0)
+	if (!parse_long_fast(&p, &vi) || vi == 0)
 		return false;
-	p = end;
 
 	if (*p == '/') {
 		p++;
-		if (*p != '/' && *p != '\0' && !isspace((unsigned char)*p)) {
-			ti = strtol(p, &end, 10);
-			if (end != p && ti != 0)
+		if (*p != '/' && *p != '\0' && *p != ' ' && *p != '\t' && *p != '\r') {
+			if (parse_long_fast(&p, &ti) && ti != 0)
 				got_vt = true;
-			p = end;
 		}
 		if (*p == '/') {
 			p++;
-			if (*p != '\0' && !isspace((unsigned char)*p)) {
-				ni = strtol(p, &end, 10);
-				if (end != p && ni != 0)
+			if (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\r') {
+				if (parse_long_fast(&p, &ni) && ni != 0)
 					got_vn = true;
-				p = end;
 			}
 		}
 	}
 
-	while (*p != '\0' && !isspace((unsigned char)*p))
+	while (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\r')
 		p++;
 	*pp = p;
 
@@ -571,8 +1013,12 @@ palette_slot_for_name(char names[SFOBJ_MAX_COLORS][64], size_t *count, const cha
 int
 sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 {
-	FILE *fp;
-	char line[4096];
+	struct stat src_st;
+	bool have_stat = false;
+	unsigned char *file_buf = NULL;
+	size_t file_len = 0;
+	char *cur_line;
+	char *file_end;
 	char obj_dir[4096];
 	struct vec3_buf verts = {0};
 	struct vec2_buf uvs = {0};
@@ -599,27 +1045,41 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 		set_err(err, err_cap, "empty obj path");
 		return -1;
 	}
+	if (stat(path, &src_st) == 0 && src_st.st_size > 0) {
+		have_stat = true;
+		if (load_from_cache(path, (int64_t)src_st.st_mtime, (uint64_t)src_st.st_size, out))
+			return 0;
+	}
+
 	path_dirname(path, obj_dir, sizeof(obj_dir));
 	group_names = calloc(SFOBJ_MAX_COLORS, sizeof(*group_names));
 	if (group_names == NULL) {
 		set_err(err, err_cap, "out of memory while reading obj");
 		return -1;
 	}
-	fp = fopen(path, "rb");
-	if (fp == NULL) {
+	file_buf = read_whole_file(path, &file_len);
+	if (file_buf == NULL) {
 		free(group_names);
 		if (err != NULL && err_cap > 0)
 			snprintf(err, err_cap, "cannot open '%s': %s", path, strerror(errno));
 		return -1;
 	}
 
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		const char *p = skip_ws(line);
+	cur_line = (char *)file_buf;
+	file_end = cur_line + file_len;
+	while (cur_line < file_end) {
+		char *nl = memchr(cur_line, '\n', (size_t)(file_end - cur_line));
+		const char *p;
+
+		if (nl != NULL)
+			*nl = '\0';
+		p = skip_ws(cur_line);
+		cur_line = nl != NULL ? nl + 1 : file_end;
 
 		if (*p == '\0' || *p == '#')
 			continue;
 
-		if (p[0] == 'v' && isspace((unsigned char)p[1])) {
+		if (p[0] == 'v' && (p[1] == ' ' || p[1] == '\t')) {
 			float x, y, z;
 
 			p += 2;
@@ -629,7 +1089,7 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 				goto oom;
 			continue;
 		}
-		if (p[0] == 'v' && p[1] == 't' && isspace((unsigned char)p[2])) {
+		if (p[0] == 'v' && p[1] == 't' && (p[2] == ' ' || p[2] == '\t')) {
 			float u, v = 0.0f;
 
 			p += 3;
@@ -640,7 +1100,7 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 				goto oom;
 			continue;
 		}
-		if (p[0] == 'v' && p[1] == 'n' && isspace((unsigned char)p[2])) {
+		if (p[0] == 'v' && p[1] == 'n' && (p[2] == ' ' || p[2] == '\t')) {
 			float nx, ny, nz;
 
 			p += 3;
@@ -650,34 +1110,7 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 				goto oom;
 			continue;
 		}
-		if (strncmp(p, "mtllib", 6) == 0 && isspace((unsigned char)p[6])) {
-			char mtl_name[1024];
-
-			extract_name(p + 6, mtl_name, sizeof(mtl_name));
-			if (mtl_name[0] != '\0')
-				load_mtl_file(path, mtl_name, &mtls);
-			continue;
-		}
-		if (strncmp(p, "usemtl", 6) == 0 && isspace((unsigned char)p[6])) {
-			char name[64];
-
-			if (!seen_usemtl) {
-				seen_usemtl = true;
-				group_count = 0;
-			}
-			extract_name(p + 6, name, sizeof(name));
-			cur_color = palette_slot_for_name(group_names, &group_count, name);
-			continue;
-		}
-		if (!seen_usemtl && (p[0] == 'g' || p[0] == 'o') && isspace((unsigned char)p[1])) {
-			char name[64];
-
-			extract_name(p + 1, name, sizeof(name));
-			if (name[0] != '\0')
-				cur_color = palette_slot_for_name(group_names, &group_count, name);
-			continue;
-		}
-		if (p[0] == 'f' && isspace((unsigned char)p[1])) {
+		if (p[0] == 'f' && (p[1] == ' ' || p[1] == '\t')) {
 			size_t fv[SFOBJ_MAX_FACE_VERTS];
 			size_t fvt[SFOBJ_MAX_FACE_VERTS];
 			size_t fn[SFOBJ_MAX_FACE_VERTS];
@@ -721,16 +1154,18 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 						tri.uv[j][1] = uvs.data[tidx[j]].v;
 					}
 				}
-				e1[0] = tri.v[1][0] - tri.v[0][0];
-				e1[1] = tri.v[1][1] - tri.v[0][1];
-				e1[2] = tri.v[1][2] - tri.v[0][2];
-				e2[0] = tri.v[2][0] - tri.v[0][0];
-				e2[1] = tri.v[2][1] - tri.v[0][1];
-				e2[2] = tri.v[2][2] - tri.v[0][2];
-				face_n[0] = e2[1] * e1[2] - e2[2] * e1[1];
-				face_n[1] = e2[2] * e1[0] - e2[0] * e1[2];
-				face_n[2] = e2[0] * e1[1] - e2[1] * e1[0];
-				normalize3(face_n);
+				if (!(has_n[0] && has_n[1] && has_n[2])) {
+					e1[0] = tri.v[1][0] - tri.v[0][0];
+					e1[1] = tri.v[1][1] - tri.v[0][1];
+					e1[2] = tri.v[1][2] - tri.v[0][2];
+					e2[0] = tri.v[2][0] - tri.v[0][0];
+					e2[1] = tri.v[2][1] - tri.v[0][1];
+					e2[2] = tri.v[2][2] - tri.v[0][2];
+					face_n[0] = e2[1] * e1[2] - e2[2] * e1[1];
+					face_n[1] = e2[2] * e1[0] - e2[0] * e1[2];
+					face_n[2] = e2[0] * e1[1] - e2[1] * e1[0];
+					normalize3(face_n);
+				}
 
 				for (j = 0; j < 3; j++) {
 					if (has_n[j]) {
@@ -748,11 +1183,39 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 				if (!tri_push(&tris, &tri))
 					goto oom;
 			}
+			continue;
+		}
+		if (strncmp(p, "mtllib", 6) == 0 && isspace((unsigned char)p[6])) {
+			char mtl_name[1024];
+
+			extract_name(p + 6, mtl_name, sizeof(mtl_name));
+			if (mtl_name[0] != '\0')
+				load_mtl_file(path, mtl_name, &mtls);
+			continue;
+		}
+		if (strncmp(p, "usemtl", 6) == 0 && isspace((unsigned char)p[6])) {
+			char name[64];
+
+			if (!seen_usemtl) {
+				seen_usemtl = true;
+				group_count = 0;
+			}
+			extract_name(p + 6, name, sizeof(name));
+			cur_color = palette_slot_for_name(group_names, &group_count, name);
+			continue;
+		}
+		if (!seen_usemtl && (p[0] == 'g' || p[0] == 'o') && isspace((unsigned char)p[1])) {
+			char name[64];
+
+			extract_name(p + 1, name, sizeof(name));
+			if (name[0] != '\0')
+				cur_color = palette_slot_for_name(group_names, &group_count, name);
+			continue;
 		}
 	}
 
-	fclose(fp);
-	fp = NULL;
+	free(file_buf);
+	file_buf = NULL;
 
 	if (tris.count == 0) {
 		set_err(err, err_cap, "obj file contains no valid faces");
@@ -864,13 +1327,14 @@ sfobj_load(const char *path, struct sfobj_mesh *out, char *err, size_t err_cap)
 	free(group_names);
 	out->tris = tris.data;
 	out->tri_count = tris.count;
+	if (have_stat)
+		save_to_cache(path, (int64_t)src_st.st_mtime, (uint64_t)src_st.st_size, out);
 	return 0;
 
 oom:
 	set_err(err, err_cap, "out of memory while reading obj");
 fail:
-	if (fp != NULL)
-		fclose(fp);
+	free(file_buf);
 	free(verts.data);
 	free(uvs.data);
 	free(norms.data);

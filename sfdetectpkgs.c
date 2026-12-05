@@ -16,8 +16,10 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #ifdef _WIN32
@@ -198,16 +200,42 @@ count_dpkg_status(void)
 static int
 count_apk_installed_path(const char *path)
 {
-	FILE *fp = fopen(path, "r");
-	char line[256];
+	int fd = open(path, O_RDONLY);
+	char buf[65536];
+	ssize_t n;
 	int count = 0;
-	if (fp == NULL)
+	int state = 0; /* 0 = start of line, 1 = saw 'P' at start of line, 2 = mid-line */
+
+	if (fd < 0)
 		return -1;
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		if (strncmp(line, "P:", 2) == 0)
-			count++;
+	while ((n = read(fd, buf, sizeof(buf))) > 0) {
+		ssize_t i = 0;
+
+		while (i < n) {
+			if (state == 0) {
+				if (buf[i] == 'P') {
+					state = 1;
+					i++;
+					continue;
+				}
+				state = (buf[i] == '\n') ? 0 : 2;
+				i++;
+			} else if (state == 1) {
+				if (buf[i] == ':')
+					count++;
+				state = (buf[i] == '\n') ? 0 : 2;
+				i++;
+			} else {
+				const char *nl = memchr(buf + i, '\n', (size_t)(n - i));
+
+				if (nl == NULL)
+					break;
+				i = (ssize_t)(nl - buf) + 1;
+				state = 0;
+			}
+		}
 	}
-	fclose(fp);
+	close(fd);
 	return count;
 }
 
