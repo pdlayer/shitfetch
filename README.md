@@ -14,9 +14,9 @@ Shows your OS, hardware, display, disks, and installed packages next to an ASCII
 
 ## Install
 
-### Linux / Android (Termux)
+### Linux
 
-You'll need `make` and a C compiler (`clang` or `gcc`).
+You'll need `clang` (used by default; or pass `CC=gcc`), `make`, `pkg-config`, and `libdrm` headers (`libdrm-dev` / `libdrm`). Install `libpng` headers too if you want PNG textures on `--obj` models.
 
 ```sh
 git clone https://github.com/pdlayer/shitfetch
@@ -25,15 +25,32 @@ make
 sudo make install
 ```
 
-On Debian/Ubuntu, you can also build a `.deb` package with `make deb`.
+Other options:
+- **Debian / Ubuntu:** `make deb` builds a `.deb` package.
+- **Arch Linux:** a `PKGBUILD` is included in the repository (`makepkg -si`).
+- **Nix / NixOS:** `nix run github:pdlayer/shitfetch`
+
+### Android (Termux)
+
+```sh
+pkg install clang make pkg-config libdrm
+# optional: pkg install libpng   (for PNG textures on --obj models)
+
+git clone https://github.com/pdlayer/shitfetch
+cd shitfetch
+make
+make PREFIX="$PREFIX" install
+```
 
 ### Windows
 
-Open a Visual Studio Developer Command Prompt and run:
+Install Visual Studio with the **Desktop development with C++** workload, then run `build-cl.bat` from a normal Command Prompt (it locates Visual Studio automatically):
 
 ```bat
 build-cl.bat
 ```
+
+The binary is written to `build\shitfetch.exe`. You can also pass an architecture (`x64`, `x86`, `arm64`) or `debug` / `clean`.
 
 ## Quick Start
 
