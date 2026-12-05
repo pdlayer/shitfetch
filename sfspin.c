@@ -1000,12 +1000,19 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 static void
 sample_tex(const struct sfobj_tex *tex, float u, float v, float shade, unsigned char out[3])
 {
-	float fu = u - floorf(u);
-	float fv = 1.0f - (v - floorf(v));
-	int tx = (int)(fu * (float)tex->width);
-	int ty = (int)(fv * (float)tex->height);
+	float fu;
+	float fv;
+	int tx;
+	int ty;
 	const unsigned char *px;
 	float lit = 0.35f + 0.65f * shade;
+
+	if (!isfinite(u)) u = 0.0f;
+	if (!isfinite(v)) v = 0.0f;
+	fu = u - floorf(u);
+	fv = 1.0f - (v - floorf(v));
+	tx = (int)(fu * (float)tex->width);
+	ty = (int)(fv * (float)tex->height);
 
 	if (tx < 0) tx = 0;
 	if (tx >= tex->width) tx = tex->width - 1;
@@ -1017,8 +1024,9 @@ sample_tex(const struct sfobj_tex *tex, float u, float v, float shade, unsigned 
 	out[2] = (unsigned char)clampf((float)px[2] * lit, 0.0f, 255.0f);
 }
 
-/* Rasterizes a triangle mesh directly into the subpixel frame with z-buffering and
-   two-sided Blinn-Phong shading so faces remain solid at any zoom level. */
+/* Rasterizes a triangle mesh directly into the subpixel frame with z-buffering,
+   precomputed rotation matrix, back-face culling for closed meshes, and lazy normal/UV
+   evaluation (only computed for pixels that actually win the z-buffer). */
 static void
 render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 	const struct shitfetch_spin *spin, bool use_textures,
@@ -1035,10 +1043,20 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 	float cosy = cosf(angle_y);
 	float sinz = sinf(angle_z);
 	float cosz = cosf(angle_z);
+	float m00 = cosz * cosy - sinz * sinx * siny;
+	float m01 = sinz * cosy + cosz * sinx * siny;
+	float m02 = cosx * siny;
+	float m10 = -sinz * cosx;
+	float m11 = cosz * cosx;
+	float m12 = -sinx;
+	float m20 = -cosz * siny - sinz * sinx * cosy;
+	float m21 = -sinz * siny + cosz * sinx * cosy;
+	float m22 = cosx * cosy;
 	float cx = (float)width * 0.5f;
 	float cy = (float)height * 0.5f;
-	float fx = (float)f->sub_x;
-	float fy = (float)f->sub_y * 0.5f;
+	float fk_x = (float)f->sub_x * k1;
+	float fk_y = (float)f->sub_y * 0.5f * k1;
+	float cull_sign = mesh->cull_sign;
 	float lx, ly, lz;
 	float hx, hy, hz;
 	unsigned int ramp_cps[64];
@@ -1053,48 +1071,29 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 	for (i = 0; i < n; i++)
 		f->ch[i] = ' ';
 	memset(f->color, SPIN_EMPTY, n);
-	for (i = 0; i < n; i++)
-		f->zbuf[i] = 0.0f;
+	memset(f->zbuf, 0, n * sizeof(*f->zbuf));
 
 	for (i = 0; i < mesh->tri_count; i++) {
 		const struct sfobj_tri *tri = &mesh->tris[i];
-		const struct sfobj_tex *tex = NULL;
 		float sx[3], sy[3], ooz[3];
+		float area, inv_area;
+		float fminx, fmaxx, fminy, fmaxy;
+		int min_x, max_x, min_y, max_y;
+		float a0, b0, c0, a1, b1, c1;
+		int py, px, j;
+		bool behind = false;
+		bool shade_ready = false;
+		const struct sfobj_tex *tex = NULL;
 		float rnx[3], rny[3], rnz[3];
 		float uo[3], vo[3];
-		float area, inv_area;
-		int min_x, max_x, min_y, max_y;
-		int px, py, j;
-		bool behind = false;
-
-		if (use_textures && tri->has_uv && tri->color_idx < SFOBJ_MAX_COLORS) {
-			int tid = mesh->mat_tex[tri->color_idx];
-
-			if (tid >= 0 && (size_t)tid < mesh->texture_count &&
-				mesh->textures[tid].rgba != NULL &&
-				mesh->textures[tid].width > 0 && mesh->textures[tid].height > 0)
-				tex = &mesh->textures[tid];
-		}
 
 		for (j = 0; j < 3; j++) {
 			float x = tri->v[j][0];
 			float y = tri->v[j][1];
 			float z = tri->v[j][2];
-			float nx = tri->n[j][0];
-			float ny = tri->n[j][1];
-			float nz = tri->n[j][2];
-			float xr = x * cosz + y * sinz;
-			float yr = y * cosz - x * sinz;
-			float y1 = yr * cosx - z * sinx;
-			float z1 = yr * sinx + z * cosx;
-			float x2 = xr * cosy + z1 * siny;
-			float z2 = -xr * siny + z1 * cosy;
-			float nxr = nx * cosz + ny * sinz;
-			float nyr = ny * cosz - nx * sinz;
-			float ny1 = nyr * cosx - nz * sinx;
-			float nz1 = nyr * sinx + nz * cosx;
-			float nx2 = nxr * cosy + nz1 * siny;
-			float nz2 = -nxr * siny + nz1 * cosy;
+			float x2 = m00 * x + m01 * y + m02 * z;
+			float y1 = m10 * x + m11 * y + m12 * z;
+			float z2 = m20 * x + m21 * y + m22 * z;
 			float denom = z2 + cam;
 
 			if (denom <= 1.0f) {
@@ -1102,55 +1101,102 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 				break;
 			}
 			ooz[j] = 1.0f / denom;
-			sx[j] = cx + fx * k1 * ooz[j] * x2;
-			sy[j] = cy - fy * k1 * ooz[j] * y1;
-			rnx[j] = nx2;
-			rny[j] = ny1;
-			rnz[j] = nz2;
-			if (tex != NULL) {
-				uo[j] = tri->uv[j][0] * ooz[j];
-				vo[j] = tri->uv[j][1] * ooz[j];
-			}
+			sx[j] = cx + fk_x * ooz[j] * x2;
+			sy[j] = cy - fk_y * ooz[j] * y1;
 		}
 		if (behind)
 			continue;
 
 		area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0]);
-		if (fabsf(area) < 1e-4f)
+		if (cull_sign != 0.0f) {
+			if (area * cull_sign <= 1e-4f)
+				continue;
+		} else if (fabsf(area) < 1e-4f) {
 			continue;
-		inv_area = 1.0f / area;
+		}
 
-		min_x = (int)floorf(fminf(sx[0], fminf(sx[1], sx[2])));
-		max_x = (int)ceilf(fmaxf(sx[0], fmaxf(sx[1], sx[2])));
-		min_y = (int)floorf(fminf(sy[0], fminf(sy[1], sy[2])));
-		max_y = (int)ceilf(fmaxf(sy[0], fmaxf(sy[1], sy[2])));
-		if (max_x < 0 || min_x >= width || max_y < 0 || min_y >= height)
+		fminx = sx[0]; fmaxx = sx[0];
+		if (sx[1] < fminx) fminx = sx[1];
+		if (sx[1] > fmaxx) fmaxx = sx[1];
+		if (sx[2] < fminx) fminx = sx[2];
+		if (sx[2] > fmaxx) fmaxx = sx[2];
+		if (fmaxx < 0.5f || fminx >= (float)width - 0.5f)
 			continue;
-		if (min_x < 0) min_x = 0;
+
+		fminy = sy[0]; fmaxy = sy[0];
+		if (sy[1] < fminy) fminy = sy[1];
+		if (sy[1] > fmaxy) fmaxy = sy[1];
+		if (sy[2] < fminy) fminy = sy[2];
+		if (sy[2] > fmaxy) fmaxy = sy[2];
+		if (fmaxy < 0.5f || fminy >= (float)height - 0.5f)
+			continue;
+
+		min_x = fminx > 0.5f ? (int)(fminx - 0.5f) : 0;
+		max_x = (int)(fmaxx - 0.5f);
 		if (max_x >= width) max_x = width - 1;
-		if (min_y < 0) min_y = 0;
+		if (min_x > max_x)
+			continue;
+
+		min_y = fminy > 0.5f ? (int)(fminy - 0.5f) : 0;
+		max_y = (int)(fmaxy - 0.5f);
 		if (max_y >= height) max_y = height - 1;
+		if (min_y > max_y)
+			continue;
+
+		inv_area = 1.0f / area;
+		a0 = (sy[1] - sy[2]) * inv_area;
+		b0 = (sx[2] - sx[1]) * inv_area;
+		c0 = (sx[1] * sy[2] - sy[1] * sx[2]) * inv_area;
+		a1 = (sy[2] - sy[0]) * inv_area;
+		b1 = (sx[0] - sx[2]) * inv_area;
+		c1 = (sx[2] * sy[0] - sy[2] * sx[0]) * inv_area;
 
 		for (py = min_y; py <= max_y; py++) {
 			float fpy = (float)py + 0.5f;
+			float fpx0 = (float)min_x + 0.5f;
+			float w0 = a0 * fpx0 + b0 * fpy + c0;
+			float w1 = a1 * fpx0 + b1 * fpy + c1;
+			size_t row_off = (size_t)py * (size_t)width;
 
-			for (px = min_x; px <= max_x; px++) {
-				float fpx = (float)px + 0.5f;
-				float w0 = ((sx[1] - fpx) * (sy[2] - fpy) - (sy[1] - fpy) * (sx[2] - fpx)) * inv_area;
-				float w1 = ((sx[2] - fpx) * (sy[0] - fpy) - (sy[2] - fpy) * (sx[0] - fpx)) * inv_area;
+			for (px = min_x; px <= max_x; px++, w0 += a0, w1 += a1) {
 				float w2 = 1.0f - w0 - w1;
 				float ooz_p;
 				size_t idx;
 				float nx, ny, nz;
-				float ndotl, ndoth, bright;
+				float ndotl, ndoth, spec, bright;
 				unsigned int ink;
 
 				if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f)
 					continue;
 				ooz_p = w0 * ooz[0] + w1 * ooz[1] + w2 * ooz[2];
-				idx = (size_t)py * (size_t)width + (size_t)px;
+				idx = row_off + (size_t)px;
 				if (ooz_p <= f->zbuf[idx])
 					continue;
+
+				if (!shade_ready) {
+					shade_ready = true;
+					if (use_textures && tri->has_uv && tri->color_idx < SFOBJ_MAX_COLORS) {
+						int tid = mesh->mat_tex[tri->color_idx];
+
+						if (tid >= 0 && (size_t)tid < mesh->texture_count &&
+							mesh->textures[tid].rgba != NULL &&
+							mesh->textures[tid].width > 0 && mesh->textures[tid].height > 0)
+							tex = &mesh->textures[tid];
+					}
+					for (j = 0; j < 3; j++) {
+						float x = tri->n[j][0];
+						float y = tri->n[j][1];
+						float z = tri->n[j][2];
+
+						rnx[j] = m00 * x + m01 * y + m02 * z;
+						rny[j] = m10 * x + m11 * y + m12 * z;
+						rnz[j] = m20 * x + m21 * y + m22 * z;
+						if (tex != NULL) {
+							uo[j] = tri->uv[j][0] * ooz[j];
+							vo[j] = tri->uv[j][1] * ooz[j];
+						}
+					}
+				}
 
 				nx = w0 * rnx[0] + w1 * rnx[1] + w2 * rnx[2];
 				ny = w0 * rny[0] + w1 * rny[1] + w2 * rny[2];
@@ -1165,12 +1211,10 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 				ndoth = nx * hx + ny * hy + nz * hz;
 				if (ndotl < 0.0f) ndotl = 0.0f;
 				if (ndoth < 0.0f) ndoth = 0.0f;
-				{
-					float spec = ndoth * ndoth;
-					spec *= spec;
-					spec *= spec;
-					bright = 0.15f + 0.65f * ndotl + 0.35f * spec;
-				}
+				spec = ndoth * ndoth;
+				spec *= spec;
+				spec *= spec;
+				bright = 0.15f + 0.65f * ndotl + 0.35f * spec;
 				bright = clampf(bright, 0.0f, 1.0f);
 				ink = sub ? (unsigned int)(bright * 255.0f)
 					: ramp_cps[(size_t)(bright * (float)(ramp_len - 1))];
@@ -1184,7 +1228,7 @@ render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
 					sample_tex(tex, u, v, bright, &f->rgb[idx * 3u]);
 					f->color[idx] = SPIN_RGB;
 				} else {
-					f->color[idx] = tri->color_idx;
+					f->color[idx] = tri->color_idx < SFOBJ_MAX_COLORS ? tri->color_idx : 0;
 				}
 			}
 		}

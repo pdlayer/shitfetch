@@ -1,76 +1,108 @@
-.TH SHITFETCH 5 "2026-05-26" "shitfetch 0.1.0" "File Formats Manual"
+.TH SHITFETCH 5 "2026-12-05" "shitfetch 0.1.0" "File Formats Manual"
 .SH NAME
-shitfetch \- configuration format for shitfetch
+shitfetch \- configuration file format for shitfetch
 .SH SYNOPSIS
 .B $XDG_CONFIG_HOME/shitfetch/config.jsonc
 .br
-.B $HOME/.config/shitfetch/config.jsonc
+.B ~/.config/shitfetch/config.jsonc
+.br
+.B %APPDATA%\\shitfetch\\config.jsonc
+(Windows)
 .SH DESCRIPTION
 .B shitfetch
-reads a strict JSONC configuration file.
-Unknown keys, invalid module names, invalid colors, and wrong value types are
-treated as errors.
-.SH TOP-LEVEL KEYS
+reads an optional JSONC file (JSON with
+.B //
+and
+.B /* ... */
+comments allowed).
+If no config file exists, built-in defaults are used.
+Typos in key names, unknown modules, or out-of-range values are reported as
+errors so misconfigurations are easy to spot.
+.PP
+Command-line flags always override values from the config file.
+.SH QUICK EXAMPLE
+.nf
+{
+  // Use the compact layout with a custom separator
+  "template": "default",
+  "logo": "auto",
+  "separator": ": ",
+  "colors": {
+    "key": "logo",
+    "value": "default"
+  },
+  "modules": [
+    "os", "host", "kernel", "uptime",
+    "packages", "shell", "cpu", "gpu", "memory", "disk"
+  ],
+  "disk": {
+    "all": true,
+    "showFs": true
+  }
+}
+.fi
+.SH TOP-LEVEL OPTIONS
 .TP
 .B template
-String. Either
-.B default
+String:
+.B "default"
 or
-.BR mini .
+.BR "mini" .
 .TP
 .B logo
-String. Logo name or
-.BR auto .
+String: logo name,
+.B "auto"
+(detect from OS), or
+.B "none"
+(hide logo).
 .TP
 .B obj
-String. Path to a Wavefront
+String: path to a Wavefront
 .B .obj
-3D mesh to render as the logo (in both static output and
-.BR spin ).
+3D model to use as the logo.
 Referenced
 .B .mtl
-material libraries and PNG
+materials and PNG
 .B map_Kd
-textures are loaded automatically for truecolor shading.
+textures are loaded automatically.
 .TP
 .B header
-Boolean. Enables or disables the header line.
+Boolean: show or hide the
+.I user@host
+header line.
 .TP
 .B ansi
-Boolean. Enables or disables the ANSI color block.
+Boolean: show or hide the color swatches at the bottom.
 .TP
 .B separator
-String. Separator between keys and values.
+String: text printed between each label and value (default
+.BR ": " ).
 .TP
 .B asciiDir
-String. Override the directory where custom logo files are read from.  By
-default the directory is
-.IR /usr/share/shitfetch/ascii
-for packaged installs, or
-.IR /usr/local/share/shitfetch/ascii
-for source builds.  The directory is not created on install, so create it
-yourself before adding logo files.  See
-.B LOGO FILES
-below for the file naming and format.
+String: folder to search for custom plain-text logo files.
 .TP
 .B colors
-Object. Global color selection.
+Object: customize colors for keys, values, header, border, custom lines, or
+the logo itself.
 .TP
 .B modules
-Array of strings. Enables modules and defines module order when
+Array of strings: choose which modules appear and in what order (used when
 .B entries
-is not present.
+is not set).
 .TP
 .B entries
-Array of objects. Full custom render layout.
+Array of objects: full control over every line, including blank lines,
+custom text, per-module labels, and formatting.
 .TP
 .B disk
-Object. Disk output controls.
+Object: filter which disks are shown and whether filesystem types are printed.
 .TP
 .B spin
-Object. Spinning 2.5D logo animation.
-.SH COLORS OBJECT
-Supported keys:
+Object: configure the spinning logo animation.
+.SH COLORS
+Inside the
+.B colors
+object you can set:
 .BR key ,
 .BR value ,
 .BR header ,
@@ -79,19 +111,35 @@ Supported keys:
 and
 .BR logo .
 .PP
-Values may use named colors accepted by
-.B shitfetch
-or the special value
-.B logo
-for logo-derived color selection.
-.SH MODULES ARRAY
-Recognized module names:
+Values can be color names (such as
+.BR red ,
+.BR green ,
+.BR yellow ,
+.BR blue ,
+.BR magenta ,
+.BR cyan ,
+.BR white ,
+.BR default ,
+or bright variants) or
+.B "logo"
+to match the current logo's primary color.
+Setting
+.B colors.logo
+forces the entire logo (including
+.B .obj
+models) into one color.
+.SH MODULES
+Supported names for the
+.B modules
+array:
 .BR os ,
+.BR host ,
 .BR kernel ,
 .BR init ,
 .BR uptime ,
-.BR host ,
+.BR packages ,
 .BR shell ,
+.BR display ,
 .BR wm ,
 .BR term ,
 .BR cpu ,
@@ -99,211 +147,130 @@ Recognized module names:
 .BR memory ,
 .BR swap ,
 .BR disk ,
-.BR packages ,
-.BR display ,
 .BR locale ,
 .BR local-ip ,
 and
 .BR colors .
 .PP
-Aliases include
+Shorthand aliases:
+.BR pkgs ,
 .BR dewm ,
 .BR wm/de ,
 .BR terminal ,
-.BR pkgs ,
 .BR lang ,
 .BR local_ip ,
 and
 .BR ip .
-.SH ENTRIES ARRAY
-Each array element is an object with exactly one primary action key:
+.SH CUSTOM LAYOUTS (ENTRIES)
+For full control over the output, use
+.B entries
+instead of
+.BR modules .
+Each item is an object with one action:
 .TP
-.B module
-Render a module value.
-.TP
-.B break
-Insert a blank line. Must be
-.BR true .
-.TP
-.B separator
-Render literal separator text.
-.TP
-.B custom
-Render a custom string with placeholders.
-.TP
-.B colors
-Render the ANSI color block. Must be
-.BR true .
-.PP
-For module entries, these optional keys are supported:
+.B { "module": "cpu", "key": "CPU", "keyColor": "cyan", "format": "{}" }
+Show a module.
 .BR key ,
 .BR keyColor ,
 and
-.BR format .
-.SH CUSTOM PLACEHOLDERS
-Custom entry strings may reference:
+.B format
+are all optional;
+.B {}
+in
+.B format
+is replaced by the module's value.
+.TP
+.B { "break": true }
+Insert an empty line.
+.TP
+.B { "separator": "--------" }
+Print a literal divider line.
+.TP
+.B { "custom": "{user:lower}@{host} ({os})" }
+Print a custom text line with placeholders.
+.TP
+.B { "colors": true }
+Insert the ANSI color swatches at this position.
+.SS Placeholders for custom lines
+You can use:
 .BR {user} ,
 .BR {host} ,
 .BR {os} ,
+.BR {osid} " / " {os-id} ,
 .BR {kernel} ,
-.BR {init} ,
-.BR {uptime} ,
-.BR {shell} ,
-.BR {wm} ,
-.BR {term} ,
-.BR {cpu} ,
-.BR {gpu} ,
-.BR {memory} ,
-.BR {swap} ,
-.BR {disk} ,
-.BR {packages} ,
-.BR {locale} ,
-.BR {local-ip} ,
-.BR {ip} ,
+.BR {init} " / " {ini} ,
+.BR {wm} " / " {dewm} ,
+.BR {term} " / " {terminal} ,
+.BR {locale} " / " {lang} ,
 and
-.BR {display} .
-.SH DISK OBJECT
-Supported keys:
+.BR {ip} " / " {local_ip} " / " {local-ip} .
+.PP
+Add
+.B :lower
+to lowercase a value, or
+.BI : N
+to pad/truncate it to
+.I N
+characters (for example,
+.B {user:lower}
+or
+.BR {os:16} ).
+.SH DISK OPTIONS
+Inside
+.BR disk :
 .TP
 .B all
-Boolean. Include all discovered mounts.
+Boolean:
+.B true
+shows all detected disks,
+.B false
+shows only the root drive
+.RB ( /
+on Unix,
+.B C:\\
+on Windows).
 .TP
 .B showFs
-Boolean. Include filesystem type in disk output.
+Boolean: show the filesystem name (e.g.
+.BR ext4 ,
+.BR zfs ,
+.BR NTFS ).
 .TP
 .B mounts
-Array of mount-point strings used as an allow-list.
-.SH SPIN OBJECT
-Every key mirrors a
+Array of strings: only show the listed mount points or drive roots (e.g.
+.BR ["/", "/home"] ).
+.SH SPIN OPTIONS
+Inside
+.BR spin ,
+every key matches the corresponding
 .B \-\-spin\-*
-command-line option, and the command line wins when both are present. Values
-outside the stated ranges are configuration errors, not silent clamps.
-.TP
-.B enabled
-Boolean. Runs the animation before the static output.
-.TP
-.B axis
-String.
-.BR x ,
-.BR y ,
-.BR xy ,
-or
-.BR z .
-.B z
-turns the logo clockwise in the plane of the screen.
-.TP
-.B light
-String. One of
-.BR top\-left ,
-.BR top ,
-.BR top\-right ,
-.BR left ,
-.BR front ,
-.BR right ,
-.BR bottom\-left ,
-.BR bottom ,
-.BR bottom\-right .
-.TP
-.B shade
-String.
-.BR auto ,
-.BR ascii ,
-.BR braille ,
-or
-.BR blocks .
-.B auto
-picks the alphabet the logo art is already drawn with.
-.TP
-.B speed
-Number. Radians per second, 0.05 to 20.
-.TP
-.B size
-Number. Projection scale, 0.5 to 5.
-.TP
-.B depth
-Number. Relief thickness, 0.1 to 10, or 0 for automatic.
-.TP
-.B height
-Integer. Relief rows, 6 to 200, or 0 to fit the info panel and the logo.
-.TP
-.B frames
-Integer. Frame budget, or 0 to run until a key is pressed.
-.TP
-.B fps
-Integer. Target frame rate, 1 to 120.
-.TP
-.B chars
-String. Shading ramp from darkest to brightest, used by the
-.B ascii
-shading mode.
-.SH LOGO FILES
-Custom logo files are looked up in the ASCII logo directory (see
-.BR asciiDir ),
-one file per logo.  The file name is the normalized logo name: lower-cased,
-with hyphens and spaces replaced by underscores.  If the directory does not
-exist yet, create it before adding logo files.  Built-in logos take
-precedence over files.
-.PP
-Logo files are plain text, one row per line.  A row starts in the first
-slot of the logo palette.  Inline markers switch colors:
-.TP
-.B $1 ... $9
-Switch following glyphs on the row to the given slot (1-9) of the logo
-palette.
-.TP
+flag:
+.BR enabled " (bool), "
+.BR axis " (x, y, xy, z), "
+.BR light " (top-left, top, top-right, left, front, right, bottom-left, bottom, bottom-right), "
+.BR shade " (auto, ascii, braille, blocks), "
+.BR speed " (0.05\-20), "
+.BR size " (0.5\-5), "
+.BR depth " (0 or 0.1\-10), "
+.BR height " (0 or 6\-200), "
+.BR frames " (0 or positive integer), "
+.BR fps " (1\-120), "
+and
+.BR chars " (non-empty string)."
+.SH CUSTOM LOGO FILES
+Place plain-text logo files in your
+.B asciiDir
+folder, named in lowercase with spaces and hyphens replaced by underscores.
+Use
+.B $1
+through
+.B $9
+to switch palette colors,
 .B $$
-Render a literal dollar sign.
-.PP
-For a logo name without a built-in palette the default slots are 1 white,
-2 cyan, 3 green, 4 blue, 5 magenta, 6 red, 7 yellow, 8 bright black, and
-9 bright white.
-.PP
-For full color control, embed ANSI escape sequences directly in the art:
-they are passed through to the terminal unchanged, so a glyph preceded by
-the bytes
-.I ESC[31m
-is rendered red regardless of the palette.  The
-.B spin
-animation shades the logo from the palette instead and ignores embedded
-escapes.
-.SH EXAMPLE
-.nf
-{
-  "template": "default",
-  "logo": "auto",
-  "header": true,
-  "ansi": true,
-  "separator": ": ",
-  "colors": {
-    "key": "logo",
-    "value": "default"
-  },
-  "modules": [
-    "os",
-    "kernel",
-    "init",
-    "packages",
-    "shell",
-    "display",
-    "locale",
-    "local-ip",
-    "memory"
-  ],
-  "disk": {
-    "all": true,
-    "showFs": true,
-    "mounts": ["/", "/home"]
-  },
-  "spin": {
-    "enabled": false,
-    "axis": "xy",
-    "light": "top-left",
-    "shade": "auto",
-    "speed": 1,
-    "fps": 30
-  }
-}
-.fi
+for a literal
+.BR $ ,
+or raw ANSI escape codes for exact colors.
+Built-in logos take precedence over files with the same name.
 .SH SEE ALSO
 .BR shitfetch (1),
 .BR shitfetch (7)

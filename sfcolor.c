@@ -6,8 +6,8 @@
 #include <string.h>
 
 struct sfcolor_map {
-	const char *name;
-	const char *colors[9];
+	char name[32];
+	char colors[9][20];
 };
 
 static const char *sfcolor_default[9] = {"37", "36", "32", "34", "35", "31", "33", "90", "97"};

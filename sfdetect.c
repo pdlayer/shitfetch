@@ -29,6 +29,7 @@
 #include <winreg.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -45,6 +46,34 @@
 void
 read_first_line(const char *path, char *out, size_t cap)
 {
+#ifndef _WIN32
+	int fd;
+	ssize_t n;
+	size_t i;
+
+	if (out == NULL || cap == 0)
+		return;
+	out[0] = '\0';
+	if (path == NULL)
+		return;
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	n = read(fd, out, cap - 1);
+	close(fd);
+	if (n <= 0) {
+		out[0] = '\0';
+		return;
+	}
+	out[n] = '\0';
+	for (i = 0; i < (size_t)n; i++) {
+		if (out[i] == '\n') {
+			out[i] = '\0';
+			break;
+		}
+	}
+	shitfetch_trim(out);
+#else
 	FILE *fp;
 
 	out[0] = '\0';
@@ -55,11 +84,88 @@ read_first_line(const char *path, char *out, size_t cap)
 		out[0] = '\0';
 	fclose(fp);
 	shitfetch_trim(out);
+#endif
 }
 
 bool
 read_keyed_line(const char *path, const char *key, char *out, size_t cap)
 {
+#ifndef _WIN32
+	int fd;
+	char buf[4096];
+	ssize_t n;
+	size_t key_len;
+	char *p;
+	char *end;
+
+	if (out == NULL || cap == 0)
+		return false;
+	out[0] = '\0';
+	if (path == NULL || key == NULL)
+		return false;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
+	n = read(fd, buf, sizeof(buf) - 1);
+	if (n <= 0) {
+		close(fd);
+		return false;
+	}
+	if ((size_t)n < sizeof(buf) - 1) {
+		close(fd);
+		buf[n] = '\0';
+		key_len = strlen(key);
+		p = buf;
+		end = buf + n;
+		while (p < end) {
+			char *nl = memchr(p, '\n', (size_t)(end - p));
+			size_t line_len = nl != NULL ? (size_t)(nl - p) : (size_t)(end - p);
+
+			if (line_len >= key_len && memcmp(p, key, key_len) == 0) {
+				size_t val_len = line_len - key_len;
+				if (val_len >= cap)
+					val_len = cap - 1;
+				memcpy(out, p + key_len, val_len);
+				out[val_len] = '\0';
+				shitfetch_trim(out);
+				return true;
+			}
+			if (nl == NULL)
+				break;
+			p = nl + 1;
+		}
+		return false;
+	}
+	/* Larger than 4KB: fall back to buffered FILE scan from the start. */
+	if (lseek(fd, 0, SEEK_SET) < 0) {
+		close(fd);
+		return false;
+	}
+	{
+		FILE *fp = fdopen(fd, "r");
+		char line[256];
+
+		if (fp == NULL) {
+			close(fd);
+			return false;
+		}
+		key_len = strlen(key);
+		while (fgets(line, sizeof(line), fp) != NULL) {
+			char *value;
+
+			if (strncmp(line, key, key_len) != 0)
+				continue;
+			value = line + key_len;
+			shitfetch_trim(value);
+			snprintf(out, cap, "%s", value);
+			fclose(fp);
+			return true;
+		}
+		fclose(fp);
+	}
+	return false;
+#else
 	FILE *fp;
 	char line[256];
 	size_t key_len;
@@ -87,6 +193,7 @@ read_keyed_line(const char *path, const char *key, char *out, size_t cap)
 	}
 	fclose(fp);
 	return false;
+#endif
 }
 
 #ifdef _WIN32
@@ -1548,7 +1655,49 @@ detect_cpu(char *out, size_t cap)
 		}
 	}
 
-	fp = fopen("/proc/cpuinfo", "r");
+	{
+		int fd = open("/proc/cpuinfo", O_RDONLY | O_CLOEXEC);
+
+		if (fd >= 0) {
+			char buf[4096];
+			ssize_t n = read(fd, buf, sizeof(buf) - 1);
+
+			if (n > 0) {
+				char *p = buf;
+				char *end = buf + n;
+
+				buf[n] = '\0';
+				while (p < end) {
+					char *nl = memchr(p, '\n', (size_t)(end - p));
+					if (nl != NULL)
+						*nl = '\0';
+					if (strncmp(p, "model name", 10) == 0) {
+						char *value = strchr(p + 10, ':');
+						if (value != NULL) {
+							value++;
+							shitfetch_trim(value);
+							snprintf(out, cap, "%s", value);
+							close(fd);
+							return;
+						}
+					}
+					if (nl == NULL)
+						break;
+					p = nl + 1;
+				}
+			}
+			if (lseek(fd, 0, SEEK_SET) == 0) {
+				fp = fdopen(fd, "r");
+				if (fp == NULL)
+					close(fd);
+			} else {
+				close(fd);
+				fp = NULL;
+			}
+		} else {
+			fp = NULL;
+		}
+	}
 	if (fp != NULL) {
 		while (fgets(line, sizeof(line), fp) != NULL) {
 			char *value = strchr(line, ':');
@@ -1557,9 +1706,10 @@ detect_cpu(char *out, size_t cap)
 				continue;
 			value++;
 			shitfetch_trim(value);
-			if (out[0] == '\0' && strncmp(line, "model name", 10) == 0)
+			if (out[0] == '\0' && strncmp(line, "model name", 10) == 0) {
 				snprintf(out, cap, "%s", value);
-			else if (hardware[0] == '\0' && strncmp(line, "Hardware", 8) == 0)
+				break;
+			} else if (hardware[0] == '\0' && strncmp(line, "Hardware", 8) == 0)
 				snprintf(hardware, sizeof(hardware), "%s", value);
 			else if (processor[0] == '\0' && strncmp(line, "Processor", 9) == 0)
 				snprintf(processor, sizeof(processor), "%s", value);
@@ -1620,43 +1770,65 @@ detect_memory_swap(char *mem_out, size_t mem_cap, char *swap_out, size_t swap_ca
 
 	mem_out[0] = '\0';
 	swap_out[0] = '\0';
-	fp = fopen("/proc/meminfo", "r");
-	if (fp == NULL) {
-		snprintf(mem_out, mem_cap, "unknown");
-		snprintf(swap_out, swap_cap, "unknown");
-		return;
+	{
+		int fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
+		char buf[4096];
+		ssize_t n;
+		bool have_swap_total = false;
+		bool have_swap_free = false;
+
+		if (fd < 0) {
+			snprintf(mem_out, mem_cap, "unknown");
+			snprintf(swap_out, swap_cap, "unknown");
+			return;
+		}
+		n = read(fd, buf, sizeof(buf) - 1);
+		close(fd);
+		if (n > 0) {
+			char *p = buf;
+			char *end = buf + n;
+
+			buf[n] = '\0';
+			while (p < end) {
+				char *nl = memchr(p, '\n', (size_t)(end - p));
+				char *colon;
+				unsigned long long val;
+
+				if (nl != NULL)
+					*nl = '\0';
+				colon = strchr(p, ':');
+				if (colon != NULL) {
+					*colon = '\0';
+					val = strtoull(colon + 1, NULL, 10);
+					if (strcmp(p, "MemTotal") == 0)
+						mem_total = val;
+					else if (strcmp(p, "MemAvailable") == 0) {
+						mem_avail = val;
+						has_mem_avail = true;
+					} else if (strcmp(p, "MemFree") == 0)
+						mem_free = val;
+					else if (strcmp(p, "Buffers") == 0)
+						buffers = val;
+					else if (strcmp(p, "Cached") == 0)
+						cached = val;
+					else if (strcmp(p, "SwapTotal") == 0) {
+						swap_total = val;
+						have_swap_total = true;
+					} else if (strcmp(p, "SwapFree") == 0) {
+						free_kib = val;
+						have_swap_free = true;
+					}
+					if (mem_total > 0 && has_mem_avail && have_swap_total && have_swap_free)
+						break;
+				}
+				if (nl == NULL)
+					break;
+				p = nl + 1;
+			}
+		}
 	}
-
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		char *key;
-		char *value;
-		unsigned long long val;
-
-		key = line;
-		value = strchr(line, ':');
-		if (value == NULL)
-			continue;
-		*value = '\0';
-		value++;
-		val = strtoull(value, NULL, 10);
-
-		if (strcmp(key, "MemTotal") == 0)
-			mem_total = val;
-		else if (strcmp(key, "MemAvailable") == 0) {
-			mem_avail = val;
-			has_mem_avail = true;
-		} else if (strcmp(key, "MemFree") == 0)
-			mem_free = val;
-		else if (strcmp(key, "Buffers") == 0)
-			buffers = val;
-		else if (strcmp(key, "Cached") == 0)
-			cached = val;
-		else if (strcmp(key, "SwapTotal") == 0)
-			swap_total = val;
-		else if (strcmp(key, "SwapFree") == 0)
-			free_kib = val;
-	}
-	fclose(fp);
+	(void)fp;
+	(void)line;
 
 	if (mem_total == 0) {
 		snprintf(mem_out, mem_cap, "unknown");

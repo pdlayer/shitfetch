@@ -559,6 +559,9 @@ shitfetch_render(const struct shitfetch_settings *settings,
 	char border_color[32];
 	const char *effective_header_color;
 	const char *effective_border_color;
+	static char out_buf[16384];
+
+	(void)setvbuf(stdout, out_buf, _IOFBF, sizeof(out_buf));
 
 	for (i = 0; i < logo_count; i++) {
 		if (logo_lines[i].visible_len > max_logo)
@@ -663,4 +666,5 @@ shitfetch_render(const struct shitfetch_settings *settings,
 			putchar('\n');
 		}
 	}
+	fflush(stdout);
 }

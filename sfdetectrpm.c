@@ -2,6 +2,7 @@
 
 #include "sfdetect.h"
 #include "sfdetectrpm.h"
+#include "sfutil.h"
 
 #include <limits.h>
 #include <stdbool.h>
@@ -452,7 +453,7 @@ shitfetch_count_rpm_dir(const char *dir)
 	char path[SHITFETCH_MAX_PATH];
 	int count;
 
-	if (dir == NULL || dir[0] == '\0')
+	if (dir == NULL || dir[0] == '\0' || !shitfetch_file_exists(dir))
 		return -1;
 	snprintf(path, sizeof(path), "%s/rpmdb.sqlite", dir);
 	count = rpm_count_sqlite(path);

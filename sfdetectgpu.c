@@ -15,7 +15,9 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/types.h>
+#include <unistd.h>
 #endif
 
 #ifdef _WIN32
@@ -305,19 +307,72 @@ detect_gpu(struct shitfetch_data *data)
 	if (dir != NULL) {
 		while ((ent = readdir(dir)) != NULL) {
 			char value[256];
+			char uevent_buf[1024];
 			bool have_model = false;
+			int ufd;
+
 			if (strncmp(ent->d_name, "card", 4) != 0 || strchr(ent->d_name, '-') != NULL)
 				continue;
 			if (gpu_count >= SHITFETCH_MAX_GPUS)
 				break;
-			snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/vendor", ent->d_name);
-			read_first_line(path, vendor_id, sizeof(vendor_id));
-			if (vendor_id[0] == '\0')
-				continue;
-			snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/subsystem_vendor", ent->d_name);
-			read_first_line(path, subsystem_vendor_id, sizeof(subsystem_vendor_id));
-			snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/subsystem_device", ent->d_name);
-			read_first_line(path, subsystem_device_id, sizeof(subsystem_device_id));
+
+			vendor_id[0] = '\0';
+			model[0] = '\0';
+			subsystem_vendor_id[0] = '\0';
+			subsystem_device_id[0] = '\0';
+			slot_name[0] = '\0';
+
+			/* Read device/uevent once to get PCI_ID, PCI_SUBSYS_ID, and PCI_SLOT_NAME
+			   instead of opening 4-5 separate sysfs files per GPU. */
+			snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/uevent", ent->d_name);
+			ufd = open(path, O_RDONLY | O_CLOEXEC);
+			if (ufd >= 0) {
+				ssize_t un = read(ufd, uevent_buf, sizeof(uevent_buf) - 1);
+				close(ufd);
+				if (un > 0) {
+					char *p = uevent_buf;
+					char *end = uevent_buf + un;
+
+					uevent_buf[un] = '\0';
+					while (p < end) {
+						char *nl = memchr(p, '\n', (size_t)(end - p));
+						if (nl != NULL)
+							*nl = '\0';
+						if (strncmp(p, "PCI_ID=", 7) == 0) {
+							char *colon = strchr(p + 7, ':');
+							if (colon != NULL) {
+								*colon = '\0';
+								snprintf(vendor_id, sizeof(vendor_id), "0x%s", p + 7);
+								snprintf(model, sizeof(model), "0x%s", colon + 1);
+								shitfetch_strlower(vendor_id);
+								shitfetch_strlower(model);
+							}
+						} else if (strncmp(p, "PCI_SUBSYS_ID=", 14) == 0) {
+							char *colon = strchr(p + 14, ':');
+							if (colon != NULL) {
+								*colon = '\0';
+								snprintf(subsystem_vendor_id, sizeof(subsystem_vendor_id), "0x%s", p + 14);
+								snprintf(subsystem_device_id, sizeof(subsystem_device_id), "0x%s", colon + 1);
+								shitfetch_strlower(subsystem_vendor_id);
+								shitfetch_strlower(subsystem_device_id);
+							}
+						} else if (strncmp(p, "PCI_SLOT_NAME=", 14) == 0) {
+							snprintf(slot_name, sizeof(slot_name), "%s", p + 14);
+							shitfetch_trim(slot_name);
+						}
+						if (nl == NULL)
+							break;
+						p = nl + 1;
+					}
+				}
+			}
+
+			if (vendor_id[0] == '\0') {
+				snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/vendor", ent->d_name);
+				read_first_line(path, vendor_id, sizeof(vendor_id));
+				if (vendor_id[0] == '\0')
+					continue;
+			}
 			if (strcmp(vendor_id, "0x10de") == 0)
 				vendor = "NVIDIA";
 			else if (strcmp(vendor_id, "0x1002") == 0 || strcmp(vendor_id, "0x1022") == 0)
@@ -327,9 +382,6 @@ detect_gpu(struct shitfetch_data *data)
 			else
 				vendor = "Unknown";
 			snprintf(data->gpu_ids[gpu_count], sizeof(data->gpu_ids[gpu_count]), "%s", ent->d_name);
-			snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/uevent", ent->d_name);
-			slot_name[0] = '\0';
-			(void)read_keyed_line(path, "PCI_SLOT_NAME=", slot_name, sizeof(slot_name));
 			if (strcmp(vendor_id, "0x10de") == 0 && slot_name[0] != '\0') {
 				snprintf(info_path, sizeof(info_path),
 					"/proc/driver/nvidia/gpus/%s/information", slot_name);
@@ -339,8 +391,18 @@ detect_gpu(struct shitfetch_data *data)
 				}
 			}
 			if (!have_model) {
-				snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/device", ent->d_name);
-				read_first_line(path, model, sizeof(model));
+				if (model[0] == '\0') {
+					snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/device", ent->d_name);
+					read_first_line(path, model, sizeof(model));
+				}
+				if (subsystem_vendor_id[0] == '\0') {
+					snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/subsystem_vendor", ent->d_name);
+					read_first_line(path, subsystem_vendor_id, sizeof(subsystem_vendor_id));
+				}
+				if (subsystem_device_id[0] == '\0') {
+					snprintf(path, sizeof(path), "/sys/class/drm/%.120s/device/subsystem_device", ent->d_name);
+					read_first_line(path, subsystem_device_id, sizeof(subsystem_device_id));
+				}
 				if (model[0] != '\0' &&
 					lookup_pci_device_name(vendor_id, model, subsystem_vendor_id, subsystem_device_id,
 						value, sizeof(value))) {

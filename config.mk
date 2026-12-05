@@ -10,20 +10,18 @@ CFLAGS ?= -O2 -pipe
 ifeq ($(OS),Windows_NT)
 LDLIBS += -lm -luser32 -liphlpapi -ladvapi32 -lws2_32
 else
-# libdrm is a hard dependency for DRM display probing.
+# libdrm headers are used for direct DRM ioctl display probing (no libdrm.so runtime link).
 DRM_CFLAGS := $(shell pkg-config --cflags libdrm 2>/dev/null)
-DRM_LIBS := $(shell pkg-config --libs libdrm 2>/dev/null)
 CPPFLAGS += -DHAVE_LIBDRM
 CFLAGS += $(DRM_CFLAGS)
-LDLIBS += -lm $(DRM_LIBS)
+LDLIBS += -lm
 
-# libpng is optional; enables map_Kd PNG textures for --spin-obj meshes.
+# libpng is optional; enables map_Kd PNG textures for --spin-obj meshes (loaded lazily via dlopen).
 PNG_CFLAGS := $(shell pkg-config --cflags libpng 2>/dev/null)
 PNG_LIBS := $(shell pkg-config --libs libpng 2>/dev/null)
 ifneq ($(PNG_LIBS),)
 CPPFLAGS += -DHAVE_LIBPNG
 CFLAGS += $(PNG_CFLAGS)
-LDLIBS += $(PNG_LIBS)
 endif
 
 # Termux's lld silently drops the output with -s (strip); probe it safely with mktemp.

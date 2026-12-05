@@ -16,12 +16,15 @@
 #include <windows.h>
 #include <winreg.h>
 #else
+#include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 #include <dirent.h>
 #ifdef HAVE_LIBDRM
-#include <xf86drm.h>
-#include <xf86drmMode.h>
+#include <drm.h>
+#include <drm_mode.h>
 #endif
 #endif
 
@@ -207,8 +210,20 @@ get_monitor_name(const unsigned char *edid, char *out, size_t cap)
 		}
 	}
 }
+static int
+drm_ioctl_retry(int fd, unsigned long req, void *arg)
+{
+	int ret;
+
+	do {
+		ret = ioctl(fd, req, arg);
+	} while (ret == -1 && (errno == EINTR || errno == EAGAIN));
+	return ret;
+}
+
 static void
-format_display_mode(const drmModeModeInfo *mode, drmModeConnector *conn, char *out, size_t cap)
+format_display_mode(const struct drm_mode_modeinfo *mode, const struct drm_mode_get_connector *conn,
+	char *out, size_t cap)
 {
 	double vrefresh;
 	bool is_internal;
@@ -225,9 +240,9 @@ format_display_mode(const drmModeModeInfo *mode, drmModeConnector *conn, char *o
 		conn->connector_type == DRM_MODE_CONNECTOR_LVDS ||
 		conn->connector_type == DRM_MODE_CONNECTOR_DSI;
 
-	if (conn->mmWidth > 0 && conn->mmHeight > 0) {
-		double w = (double)conn->mmWidth / 25.4;
-		double h = (double)conn->mmHeight / 25.4;
+	if (conn->mm_width > 0 && conn->mm_height > 0) {
+		double w = (double)conn->mm_width / 25.4;
+		double h = (double)conn->mm_height / 25.4;
 		inches = sqrt(w * w + h * h);
 	}
 
@@ -242,19 +257,19 @@ format_display_mode(const drmModeModeInfo *mode, drmModeConnector *conn, char *o
 	}
 }
 
-static const drmModeModeInfo *
-pick_connector_mode(drmModeConnector *conn)
+static const struct drm_mode_modeinfo *
+pick_connector_mode(const struct drm_mode_modeinfo *modes, uint32_t count_modes)
 {
-	const drmModeModeInfo *fallback = NULL;
+	const struct drm_mode_modeinfo *fallback = NULL;
 
-	if (!conn || conn->count_modes <= 0)
+	if (!modes || count_modes == 0)
 		return NULL;
 
-	for (int i = 0; i < conn->count_modes; i++) {
-		if (conn->modes[i].type & DRM_MODE_TYPE_PREFERRED)
-			return &conn->modes[i];
+	for (uint32_t i = 0; i < count_modes; i++) {
+		if (modes[i].type & DRM_MODE_TYPE_PREFERRED)
+			return &modes[i];
 		if (!fallback)
-			fallback = &conn->modes[i];
+			fallback = &modes[i];
 	}
 
 	return fallback;
@@ -336,88 +351,217 @@ detect_display(char *id, size_t id_cap, char *out, size_t cap)
 
 		for (int card_idx = 0; card_idx < 8 && out[0] == '\0'; card_idx++) {
 			int fd;
-			drmModeRes *res;
+			struct drm_mode_card_res res;
+			uint32_t conn_ids[64];
+			uint32_t *conn_alloc = NULL;
+			uint32_t *conns = conn_ids;
+			uint32_t count_conns;
 
 			snprintf(card_path, sizeof(card_path), "/dev/dri/card%d", card_idx);
-		fd = open(card_path, O_RDONLY | O_CLOEXEC);
-		if (fd < 0) continue;
+			fd = open(card_path, O_RDONLY | O_CLOEXEC);
+			if (fd < 0)
+				continue;
 
-		res = drmModeGetResources(fd);
-		if (!res) {
-			close(fd);
-			continue;
-		}
-
-		for (int i = 0; i < res->count_connectors && out[0] == '\0'; i++) {
-			drmModeConnector *conn = drmModeGetConnector(fd, res->connectors[i]);
-
-			if (!conn) continue;
-
-			if (conn->connection == DRM_MODE_CONNECTED) {
-				const char *connector_name = "Unknown";
-				static const char *connector_names[] = {
-					"None", "VGA", "DVI-I", "DVI-D", "DVI-A",
-					"Composite", "SVIDEO", "LVDS", "Component",
-					"9PinDIN", "DisplayPort", "HDMI-A", "HDMI-B",
-					"TV", "eDP", "VIRTUAL", "DSI", "DPI", "Writeback",
-					"SPI", "USB"
-				};
-				drmModePropertyBlobPtr edid_blob = NULL;
-
-				if (conn->connector_type < sizeof(connector_names)/sizeof(connector_names[0]))
-					connector_name = connector_names[conn->connector_type];
-				snprintf(id, id_cap, "%s-%u", connector_name, (unsigned int)conn->connector_type_id);
-
-				for (int j = 0; j < conn->count_props; j++) {
-					drmModePropertyPtr prop = drmModeGetProperty(fd, conn->props[j]);
-
-					if (prop) {
-						if (strcmp(prop->name, "EDID") == 0) {
-							edid_blob = drmModeGetPropertyBlob(fd, conn->prop_values[j]);
-							drmModeFreeProperty(prop);
-							break;
-						}
-						drmModeFreeProperty(prop);
-					}
+			memset(&res, 0, sizeof(res));
+			if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) != 0 ||
+				res.count_connectors == 0) {
+				close(fd);
+				continue;
+			}
+			count_conns = res.count_connectors;
+			if (count_conns > sizeof(conn_ids) / sizeof(conn_ids[0])) {
+				conn_alloc = malloc((size_t)count_conns * sizeof(*conn_alloc));
+				if (conn_alloc == NULL) {
+					close(fd);
+					continue;
 				}
-				if (edid_blob) {
-					if (edid_blob->data != NULL && edid_blob->length >= 128) {
-						char monitor_name[64];
+				conns = conn_alloc;
+			}
+			res.fb_id_ptr = 0;
+			res.crtc_id_ptr = 0;
+			res.encoder_id_ptr = 0;
+			res.count_fbs = 0;
+			res.count_crtcs = 0;
+			res.count_encoders = 0;
+			res.connector_id_ptr = (uint64_t)(uintptr_t)conns;
+			if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) != 0) {
+				free(conn_alloc);
+				close(fd);
+				continue;
+			}
+			if (res.count_connectors < count_conns)
+				count_conns = res.count_connectors;
 
-						get_monitor_name((const unsigned char *)edid_blob->data, monitor_name, sizeof(monitor_name));
-						if (monitor_name[0] != '\0')
-							snprintf(id, id_cap, "%s", monitor_name);
-					}
-					drmModeFreePropertyBlob(edid_blob);
-				}
+			for (uint32_t i = 0; i < count_conns && out[0] == '\0'; i++) {
+				struct drm_mode_get_connector conn;
+				struct drm_mode_modeinfo probe_mode;
+				uint32_t props_buf[64];
+				uint64_t prop_vals_buf[64];
+				struct drm_mode_modeinfo modes_buf[64];
+
+				memset(&conn, 0, sizeof(conn));
+				memset(&probe_mode, 0, sizeof(probe_mode));
+				conn.connector_id = conns[i];
+				/* Pass count_modes = 1 with a dummy buffer so the kernel returns
+				   cached connector state without forcing a slow DDC re-probe. */
+				conn.modes_ptr = (uint64_t)(uintptr_t)&probe_mode;
+				conn.count_modes = 1;
+				conn.props_ptr = (uint64_t)(uintptr_t)props_buf;
+				conn.prop_values_ptr = (uint64_t)(uintptr_t)prop_vals_buf;
+				conn.count_props = sizeof(props_buf) / sizeof(props_buf[0]);
+				if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETCONNECTOR, &conn) != 0)
+					continue;
+				if (conn.connection != 1u) /* DRM_MODE_CONNECTED */
+					continue;
 
 				{
-					drmModeEncoder *enc = drmModeGetEncoder(fd, conn->encoder_id);
+					const char *connector_name = "Unknown";
+					static const char *connector_names[] = {
+						"None", "VGA", "DVI-I", "DVI-D", "DVI-A",
+						"Composite", "SVIDEO", "LVDS", "Component",
+						"9PinDIN", "DisplayPort", "HDMI-A", "HDMI-B",
+						"TV", "eDP", "VIRTUAL", "DSI", "DPI", "Writeback",
+						"SPI", "USB"
+					};
+					uint32_t *props = props_buf;
+					uint64_t *prop_vals = prop_vals_buf;
+					uint32_t *props_alloc = NULL;
+					uint64_t *prop_vals_alloc = NULL;
+					uint32_t count_props = conn.count_props;
 
-					if (enc) {
-						drmModeCrtc *crtc = drmModeGetCrtc(fd, enc->crtc_id);
+					if (conn.connector_type < sizeof(connector_names) / sizeof(connector_names[0]))
+						connector_name = connector_names[conn.connector_type];
+					snprintf(id, id_cap, "%s-%u", connector_name, (unsigned int)conn.connector_type_id);
 
-						if (crtc != NULL && crtc->mode_valid)
-							format_display_mode(&crtc->mode, conn, out, cap);
-						if (crtc != NULL)
-							drmModeFreeCrtc(crtc);
-						drmModeFreeEncoder(enc);
+					if (count_props > sizeof(props_buf) / sizeof(props_buf[0])) {
+						props_alloc = malloc((size_t)count_props * sizeof(*props_alloc));
+						prop_vals_alloc = malloc((size_t)count_props * sizeof(*prop_vals_alloc));
+						if (props_alloc != NULL && prop_vals_alloc != NULL) {
+							struct drm_mode_get_connector c2;
+
+							memset(&c2, 0, sizeof(c2));
+							c2.connector_id = conns[i];
+							c2.modes_ptr = (uint64_t)(uintptr_t)&probe_mode;
+							c2.count_modes = 1;
+							c2.props_ptr = (uint64_t)(uintptr_t)props_alloc;
+							c2.prop_values_ptr = (uint64_t)(uintptr_t)prop_vals_alloc;
+							c2.count_props = count_props;
+							if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETCONNECTOR, &c2) == 0) {
+								props = props_alloc;
+								prop_vals = prop_vals_alloc;
+								if (c2.count_props < count_props)
+									count_props = c2.count_props;
+							} else {
+								count_props = 0;
+							}
+						} else {
+							count_props = 0;
+						}
+					}
+
+					for (uint32_t j = 0; j < count_props; j++) {
+						struct drm_mode_get_property prop;
+
+						memset(&prop, 0, sizeof(prop));
+						prop.prop_id = props[j];
+						if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETPROPERTY, &prop) != 0)
+							continue;
+						if (strcmp(prop.name, "EDID") == 0) {
+							if (prop_vals[j] != 0) {
+								unsigned char edid_buf[512];
+								unsigned char *edid_alloc = NULL;
+								unsigned char *edid_ptr = edid_buf;
+								struct drm_mode_get_blob blob;
+
+								memset(&blob, 0, sizeof(blob));
+								blob.blob_id = (uint32_t)prop_vals[j];
+								if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) == 0 &&
+									blob.length >= 128) {
+									if (blob.length > sizeof(edid_buf)) {
+										edid_alloc = malloc(blob.length);
+										if (edid_alloc != NULL)
+											edid_ptr = edid_alloc;
+									}
+									if (blob.length <= sizeof(edid_buf) || edid_alloc != NULL) {
+										blob.data = (uint64_t)(uintptr_t)edid_ptr;
+										if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) == 0 &&
+											blob.length >= 128) {
+											char monitor_name[64];
+
+											get_monitor_name(edid_ptr, monitor_name, sizeof(monitor_name));
+											if (monitor_name[0] != '\0')
+												snprintf(id, id_cap, "%s", monitor_name);
+										}
+									}
+									free(edid_alloc);
+								}
+							}
+							break;
+						}
+					}
+					free(props_alloc);
+					free(prop_vals_alloc);
+				}
+
+				if (conn.encoder_id != 0) {
+					struct drm_mode_get_encoder enc;
+
+					memset(&enc, 0, sizeof(enc));
+					enc.encoder_id = conn.encoder_id;
+					if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETENCODER, &enc) == 0 &&
+						enc.crtc_id != 0) {
+						struct drm_mode_crtc crtc;
+
+						memset(&crtc, 0, sizeof(crtc));
+						crtc.crtc_id = enc.crtc_id;
+						if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETCRTC, &crtc) == 0 &&
+							crtc.mode_valid) {
+							format_display_mode(&crtc.mode, &conn, out, cap);
+						}
 					}
 				}
 				if (out[0] == '\0') {
-					const drmModeModeInfo *mode = pick_connector_mode(conn);
+					struct drm_mode_get_connector cmodes;
+					struct drm_mode_modeinfo *modes = modes_buf;
+					struct drm_mode_modeinfo *modes_alloc = NULL;
+					uint32_t nmodes = conn.count_modes;
 
-					if (mode)
-						format_display_mode(mode, conn, out, cap);
+					if (nmodes == 0) {
+						memset(&cmodes, 0, sizeof(cmodes));
+						cmodes.connector_id = conns[i];
+						if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETCONNECTOR, &cmodes) == 0) {
+							conn = cmodes;
+							nmodes = cmodes.count_modes;
+						}
+					}
+					if (nmodes > 0) {
+						if (nmodes > sizeof(modes_buf) / sizeof(modes_buf[0])) {
+							modes_alloc = malloc((size_t)nmodes * sizeof(*modes_alloc));
+							if (modes_alloc != NULL)
+								modes = modes_alloc;
+							else
+								nmodes = sizeof(modes_buf) / sizeof(modes_buf[0]);
+						}
+						memset(&cmodes, 0, sizeof(cmodes));
+						cmodes.connector_id = conns[i];
+						cmodes.modes_ptr = (uint64_t)(uintptr_t)modes;
+						cmodes.count_modes = nmodes;
+						if (drm_ioctl_retry(fd, DRM_IOCTL_MODE_GETCONNECTOR, &cmodes) == 0) {
+							const struct drm_mode_modeinfo *mode;
+
+							if (cmodes.count_modes < nmodes)
+								nmodes = cmodes.count_modes;
+							mode = pick_connector_mode(modes, nmodes);
+							if (mode != NULL)
+								format_display_mode(mode, &cmodes, out, cap);
+						}
+						free(modes_alloc);
+					}
 				}
-				drmModeFreeConnector(conn);
 				if (out[0] != '\0')
 					break;
-				continue;
 			}
-			drmModeFreeConnector(conn);
-		}
-			drmModeFreeResources(res);
+			free(conn_alloc);
 			close(fd);
 		}
 	}

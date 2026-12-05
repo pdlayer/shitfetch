@@ -194,6 +194,7 @@ void
 detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *data)
 {
 	FILE *fp;
+	char io_buf[16384];
 	char line[2048];
 	char seen_dev[SHITFETCH_MAX_DISKS][256];
 	char seen_fs[SHITFETCH_MAX_DISKS][64];
@@ -205,6 +206,7 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 		snprintf(data->disk, sizeof(data->disk), "unknown");
 		return;
 	}
+	(void)setvbuf(fp, io_buf, _IOFBF, sizeof(io_buf));
 
 	while (fgets(line, sizeof(line), fp) != NULL && data->disk_count < SHITFETCH_MAX_DISKS) {
 		struct statvfs st;
@@ -228,10 +230,14 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 			while ((ch = fgetc(fp)) != '\n' && ch != EOF)
 				;
 		}
+		if (line[0] == ' ' || line[0] == '\t')
+			continue;
 		if (sscanf(line, "%255s %511s %63s", dev_enc, mnt_enc, fstype) != 3)
 			continue;
 		decode_mount_token(dev_enc, dev, sizeof(dev));
 		decode_mount_token(mnt_enc, mnt, sizeof(mnt));
+		if (mnt[0] != '/')
+			continue;
 		if (is_pseudo_fs(fstype))
 			continue;
 		is_zfs = strcmp(fstype, "zfs") == 0;
@@ -242,6 +248,15 @@ detect_disks(const struct shitfetch_settings *settings, struct shitfetch_data *d
 		if (is_ignored_mount(mnt))
 			continue;
 		if (!mount_selected(settings, mnt))
+			continue;
+		for (i = 0; i < data->disk_count; i++) {
+			if (strcmp(seen_dev[i], dev) == 0 && strcmp(seen_fs[i], fstype) == 0) {
+				if (strlen(mnt) >= strlen(data->disk_mounts[i]))
+					merged = true;
+				break;
+			}
+		}
+		if (merged)
 			continue;
 		if (statvfs(mnt, &st) != 0)
 			continue;

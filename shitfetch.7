@@ -1,46 +1,48 @@
-.TH SHITFETCH 7 "2026-05-26" "shitfetch 0.1.0" "Miscellaneous Information Manual"
+.TH SHITFETCH 7 "2026-12-05" "shitfetch 0.1.0" "Miscellaneous Information Manual"
 .SH NAME
-shitfetch \- overview, conventions, and notes
-.SH DESCRIPTION
+shitfetch \- platform support, package managers, and notes
+.SH OVERVIEW
 .B shitfetch
-is a small Linux fetch utility focused on straightforward local detection,
-simple output, and an easy-to-hack C11 codebase.
-.SH DESIGN NOTES
-.IP \(bu 2
-Linux-only by design.
-.IP \(bu 2
-Configuration uses strict JSONC parsing.
-.IP \(bu 2
-Package counting is based on local package database state.
-.IP \(bu 2
-Language-specific package managers such as
-.B npm
+is a small, fast C11 system fetch tool designed to run in a couple of
+milliseconds without calling slow external helper commands.
+It reads system and package information directly from local databases and OS
+APIs, and caches expensive lookups (such as large package databases and
+3D
+.B .obj
+meshes) automatically.
+.SH SUPPORTED PLATFORMS
+.TP
+.B Linux
+Full support for hardware, display (via direct DRM ioctls with sysfs
+fallback), disks (including ZFS), and over 25 system package managers
+(including Bedrock Linux multi-stratum aggregation).
+.TP
+.B Android (Termux)
+Detects Android SoCs, GPU models, display resolution, user storage mounts,
+and Termux
+.B dpkg
+packages.
+.TP
+.B Windows
+Native Win32 build
+.RB ( build\-cl.bat )
+supporting OS version, hardware, monitor EDID via Registry, fixed drives,
 and
+.BR scoop " / " choco
+package counts.
+.SH PACKAGE MANAGERS
+.B shitfetch
+counts packages from local package databases only (language-specific tools
+like
 .B pip
-are intentionally excluded.
-.IP \(bu 2
-The
-.B \-\-spin
-animation is computed per frame from the logo's glyph densities; no frames are
-stored in the binary.
-.SH OUTPUT CONVENTIONS
-The
-.B packages
-module emits a comma-separated list when several package stores are detected,
-for example:
+or
+.B npm
+are intentionally excluded).
 .PP
-.RS
-1234 (dpkg), 18 (flatpak)
-.RE
-.PP
-System package managers are listed before universal stores such as
-.B flatpak
-and
-.BR snap .
-.SH PACKAGE MANAGER COVERAGE
-The current file-based coverage includes:
+Supported on Linux, Unix, and Termux:
 .BR pacman ,
 .BR dpkg ,
+.BR rpm ,
 .BR apk ,
 .BR xbps ,
 .BR pkgtools ,
@@ -49,28 +51,72 @@ The current file-based coverage includes:
 .BR portage ,
 .BR sorcery ,
 .BR kiss ,
+.BR cpt ,
+.BR butch ,
+.BR tazpkg ,
+.BR pisi ,
+.BR pkgsrc ,
+.BR cards ,
+.BR pkgutils ,
+.BR gobo ,
 .BR opkg ,
 .BR eopkg ,
+.BR swupd ,
 .BR nix ,
+.BR guix ,
 .BR flatpak ,
 .BR snap ,
+.BR macports ,
 and
 .BR homebrew .
 .PP
-On Bedrock Linux,
-.B shitfetch
-aggregates package counts across supported strata-local databases.
+Supported on Windows:
+.BR scoop
+and
+.BR choco
+(Chocolatey).
+.PP
+When multiple package stores are installed, they are listed together, with
+system package managers first:
+.PP
+.RS
+1453 (apk), 7 (flatpak)
+.RE
+.SH CACHING & SAFETY
+.IP \(bu 2
+Large package databases (such as
+.B apk
+and
+.BR dpkg )
+are cached in
+.I $XDG_CACHE_HOME/shitfetch/pkgs.cache
+(or
+.IR ~/.cache/shitfetch/pkgs.cache )
+and re-scanned automatically whenever the database file's size, inode, or
+modification time changes.
+.IP \(bu 2
+Parsed
+.B .obj
+3D meshes and downsampled textures are cached in
+.I obj_*.bin
+in the same directory and rebuilt automatically when the source
+.B .obj
+changes.
+.IP \(bu 2
+The
+.B .obj
+loader enforces strict file type, size, geometry, and texture limits so
+malformed or oversized models fail cleanly instead of crashing.
 .SH ACKNOWLEDGEMENTS
 .B shitfetch
 includes ASCII artwork derived from or adapted from artwork used by
 .B fastfetch
 and
 .BR pfetch .
-Those projects are appreciated here specifically for that artwork lineage.
 .PP
-The idea of rendering the logo as a spinning 2.5D relief comes from
-.BR areofyl/fetch .
-The implementation here is independent.
+The spinning 2.5D relief idea was inspired by
+.BR areofyl/fetch ,
+with an independent implementation here.
 .SH LICENSE
 .B shitfetch
 is distributed under the BSD 3-Clause Clear License.

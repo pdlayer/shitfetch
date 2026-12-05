@@ -1,215 +1,186 @@
-.TH SHITFETCH 1 "2026-05-26" "shitfetch 0.1.0" "General Commands Manual"
+.TH SHITFETCH 1 "2026-12-05" "shitfetch 0.1.0" "General Commands Manual"
 .SH NAME
-shitfetch \- minimal Linux fetch
+shitfetch \- fast, minimal system information tool
 .SH SYNOPSIS
 .B shitfetch
 [\fIoptions\fR]
 .SH DESCRIPTION
 .B shitfetch
-prints a compact system summary with an ASCII logo, hardware and session data,
-and a package count assembled from supported system package databases.
-.PP
-The program is Linux-only.
+prints a quick summary of your system next to an ASCII logo (or a 3D
+.B .obj
+model).
+It works on
+.BR Linux ,
+.B Android (Termux) ,
+and
+.BR Windows ,
+reading system and package information directly from local files and APIs
+without spawning slow external commands.
+.SH QUICK EXAMPLES
+.TP
+Run with default settings:
+.B shitfetch
+.TP
+Use the compact layout:
+.B shitfetch \-t mini
+.TP
+Show only specific fields in your chosen order:
+.B shitfetch \-\-modules os,kernel,cpu,gpu,memory
+.TP
+Pick a different distro logo (or hide it):
+.B shitfetch \-l arch
+.br
+.B shitfetch \-l none
+.TP
+Spin your logo in the terminal (press any key to stop):
+.B shitfetch \-\-spin
+.TP
+Render a 3D model as your logo (static or spinning):
+.B shitfetch \-\-obj model.obj
+.br
+.B shitfetch \-\-obj model.obj \-\-spin
 .SH OPTIONS
 .TP
 .B \-h, \-\-help
-Show command-line help and exit.
+Print a short help message and exit.
 .TP
 .B \-v, \-\-version
-Show the program version and exit.
+Print the version number and exit.
 .TP
 .BI \-l ", " \-\-logo " NAME"
-Select a logo by name. Use
+Choose which logo to display.
+Use
+.B auto
+(the default) to match your OS, or
 .B none
-to disable logo output.
-.TP
-.BI \-\-logo= NAME
-Equivalent to
-.BR "\-l NAME" .
+to print only the system info.
+Also accepted as
+.BI \-\-logo= NAME\fR.
 .TP
 .BI \-\-obj " PATH"
-Load a Wavefront
+Render a Wavefront
 .B .obj
-3D mesh and render it as the logo. Works both with
-.B \-\-spin
-(spinning the mesh live and keeping the final frame on exit)
-and without it (rendering a static 3/4 view).
-.B auto
-shading defaults to
-.B braille
-for meshes. Referenced
+3D model instead of an ASCII logo.
+Without
+.BR \-\-spin ,
+it draws a static 3/4 view; with
+.BR \-\-spin ,
+it spins the model live and leaves the last frame on screen when you exit.
+Matching
 .B .mtl
-material libraries
-.RB ( mtllib ", " newmtl ", " Kd / Ke / Ka / map_Kd )
-are loaded automatically and rendered as truecolor ANSI; materials without an
-.B .mtl
-entry (or when
-.B colors.logo
-is set) fall back to the logo palette.
-.TP
-.BI \-\-obj= PATH
-Equivalent to
-.BR "\-\-obj PATH" .
+material files and PNG textures
+.RB ( map_Kd )
+are picked up automatically when present.
+Also accepted as
+.BI \-\-obj= PATH\fR.
 .TP
 .BI \-t ", " \-\-template " TEMPLATE"
-Select the output template. Supported values are
+Choose a preset layout:
 .B default
-and
-.BR mini .
-.TP
-.BI \-\-template= TEMPLATE
-Equivalent to
-.BR "\-t TEMPLATE" .
+(full info + color swatches) or
+.B mini
+(compact logo and shorter list).
+Also accepted as
+.BI \-\-template= TEMPLATE\fR.
 .TP
 .BI \-\-modules " CSV"
-Set module order from a comma-separated list. Example:
+Choose which modules to show and in what order, separated by commas.
+Example:
 .BR os,kernel,shell,local-ip .
+Also accepted as
+.BI \-\-modules= CSV\fR.
 .TP
 .BI \-c ", " \-\-config " PATH"
-Load configuration from
-.IR PATH .
-.TP
-.BI \-\-config= PATH
-Equivalent to
-.BR "\-c PATH" .
+Load settings from a specific JSONC config file.
+Also accepted as
+.BI \-\-config= PATH\fR.
 .TP
 .B \-\-no\-config
-Disable automatic configuration lookup.
+Ignore any saved config file and use built-in defaults.
+.SH SPIN OPTIONS
 .TP
 .BI \-\-spin [= AXIS ]
-Animate the logo as a spinning 2.5D relief before printing the static output.
+Turn the logo (or
+.B \-\-obj
+model) into a spinning animation in place.
 .I AXIS
-is
+can be
 .BR x ,
 .BR y ,
 .B xy
 (default), or
-.BR z ,
-which turns the logo clockwise in the plane of the screen like a wheel facing
-the viewer. The animation needs a terminal on both standard input and standard
-output; otherwise it is skipped silently.
+.B z
+(rotates flat like a wheel).
+Press any key to stop; when output is piped or redirected, animation is
+skipped automatically.
 .TP
 .BI \-\-spin\-speed " N"
-Rotation rate in radians per second, 0.05 to 20. Default 1.
+How fast the logo spins (0.05 to 20, default 1).
 .TP
 .BI \-\-spin\-size " N"
-Projection scale, 0.5 to 5. Default 1, which maps one source cell onto one
-terminal cell. Larger values grow the relief until it runs out of terminal.
+Zoom level of the spinning logo (0.5 to 5, default 1).
 .TP
 .BI \-\-spin\-depth " N"
-Relief thickness, 0.1 to 10. The default 0 derives the thickness from the
-variance of the logo's glyph density, so flat single-glyph art still gets a
-solid body.
+Thickness of the 3D effect for ASCII logos (0.1 to 10; 0 picks automatically).
 .TP
 .BI \-\-spin\-height " N"
-Relief height in rows, 6 to 200. The default 0 takes the taller of the info
-panel and the logo's own height, capped by the terminal.
+Height of the spinning area in terminal rows (6 to 200; 0 fits automatically).
 .TP
 .BI \-\-spin\-frames " N"
-Stop after
+Stop automatically after
 .I N
-frames. The default 0 runs until a key is pressed.
+frames (0 runs until you press a key).
 .TP
 .BI \-\-spin\-fps " N"
-Target frame rate, 1 to 120. Default 30.
+Animation smoothness in frames per second (1 to 120, default 30).
 .TP
 .BI \-\-spin\-light " DIR"
-Light direction:
+Where the light shines from:
 .BR top\-left " (default), " top ", " top\-right ", " left ", " front ", " right ", "
 .BR bottom\-left ", " bottom ", or " bottom\-right .
 .TP
 .BI \-\-spin\-shade " MODE"
-Glyph alphabet the relief is drawn with:
+Drawing style for the spinning logo:
 .BR auto " (default), " ascii ", " braille ", or " blocks .
-.B ascii
-writes one character of the shading ramp per cell.
 .B braille
-and
+gives the sharpest edges (and is the default for
+.B \-\-obj
+models),
 .B blocks
-rasterize a 2x4 and a 2x2 subpixel grid inside each cell instead. A cell the
-relief only partly covers becomes the glyph for exactly those subpixels, so an
-edge lands on a fraction of a cell rather than snapping to the character grid; a
-fully covered cell carries brightness instead, as one of the four shade blocks
-in
-.B blocks
-mode and as dot density in
-.BR braille .
-.B auto
-reads what the logo art itself is made of: braille art gets
-.BR braille ,
-block\-element art gets
-.BR blocks ,
-and everything else gets
-.BR ascii .
+uses solid/shaded block characters, and
+.B ascii
+uses plain characters from
+.BR \-\-spin\-chars .
 .TP
 .BI \-\-spin\-chars " STR"
-Shading ramp from darkest to brightest, used by the
-.B ascii
-shading mode. Default
+Characters from darkest to brightest used when
+.B \-\-spin\-shade ascii
+is active.
+Default:
 .BR .,\-~:;=!*#$@ .
-.SH SPIN
-.B \-\-spin
-extrudes the logo along Z by the visual ink weight of each glyph, rotates the
-resulting point cloud, and shades it per frame; nothing is pre-rendered. The
-info panel stays in its usual place on the right, with
+.PP
+While spinning,
 .BR uptime ,
 .BR memory ,
 and
 .B swap
-refreshed once per second. The relief is given only as many columns as the
-rotating logo needs, so the panel sits where the static layout puts it, and the
-.B colors
-swatches follow the panel just as they do in static output.
-.PP
-The animation is drawn in place, in the same rows a normal run would occupy, so
-nothing above it is cleared and the scrollback is left intact. Those rows are
-erased and the cursor and terminal mode are restored on a keypress,
-.BR SIGINT ,
-.BR SIGTERM ,
-or
-.BR SIGHUP .
-The static output is printed afterwards either way, which makes
-.B \-\-spin
-usable as a shell startup fetch. A logo of
-.B none
-disables it.
-.SH CONFIGURATION
-If automatic configuration loading is enabled,
-.B shitfetch
-looks for:
-.IP \(bu 2
-\fB$XDG_CONFIG_HOME/shitfetch/config.jsonc\fR
-.IP \(bu 2
-\fB$HOME/.config/shitfetch/config.jsonc\fR when
-.B XDG_CONFIG_HOME
-is not set
-.PP
-See
-.BR shitfetch (5)
-for the configuration format.
+update once per second.
+Your terminal scrollback is kept intact; pressing a key (or Ctrl+C) cleanly
+restores the terminal and prints the normal static output (or keeps the final
+frame when using
+.BR \-\-obj ).
 .SH TEMPLATES
 .TP
 .B default
-Shows the full default module set and ANSI color block.
-.TP
-.B mini
-Uses compact logos and a reduced module set:
+Full logo, color palette swatches, and all default modules:
 .BR os ,
-.BR kernel ,
-.BR init ,
-.BR wm/de ,
-.BR pkgs ,
-.BR shell ,
-and
-.BR memory .
-.SH MODULES
-Built-in modules are:
-.BR os ,
+.BR host ,
 .BR kernel ,
 .BR init ,
 .BR uptime ,
-.BR host ,
+.BR packages ,
 .BR shell ,
+.BR display ,
 .BR wm ,
 .BR term ,
 .BR cpu ,
@@ -217,121 +188,106 @@ Built-in modules are:
 .BR memory ,
 .BR swap ,
 .BR disk ,
+.BR locale ,
+and
+.BR local-ip .
+.TP
+.B mini
+Compact logo, no color swatches, and a short set of modules:
+.BR os ,
+.BR host ,
+.BR kernel ,
+.BR init ,
+.BR wm ,
 .BR packages ,
+.BR shell ,
+and
+.BR memory .
+.SH MODULES
+Available module names:
+.BR os ,
+.BR host ,
+.BR kernel ,
+.BR init ,
+.BR uptime ,
+.BR packages ,
+.BR shell ,
 .BR display ,
+.BR wm ,
+.BR term ,
+.BR cpu ,
+.BR gpu ,
+.BR memory ,
+.BR swap ,
+.BR disk ,
 .BR locale ,
 and
 .BR local-ip .
 .PP
-Aliases include
-.BR dewm ,
-.BR wm/de ,
-.BR terminal ,
-.BR pkgs ,
-.BR lang ,
-.BR local_ip ,
-and
-.BR ip .
-.SH PACKAGE DETECTION
-The
-.B packages
-module currently supports these system package managers:
-.BR pacman ,
-.BR dpkg ,
-.BR apk ,
-.BR xbps ,
-.BR pkgtools ,
-.BR scratchpkg ,
-.BR paludis ,
-.BR portage ,
-.BR sorcery ,
-.BR kiss ,
-.BR cpt ,
-.BR butch ,
-.BR tazpkg ,
-.BR pisi ,
-.BR pkgsrc ,
-.BR cards ,
-.BR pkgutils ,
-.BR gobo ,
-.BR opkg ,
-.BR eopkg ,
-.BR swupd ,
-.BR nix ,
-.BR guix ,
-.BR flatpak ,
-.BR snap ,
-.BR macports ,
-and
-.BR homebrew .
-.PP
-Counts are taken from local package database state only; language-specific
-package managers are intentionally ignored.
+Accepted shorthand aliases:
+.BR pkgs
+.RB ( packages ),
+.BR dewm " / " wm/de
+.RB ( wm ),
+.BR terminal
+.RB ( term ),
+.BR lang
+.RB ( locale ),
+.BR ip " / " local_ip
+.RB ( local-ip ).
 .SH CUSTOM LOGOS
-A logo name is normalized before lookup: it is lower-cased and any hyphens
-or spaces become underscores.  With
-.B logo
-set to
-.BR auto
-(the default) the running distribution's ID is used, for example
-.B arch
-on Arch Linux; otherwise the name given to
-.BI \-l ", " \-\-logo
-is used.
-.PP
-If the normalized name does not match a built-in logo, a plain-text file
-of the same name is read from the ASCII logo directory.  By default the
-directory is
+If you pass a name to
+.B \-l
+that is not built in,
+.B shitfetch
+looks for a plain-text file with that name (lowercased, with spaces and
+hyphens turned into underscores) in the ASCII logo directory:
 .IR /usr/local/share/shitfetch/ascii
-in source builds, or
+(or
 .IR /usr/share/shitfetch/ascii
-in packaged installs; it is overridable with the
+for system packages, or whatever you set in
 .B asciiDir
-configuration key (see
-.BR shitfetch (5)).
-The directory is not created by the install, so create it yourself before
-adding logo files.  Each line of the file is printed as one row of the
-logo.
+in your config).
 .PP
-Colors are applied per glyph.  A row starts in the first slot of the
-logo's nine-color palette; inline markers switch slots:
+Inside a custom logo file you can color sections with
 .B $1
 through
 .B $9
-select the corresponding slot for the following glyphs on that row, and
+(palette slots), write
 .B $$
-renders a literal dollar sign.  For a logo name without a built-in
-palette the default slots are 1 white, 2 cyan, 3 green, 4 blue,
-5 magenta, 6 red, 7 yellow, 8 bright black, and 9 bright white.
-.PP
-To color the art exactly as you like, embed ANSI escape sequences
-directly in the file: they are passed through to the terminal unchanged,
-so a glyph preceded by the bytes
-.I ESC[31m
-is rendered red whatever the palette.  The
-.B \-\-spin
-animation shades the logo from the palette instead and ignores embedded
-escapes.
-.PP
-If the requested name matches neither a built-in logo nor a file, the
-distribution's own art is used instead; if that is missing too, no logo
-is printed.
+for a literal dollar sign, or embed raw ANSI escape codes directly.
+If the logo cannot be found,
+.B shitfetch
+falls back to your OS logo.
 .SH FILES
 .TP
-.B ~/.config/shitfetch/config.jsonc
-Default per-user configuration file when
-.B XDG_CONFIG_HOME
-is unset.
-.TP
 .B $XDG_CONFIG_HOME/shitfetch/config.jsonc
-Preferred per-user configuration file.
+Preferred user config file (all platforms when
+.B XDG_CONFIG_HOME
+is set).
+.TP
+.B ~/.config/shitfetch/config.jsonc
+Default user config file on Linux and Android/Termux.
+.TP
+.B %APPDATA%\\shitfetch\\config.jsonc
+Default user config file on Windows (falls back to
+.BR %USERPROFILE%\\.config\\shitfetch\\config.jsonc ).
+.TP
+.B $XDG_CACHE_HOME/shitfetch/ " or " ~/.cache/shitfetch/
+Local cache for package database counts
+.RB ( pkgs.cache )
+and preprocessed 3D models
+.RB ( obj_*.bin ).
+Entries are automatically refreshed whenever the underlying files change.
 .SH EXIT STATUS
 .TP
 .B 0
 Success.
 .TP
 .B 1
-Invalid arguments, invalid configuration, or runtime failure.
+Invalid option, broken config file, or unreadable
+.B \-\-obj
+file.
 .SH SEE ALSO
 .BR shitfetch (5),
 .BR shitfetch (7)

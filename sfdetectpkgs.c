@@ -17,9 +17,14 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
+#include <stdint.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #endif
 
 #ifdef _WIN32
@@ -119,9 +124,13 @@ append_pkg_segment(char *dst, size_t cap, const char *segment)
 static int
 count_nonhidden_dir_entries(const char *path)
 {
-	DIR *dir = opendir(path);
+	DIR *dir;
 	struct dirent *ent;
 	int count = 0;
+
+	if (path == NULL || !shitfetch_file_exists(path))
+		return -1;
+	dir = opendir(path);
 	if (dir == NULL) return -1;
 	while ((ent = readdir(dir)) != NULL) {
 		if (ent->d_name[0] == '.') continue;
@@ -148,24 +157,247 @@ dir_contains_file(const char *dir_path, const char *file_name)
 DEFINE_PATH_COUNTER(count_pacman_local, count_nonhidden_dir_entries, "/var/lib/pacman/local")
 
 
+#define SF_PKG_CACHE_MAGIC 0x434B5053u
+#define SF_PKG_CACHE_VER   1u
+#define SF_PKG_CACHE_SLOTS 16u
+
+struct pkg_cache_entry {
+	uint64_t path_hash;
+	uint64_t dev;
+	uint64_t ino;
+	uint64_t size;
+	int64_t mtime_sec;
+	int64_t mtime_nsec;
+	int32_t count;
+	uint32_t pad;
+};
+
+struct pkg_cache_file {
+	uint32_t magic;
+	uint32_t version;
+	uint32_t count;
+	uint32_t pad;
+	struct pkg_cache_entry entries[SF_PKG_CACHE_SLOTS];
+};
+
+static struct pkg_cache_file g_pkg_cache;
+static bool g_pkg_cache_loaded = false;
+static bool g_pkg_cache_dirty = false;
+
+static uint64_t
+pkg_hash_path(const char *s)
+{
+	uint64_t h = 14695981039346656037ULL;
+
+	while (*s != '\0') {
+		h ^= (unsigned char)*s++;
+		h *= 1099511628211ULL;
+	}
+	return h;
+}
+
+static bool
+pkg_cache_path(char *dir_out, size_t dir_cap, char *file_out, size_t file_cap)
+{
+	const char *xdg = getenv("XDG_CACHE_HOME");
+	int n;
+
+	if (xdg != NULL && xdg[0] != '\0') {
+		n = snprintf(dir_out, dir_cap, "%s/shitfetch", xdg);
+	} else {
+		const char *home = getenv("HOME");
+
+		if (home == NULL || home[0] == '\0')
+			return false;
+		n = snprintf(dir_out, dir_cap, "%s/.cache/shitfetch", home);
+	}
+	if (n < 0 || (size_t)n >= dir_cap)
+		return false;
+	n = snprintf(file_out, file_cap, "%s/pkgs.cache", dir_out);
+	return n > 0 && (size_t)n < file_cap;
+}
+
+static void
+pkg_cache_load(void)
+{
+	char dir_path[SHITFETCH_MAX_PATH];
+	char file_path[SHITFETCH_MAX_PATH];
+	int fd;
+	ssize_t n;
+
+	g_pkg_cache_loaded = true;
+	g_pkg_cache_dirty = false;
+	memset(&g_pkg_cache, 0, sizeof(g_pkg_cache));
+	g_pkg_cache.magic = SF_PKG_CACHE_MAGIC;
+	g_pkg_cache.version = SF_PKG_CACHE_VER;
+
+	if (!pkg_cache_path(dir_path, sizeof(dir_path), file_path, sizeof(file_path)))
+		return;
+	fd = open(file_path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	n = read(fd, &g_pkg_cache, sizeof(g_pkg_cache));
+	close(fd);
+	if (n != (ssize_t)sizeof(g_pkg_cache) ||
+		g_pkg_cache.magic != SF_PKG_CACHE_MAGIC ||
+		g_pkg_cache.version != SF_PKG_CACHE_VER ||
+		g_pkg_cache.count > SF_PKG_CACHE_SLOTS) {
+		memset(&g_pkg_cache, 0, sizeof(g_pkg_cache));
+		g_pkg_cache.magic = SF_PKG_CACHE_MAGIC;
+		g_pkg_cache.version = SF_PKG_CACHE_VER;
+	}
+}
+
+static void
+pkg_cache_save(void)
+{
+	char dir_path[SHITFETCH_MAX_PATH];
+	char file_path[SHITFETCH_MAX_PATH];
+	char *slash;
+	int fd;
+
+	if (!g_pkg_cache_dirty)
+		return;
+	if (!pkg_cache_path(dir_path, sizeof(dir_path), file_path, sizeof(file_path)))
+		return;
+	slash = strrchr(dir_path, '/');
+	if (slash != NULL && slash != dir_path) {
+		*slash = '\0';
+		(void)mkdir(dir_path, 0755);
+		*slash = '/';
+	}
+	(void)mkdir(dir_path, 0755);
+	fd = open(file_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	(void)write(fd, &g_pkg_cache, sizeof(g_pkg_cache));
+	close(fd);
+	g_pkg_cache_dirty = false;
+}
+
+static bool
+pkg_cache_lookup(const char *path, const struct stat *st, int *count_out)
+{
+	uint64_t h;
+	uint32_t i;
+
+	if (!g_pkg_cache_loaded)
+		return false;
+	h = pkg_hash_path(path);
+	for (i = 0; i < g_pkg_cache.count; i++) {
+		const struct pkg_cache_entry *e = &g_pkg_cache.entries[i];
+
+		if (e->path_hash == h &&
+			e->dev == (uint64_t)st->st_dev &&
+			e->ino == (uint64_t)st->st_ino &&
+			e->size == (uint64_t)st->st_size &&
+			e->mtime_sec == (int64_t)st->st_mtim.tv_sec &&
+			e->mtime_nsec == (int64_t)st->st_mtim.tv_nsec) {
+			*count_out = (int)e->count;
+			return true;
+		}
+	}
+	return false;
+}
+
+static void
+pkg_cache_store(const char *path, const struct stat *st, int count)
+{
+	uint64_t h;
+	uint32_t i;
+	struct pkg_cache_entry *slot;
+
+	if (!g_pkg_cache_loaded)
+		return;
+	h = pkg_hash_path(path);
+	slot = NULL;
+	for (i = 0; i < g_pkg_cache.count; i++) {
+		if (g_pkg_cache.entries[i].path_hash == h) {
+			slot = &g_pkg_cache.entries[i];
+			break;
+		}
+	}
+	if (slot == NULL) {
+		if (g_pkg_cache.count < SF_PKG_CACHE_SLOTS)
+			slot = &g_pkg_cache.entries[g_pkg_cache.count++];
+		else
+			slot = &g_pkg_cache.entries[0];
+	}
+	slot->path_hash = h;
+	slot->dev = (uint64_t)st->st_dev;
+	slot->ino = (uint64_t)st->st_ino;
+	slot->size = (uint64_t)st->st_size;
+	slot->mtime_sec = (int64_t)st->st_mtim.tv_sec;
+	slot->mtime_nsec = (int64_t)st->st_mtim.tv_nsec;
+	slot->count = (int32_t)count;
+	slot->pad = 0;
+	g_pkg_cache_dirty = true;
+}
+
 static int
 count_dpkg_status_file(const char *path)
 {
-	FILE *fp;
-	char io_buf[65536];
-	char line[256];
+	static const char needle[] = "Status: install ok installed";
+	const size_t nlen = sizeof(needle) - 1;
+	struct stat st;
+	int fd;
 	int count = 0;
+
 	if (path == NULL || path[0] == '\0')
 		return -1;
-	fp = fopen(path, "r");
-	if (fp == NULL)
+	if (stat(path, &st) != 0)
 		return -1;
-	(void)setvbuf(fp, io_buf, _IOFBF, sizeof(io_buf));
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		if (strncmp(line, "Status: install ok installed", 28) == 0)
-			count++;
+	if (S_ISREG(st.st_mode) && pkg_cache_lookup(path, &st, &count))
+		return count;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	if (S_ISREG(st.st_mode) && st.st_size > 0) {
+		size_t sz = (size_t)st.st_size;
+		const char *data = mmap(NULL, sz, PROT_READ, MAP_PRIVATE, fd, 0);
+
+		if (data != MAP_FAILED) {
+			size_t pos = 0;
+
+			if (sz >= nlen && memcmp(data, needle, nlen) == 0)
+				count++;
+			while (pos < sz) {
+				const char *nl = memchr(data + pos, '\n', sz - pos);
+
+				if (nl == NULL)
+					break;
+				pos = (size_t)(nl - data) + 1;
+				if (pos + nlen <= sz && data[pos] == 'S' &&
+					memcmp(data + pos, needle, nlen) == 0) {
+					count++;
+					pos += nlen;
+				}
+			}
+			munmap((void *)data, sz);
+			close(fd);
+			pkg_cache_store(path, &st, count);
+			return count;
+		}
 	}
-	fclose(fp);
+	{
+		FILE *fp = fdopen(fd, "r");
+		char io_buf[65536];
+		char line[256];
+
+		if (fp == NULL) {
+			close(fd);
+			return -1;
+		}
+		(void)setvbuf(fp, io_buf, _IOFBF, sizeof(io_buf));
+		while (fgets(line, sizeof(line), fp) != NULL) {
+			if (strncmp(line, needle, nlen) == 0)
+				count++;
+		}
+		fclose(fp);
+	}
+	if (S_ISREG(st.st_mode))
+		pkg_cache_store(path, &st, count);
 	return count;
 }
 
@@ -200,42 +432,95 @@ count_dpkg_status(void)
 static int
 count_apk_installed_path(const char *path)
 {
-	int fd = open(path, O_RDONLY);
-	char buf[65536];
-	ssize_t n;
+	struct stat st;
+	int fd;
 	int count = 0;
-	int state = 0; /* 0 = start of line, 1 = saw 'P' at start of line, 2 = mid-line */
 
+	if (path == NULL || path[0] == '\0')
+		return -1;
+	if (stat(path, &st) != 0)
+		return -1;
+	if (S_ISREG(st.st_mode) && pkg_cache_lookup(path, &st, &count))
+		return count;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return -1;
-	while ((n = read(fd, buf, sizeof(buf))) > 0) {
-		ssize_t i = 0;
+	if (S_ISREG(st.st_mode) && st.st_size > 0) {
+		size_t sz = (size_t)st.st_size;
+		const char *data = mmap(NULL, sz, PROT_READ, MAP_PRIVATE, fd, 0);
 
-		while (i < n) {
-			if (state == 0) {
-				if (buf[i] == 'P') {
-					state = 1;
-					i++;
-					continue;
+		if (data != MAP_FAILED) {
+			size_t i = 0;
+
+			if (sz >= 2 && data[0] == 'P' && data[1] == ':')
+				count++;
+#if defined(__SSE2__)
+			{
+				const __m128i c_nl = _mm_set1_epi8('\n');
+				const __m128i c_P = _mm_set1_epi8('P');
+				const __m128i c_colon = _mm_set1_epi8(':');
+
+				for (; i + 18 <= sz; i += 16) {
+					__m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)(data + i));
+					__m128i v1 = _mm_loadu_si128((const __m128i *)(const void *)(data + i + 1));
+					__m128i v2 = _mm_loadu_si128((const __m128i *)(const void *)(data + i + 2));
+					__m128i m = _mm_and_si128(
+						_mm_and_si128(_mm_cmpeq_epi8(v0, c_nl), _mm_cmpeq_epi8(v1, c_P)),
+						_mm_cmpeq_epi8(v2, c_colon));
+					int mask = _mm_movemask_epi8(m);
+
+					if (mask != 0)
+						count += __builtin_popcount((unsigned int)mask);
 				}
-				state = (buf[i] == '\n') ? 0 : 2;
-				i++;
-			} else if (state == 1) {
-				if (buf[i] == ':')
+			}
+#endif
+			for (; i + 2 < sz; i++) {
+				if (data[i] == '\n' && data[i + 1] == 'P' && data[i + 2] == ':')
 					count++;
-				state = (buf[i] == '\n') ? 0 : 2;
-				i++;
-			} else {
-				const char *nl = memchr(buf + i, '\n', (size_t)(n - i));
+			}
+			munmap((void *)data, sz);
+			close(fd);
+			pkg_cache_store(path, &st, count);
+			return count;
+		}
+	}
+	{
+		char buf[65536];
+		ssize_t n;
+		int state = 0; /* 0 = start of line, 1 = saw 'P' at start of line, 2 = mid-line */
 
-				if (nl == NULL)
-					break;
-				i = (ssize_t)(nl - buf) + 1;
-				state = 0;
+		while ((n = read(fd, buf, sizeof(buf))) > 0) {
+			ssize_t i = 0;
+
+			while (i < n) {
+				if (state == 0) {
+					if (buf[i] == 'P') {
+						state = 1;
+						i++;
+						continue;
+					}
+					state = (buf[i] == '\n') ? 0 : 2;
+					i++;
+				} else if (state == 1) {
+					if (buf[i] == ':')
+						count++;
+					state = (buf[i] == '\n') ? 0 : 2;
+					i++;
+				} else {
+					const char *nl = memchr(buf + i, '\n', (size_t)(n - i));
+
+					if (nl == NULL)
+						break;
+					i = (ssize_t)(nl - buf) + 1;
+					state = 0;
+				}
 			}
 		}
 	}
 	close(fd);
+	if (S_ISREG(st.st_mode))
+		pkg_cache_store(path, &st, count);
 	return count;
 }
 
@@ -734,14 +1019,16 @@ count_nix(void)
 		snprintf(path, sizeof(path), "%s/.nix-profile", home);
 		add_nix_profile_count(path, &total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
 	}
-	if (user != NULL && user[0] != '\0') {
-		snprintf(path, sizeof(path), "/nix/var/nix/profiles/per-user/%s/profile", user);
-		add_nix_profile_count(path, &total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
+	if (shitfetch_file_exists("/nix")) {
+		if (user != NULL && user[0] != '\0') {
+			snprintf(path, sizeof(path), "/nix/var/nix/profiles/per-user/%s/profile", user);
+			add_nix_profile_count(path, &total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
+		}
+		add_nix_profile_count("/nix/var/nix/profiles/per-user/root/profile",
+			&total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
+		add_nix_profile_count("/nix/var/nix/profiles/system",
+			&total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
 	}
-	add_nix_profile_count("/nix/var/nix/profiles/per-user/root/profile",
-		&total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
-	add_nix_profile_count("/nix/var/nix/profiles/system",
-		&total, seen, &seen_count, sizeof(seen) / sizeof(seen[0]));
 	return total > 0 ? total : -1;
 }
 
@@ -752,6 +1039,8 @@ count_guix_manifest_file(const char *path)
 	char line[512];
 	int count = 0;
 
+	if (path == NULL || !shitfetch_file_exists(path))
+		return -1;
 	fp = fopen(path, "r");
 	if (fp == NULL)
 		return -1;
@@ -794,15 +1083,17 @@ count_guix(void)
 		if (count > 0)
 			return count;
 	}
-	if (user != NULL && user[0] != '\0') {
-		snprintf(path, sizeof(path), "/var/guix/profiles/per-user/%s/guix-profile/manifest", user);
-		count = count_guix_manifest_file(path);
+	if (shitfetch_file_exists("/var/guix")) {
+		if (user != NULL && user[0] != '\0') {
+			snprintf(path, sizeof(path), "/var/guix/profiles/per-user/%s/guix-profile/manifest", user);
+			count = count_guix_manifest_file(path);
+			if (count > 0)
+				return count;
+		}
+		count = count_guix_manifest_file("/var/guix/profiles/per-user/root/guix-profile/manifest");
 		if (count > 0)
 			return count;
 	}
-	count = count_guix_manifest_file("/var/guix/profiles/per-user/root/guix-profile/manifest");
-	if (count > 0)
-		return count;
 	return count_guix_store_path("/gnu/store");
 }
 
@@ -848,16 +1139,6 @@ count_flatpak_user(void)
 	if (runtimes > 0)
 		count += runtimes;
 	return count;
-}
-
-static int
-count_flatpak(void)
-{
-	int system = count_flatpak_system();
-	int user = count_flatpak_user();
-	int system_ok = system > 0 ? system : 0;
-	int user_ok = user > 0 ? user : 0;
-	return system_ok + user_ok;
 }
 
 static int
@@ -925,6 +1206,9 @@ count_homebrew_cellar_path(const char *path)
 	DIR *dir;
 	struct dirent *ent;
 	int count = 0;
+
+	if (path == NULL || !shitfetch_file_exists(path))
+		return -1;
 	dir = opendir(path);
 	if (dir == NULL)
 		return -1;
@@ -1145,15 +1429,20 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 	size_t i;
 	int count;
 	packages[0] = '\0';
+	pkg_cache_load();
 	/* Termux installs packages with apt into $PREFIX/var/lib/dpkg/status. */
 	if (prefix != NULL && prefix[0] != '\0' && strstr(prefix, "com.termux") != NULL) {
 		snprintf(path, sizeof(path), "%s/var/lib/dpkg/status", prefix);
 		count = count_dpkg_status_file(path);
-		if (append_pkg_count(packages, packages_cap, "dpkg", count))
+		if (append_pkg_count(packages, packages_cap, "dpkg", count)) {
+			pkg_cache_save();
 			return;
+		}
 	}
-	if (is_bedrock && collect_bedrock_packages(packages, packages_cap))
+	if (is_bedrock && collect_bedrock_packages(packages, packages_cap)) {
+		pkg_cache_save();
 		return;
+	}
 	if (home == NULL || home[0] == '\0')
 		home = "/root";
 	snprintf(path, sizeof(path), "%s/.local/share/flatpak/app", home);
@@ -1162,13 +1451,23 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 		snprintf(path, sizeof(path), "%s/.local/share/flatpak/runtime", home);
 		have_flatpak_user = shitfetch_file_exists(path);
 	}
-	for (i = 0; i < sizeof(package_specs) / sizeof(package_specs[0]); i++) {
-		count = package_specs[i].count();
-		if (append_pkg_count(packages, packages_cap, package_specs[i].label, count))
-			has_any = true;
+	{
+		bool have_var_db = shitfetch_file_exists("/var/db");
+
+		for (i = 0; i < sizeof(package_specs) / sizeof(package_specs[0]); i++) {
+			if (!have_var_db && strncmp(package_specs[i].bedrock_relpath, "var/db/", 7) == 0 &&
+				strcmp(package_specs[i].label, "pkgsrc") != 0)
+				continue;
+			count = package_specs[i].count();
+			if (append_pkg_count(packages, packages_cap, package_specs[i].label, count))
+				has_any = true;
+		}
 	}
 	if (have_flatpak_system || have_flatpak_user) {
-		count = count_flatpak();
+		int fp_sys = have_flatpak_system ? count_flatpak_system() : 0;
+		int fp_usr = have_flatpak_user ? count_flatpak_user() : 0;
+
+		count = (fp_sys > 0 ? fp_sys : 0) + (fp_usr > 0 ? fp_usr : 0);
 		if (append_pkg_count(packages, packages_cap, "flatpak", count))
 			has_any = true;
 	}
@@ -1182,6 +1481,7 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 		if (append_pkg_count(packages, packages_cap, "homebrew", count))
 			has_any = true;
 	}
+	pkg_cache_save();
 	if (!has_any) {
 		if (is_bedrock && shitfetch_executable_exists("brl")) {
 			snprintf(packages, packages_cap, "strata-managed");

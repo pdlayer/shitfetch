@@ -27,6 +27,7 @@ struct sfobj_mesh {
 	float ext_x;
 	float ext_y;
 	float ext_z;
+	float cull_sign;
 	char palette[SFOBJ_MAX_COLORS][32];
 	bool palette_has_mtl[SFOBJ_MAX_COLORS];
 	int mat_tex[SFOBJ_MAX_COLORS];
@@ -34,6 +35,8 @@ struct sfobj_mesh {
 	size_t texture_count;
 	bool has_textures;
 	size_t color_count;
+	void *mmap_base;
+	size_t mmap_len;
 };
 
 /* Loads a Wavefront .obj file (plus referenced .mtl materials and PNG map_Kd textures),

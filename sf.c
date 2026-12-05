@@ -130,7 +130,7 @@ shitfetch_settings_init(struct shitfetch_settings *settings)
 static void
 print_help(FILE *out)
 {
-	fputs("shitfetch - minimal linux fetch\n", out);
+	fputs("shitfetch - fast, minimal system fetch\n", out);
 	fputs("\n", out);
 	fputs("usage:\n", out);
 	fputs("  shitfetch [options]\n", out);
