@@ -474,5 +474,8 @@ shitfetch_count_rpm(void)
 
 	if (count > 0)
 		return count;
+	count = shitfetch_count_rpm_dir("/usr/share/rpm");
+	if (count > 0)
+		return count;
 	return shitfetch_count_rpm_dir("/var/lib/rpm");
 }

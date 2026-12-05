@@ -78,14 +78,39 @@ append_pkg_count(char *packages, size_t packages_cap, const char *label, int cou
 	return true;
 }
 
+static int
+count_cygwin_db(const char *path)
+{
+	FILE *fp;
+	char line[256];
+	int count = 0;
+
+	if (path == NULL || path[0] == '\0')
+		return -1;
+	fp = fopen(path, "r");
+	if (fp == NULL)
+		return -1;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (line[0] == '\0' || line[0] == '\r' || line[0] == '\n')
+			continue;
+		if (strncmp(line, "INSTALLED.DB", 12) == 0)
+			continue;
+		count++;
+	}
+	fclose(fp);
+	return count;
+}
+
 void
 detect_packages(const char *os_id, char *packages, size_t packages_cap)
 {
 	const char *programdata = getenv("ProgramData");
 	const char *userprofile = getenv("USERPROFILE");
 	const char *scoop = getenv("SCOOP");
+	const char *msys2_root = getenv("MSYS2_ROOT");
 	char path[SHITFETCH_MAX_PATH];
 	bool has_any = false;
+	bool has_msys = false;
 
 	(void)os_id;
 	packages[0] = '\0';
@@ -101,6 +126,19 @@ detect_packages(const char *os_id, char *packages, size_t packages_cap)
 		snprintf(path, sizeof(path), "%s\\chocolatey\\lib", programdata);
 		has_any |= append_pkg_count(packages, packages_cap, "choco", count_dirs(path));
 	}
+	if (msys2_root != NULL && msys2_root[0] != '\0') {
+		snprintf(path, sizeof(path), "%s\\var\\lib\\pacman\\local", msys2_root);
+		has_msys = append_pkg_count(packages, packages_cap, "pacman", count_dirs(path));
+	}
+	if (!has_msys)
+		has_msys = append_pkg_count(packages, packages_cap, "pacman", count_dirs("C:\\msys64\\var\\lib\\pacman\\local"));
+	if (!has_msys)
+		has_msys = append_pkg_count(packages, packages_cap, "pacman", count_dirs("C:\\msys32\\var\\lib\\pacman\\local"));
+	has_any |= has_msys;
+	if (!append_pkg_count(packages, packages_cap, "cygwin", count_cygwin_db("C:\\cygwin64\\etc\\setup\\installed.db")))
+		has_any |= append_pkg_count(packages, packages_cap, "cygwin", count_cygwin_db("C:\\cygwin\\etc\\setup\\installed.db"));
+	else
+		has_any = true;
 	if (!has_any)
 		snprintf(packages, packages_cap, "unknown");
 }
@@ -825,7 +863,7 @@ count_opkg_status_file(const char *path)
 	FILE *fp;
 	char line[256];
 	int count = 0;
-	if (path == NULL || path[0] == '\0')
+	if (path == NULL || path[0] == '\0' || !shitfetch_file_exists(path))
 		return -1;
 	fp = fopen(path, "r");
 	if (fp == NULL)
@@ -842,6 +880,149 @@ static int
 count_opkg(void)
 {
 	return count_opkg_status_file("/usr/lib/opkg/status");
+}
+
+static int
+count_ipkg(void)
+{
+	return count_opkg_status_file("/usr/lib/ipkg/status");
+}
+
+DEFINE_PATH_COUNTER(count_pacstall, count_nonhidden_dir_entries, "/var/lib/pacstall/metadata")
+DEFINE_PATH_COUNTER(count_tce, count_nonhidden_dir_entries, "/usr/local/tce.installed")
+DEFINE_PATH_COUNTER(count_kpkg, count_nonhidden_dir_entries, "/var/cache/kpkg/installed")
+
+static int
+count_lunar_path(const char *path)
+{
+	FILE *fp;
+	char line[512];
+	int count = 0;
+
+	if (path == NULL || path[0] == '\0' || !shitfetch_file_exists(path))
+		return -1;
+	fp = fopen(path, "r");
+	if (fp == NULL)
+		return -1;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (strstr(line, ":installed:") != NULL)
+			count++;
+	}
+	fclose(fp);
+	return count;
+}
+
+static int
+count_lunar(void)
+{
+	return count_lunar_path("/var/state/lunar/packages");
+}
+
+static int
+count_nonempty_lines_file(const char *path)
+{
+	FILE *fp;
+	char line[512];
+	int count = 0;
+
+	if (path == NULL || path[0] == '\0' || !shitfetch_file_exists(path))
+		return -1;
+	fp = fopen(path, "r");
+	if (fp == NULL)
+		return -1;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		char *p = line;
+
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (*p != '\0' && *p != '\r' && *p != '\n' && *p != '#')
+			count++;
+	}
+	fclose(fp);
+	return count;
+}
+
+static int
+count_petget_path(const char *dir)
+{
+	char path[SHITFETCH_MAX_PATH];
+	int user_n;
+	int woof_n;
+	int total = 0;
+
+	if (dir == NULL || dir[0] == '\0' || !shitfetch_file_exists(dir))
+		return -1;
+	snprintf(path, sizeof(path), "%s/user-installed-packages", dir);
+	user_n = count_nonempty_lines_file(path);
+	snprintf(path, sizeof(path), "%s/woof-installed-packages", dir);
+	woof_n = count_nonempty_lines_file(path);
+	if (user_n < 0 && woof_n < 0)
+		return -1;
+	if (user_n > 0)
+		total += user_n;
+	if (woof_n > 0)
+		total += woof_n;
+	return total;
+}
+
+static int
+count_petget(void)
+{
+	return count_petget_path("/root/.packages");
+}
+
+static int
+count_qi_path(const char *path)
+{
+	return count_nonhidden_dir_entries(path);
+}
+
+static int
+count_qi(void)
+{
+	if (!shitfetch_file_exists("/etc/qirc"))
+		return -1;
+	return count_qi_path("/usr/pkg");
+}
+
+static int
+count_luet_path(const char *path)
+{
+	DIR *cats;
+	struct dirent *cat;
+	int count = 0;
+
+	if (path == NULL || path[0] == '\0' || !shitfetch_file_exists(path))
+		return -1;
+	cats = opendir(path);
+	if (cats == NULL)
+		return -1;
+	while ((cat = readdir(cats)) != NULL) {
+		DIR *pkgs;
+		struct dirent *pkg;
+		char cat_path[SHITFETCH_MAX_PATH];
+
+		if (cat->d_name[0] == '.')
+			continue;
+		snprintf(cat_path, sizeof(cat_path), "%s/%s", path, cat->d_name);
+		pkgs = opendir(cat_path);
+		if (pkgs == NULL)
+			continue;
+		while ((pkg = readdir(pkgs)) != NULL) {
+			if (pkg->d_name[0] == '.')
+				continue;
+			count++;
+		}
+		closedir(pkgs);
+	}
+	closedir(cats);
+	return count;
+}
+
+static int
+count_luet(void)
+{
+	return count_luet_path("/var/luet/db/packages");
 }
 
 DEFINE_PATH_COUNTER(count_eopkg, count_nonhidden_dir_entries, "/var/lib/eopkg/package")
@@ -1322,8 +1503,16 @@ static const struct package_spec package_specs[] = {
 	{"pkgutils", count_pkgutils, count_pkgutils_db_file, "var/lib/pkg/db"},
 	{"gobo", count_gobo, count_gobo_programs_path, "Programs"},
 	{"opkg", count_opkg, count_opkg_status_file, "usr/lib/opkg/status"},
+	{"ipkg", count_ipkg, count_opkg_status_file, "usr/lib/ipkg/status"},
 	{"eopkg", count_eopkg, count_eopkg_path, "var/lib/eopkg/package"},
 	{"swupd", count_swupd, count_swupd_path, "usr/share/clear/bundles"},
+	{"pacstall", count_pacstall, count_pacstall_path, "var/lib/pacstall/metadata"},
+	{"tce", count_tce, count_tce_path, "usr/local/tce.installed"},
+	{"lunar", count_lunar, count_lunar_path, "var/state/lunar/packages"},
+	{"petget", count_petget, count_petget_path, "root/.packages"},
+	{"qi", count_qi, count_qi_path, "usr/pkg"},
+	{"luet", count_luet, count_luet_path, "var/luet/db/packages"},
+	{"kpkg", count_kpkg, count_kpkg_path, "var/cache/kpkg/installed"},
 	{"nix", count_nix, count_nix_profile_path, "nix/var/nix/profiles/system"},
 	{"guix", count_guix, count_guix_store_path, "gnu/store"},
 	{"macports", count_macports, count_macports_path, "opt/local/var/macports/software"},

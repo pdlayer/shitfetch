@@ -8,7 +8,7 @@ Shows your OS, hardware, display, disks, and installed packages next to an ASCII
 
 - **Instant startup** — finishes in a couple of milliseconds with zero bloat.
 - **Works everywhere** — Linux (including Bedrock Linux and ZFS), Android/Termux, and Windows.
-- **Knows your packages** — counts packages across 25+ package managers (`pacman`, `dpkg`, `rpm`, `apk`, `xbps`, `portage`, `nix`, `guix`, `flatpak`, `snap`, `homebrew`, `scoop`, `choco`, and more).
+- **Knows your packages** — counts packages across 35+ package managers (`pacman`, `dpkg`, `rpm`, `apk`, `xbps`, `portage`, `nix`, `guix`, `flatpak`, `snap`, `pacstall`, `homebrew`, `scoop`, `choco`, `cygwin`, and more).
 - **Spinning logos & 3D models** — spin any ASCII logo in place with `--spin`, or display a `.obj` 3D model (with `.mtl` colors and PNG textures) with `--obj`.
 - **Easy to customize** — simple JSONC config file, custom layouts, colors, `default`/`mini` templates, and custom ASCII art.
 
