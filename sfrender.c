@@ -592,66 +592,75 @@ shitfetch_render(const struct shitfetch_settings *settings,
 	rows = logo_count;
 	if (header_rows + info_count + ansi_rows > rows)
 		rows = header_rows + info_count + ansi_rows;
-	for (i = 0; i < rows; i++) {
-		bool has_info = i >= header_rows && (i - header_rows) < info_count;
+	{
+		size_t logo_top = (logo_count > 0 && rows > logo_count) ? (rows - logo_count) / 2 : 0;
 
-		if (i < logo_count)
-			fputs(logo_lines[i].text, stdout);
-		if (settings->show_header && i < logo_count && i < header_rows &&
-			(settings->template != SHITFETCH_TEMPLATE_MINI || i == 0)) {
-			size_t pad;
+		for (i = 0; i < rows; i++) {
+			bool has_logo = logo_count > 0 && i >= logo_top && (i - logo_top) < logo_count;
+			size_t logo_row = has_logo ? (i - logo_top) : 0;
+			bool has_info = i >= header_rows && (i - header_rows) < info_count;
 
-			pad = max_logo > logo_lines[i].visible_len ? max_logo - logo_lines[i].visible_len : 0;
-			printf("%*s", (int)pad + 2, "");
-			if (i == 0) {
-				printf("\033[1;%sm", effective_header_color);
-				fputs(identity_user, stdout);
-				fputs("\033[0m", stdout);
-				printf("@%s", identity_host);
-			} else {
-				printf("\033[%sm%s\033[0m", effective_border_color, dash);
-			}
-		} else if (settings->show_header && i >= logo_count && i < header_rows &&
-			(settings->template != SHITFETCH_TEMPLATE_MINI || i == 0)) {
-			if (logo_count > 0)
-				printf("%*s", (int)max_logo + 2, "");
-			if (i == 0) {
-				printf("\033[1;%sm", effective_header_color);
-				fputs(identity_user, stdout);
-				fputs("\033[0m", stdout);
-				printf("@%s", identity_host);
-			} else {
-				printf("\033[%sm%s\033[0m", effective_border_color, dash);
-			}
-		} else if (i < logo_count && has_info) {
-			size_t pad;
-
-			pad = max_logo > logo_lines[i].visible_len ? max_logo - logo_lines[i].visible_len : 0;
-			printf("%*s", (int)pad + 2, "");
-			fputs(info_lines[i - header_rows].text, stdout);
-		} else if (i >= logo_count && has_info) {
-			if (logo_count > 0)
-				printf("%*s", (int)max_logo + 2, "");
-			fputs(info_lines[i - header_rows].text, stdout);
-		} else if (settings->show_ansi && !has_colors_entry &&
-			i >= header_rows + info_count + 1 && i < header_rows + info_count + 3) {
-			int j;
-
-			if (logo_count > 0 && i < logo_count) {
+			if (has_logo)
+				fputs(logo_lines[logo_row].text, stdout);
+			if (settings->show_header && has_logo && i < header_rows &&
+				(settings->template != SHITFETCH_TEMPLATE_MINI || i == 0)) {
 				size_t pad;
 
-				pad = max_logo > logo_lines[i].visible_len ? max_logo - logo_lines[i].visible_len : 0;
+				pad = max_logo > logo_lines[logo_row].visible_len ?
+					max_logo - logo_lines[logo_row].visible_len : 0;
 				printf("%*s", (int)pad + 2, "");
-			} else if (logo_count > 0) {
-				printf("%*s", (int)max_logo + 2, "");
+				if (i == 0) {
+					printf("\033[1;%sm", effective_header_color);
+					fputs(identity_user, stdout);
+					fputs("\033[0m", stdout);
+					printf("@%s", identity_host);
+				} else {
+					printf("\033[%sm%s\033[0m", effective_border_color, dash);
+				}
+			} else if (settings->show_header && !has_logo && i < header_rows &&
+				(settings->template != SHITFETCH_TEMPLATE_MINI || i == 0)) {
+				if (logo_count > 0)
+					printf("%*s", (int)max_logo + 2, "");
+				if (i == 0) {
+					printf("\033[1;%sm", effective_header_color);
+					fputs(identity_user, stdout);
+					fputs("\033[0m", stdout);
+					printf("@%s", identity_host);
+				} else {
+					printf("\033[%sm%s\033[0m", effective_border_color, dash);
+				}
+			} else if (has_logo && has_info) {
+				size_t pad;
+
+				pad = max_logo > logo_lines[logo_row].visible_len ?
+					max_logo - logo_lines[logo_row].visible_len : 0;
+				printf("%*s", (int)pad + 2, "");
+				fputs(info_lines[i - header_rows].text, stdout);
+			} else if (!has_logo && has_info) {
+				if (logo_count > 0)
+					printf("%*s", (int)max_logo + 2, "");
+				fputs(info_lines[i - header_rows].text, stdout);
+			} else if (settings->show_ansi && !has_colors_entry &&
+				i >= header_rows + info_count + 1 && i < header_rows + info_count + 3) {
+				int j;
+
+				if (has_logo) {
+					size_t pad;
+
+					pad = max_logo > logo_lines[logo_row].visible_len ?
+						max_logo - logo_lines[logo_row].visible_len : 0;
+					printf("%*s", (int)pad + 2, "");
+				} else if (logo_count > 0) {
+					printf("%*s", (int)max_logo + 2, "");
+				}
+				for (j = 0; j < 8; j++) {
+					if (i == header_rows + info_count + 1)
+						printf("\033[%dm   \033[0m", 40 + j);
+					else
+						printf("\033[%dm   \033[0m", 100 + j);
+				}
 			}
-			for (j = 0; j < 8; j++) {
-				if (i == header_rows + info_count + 1)
-					printf("\033[%dm   \033[0m", 40 + j);
-				else
-					printf("\033[%dm   \033[0m", 100 + j);
-			}
+			putchar('\n');
 		}
-		putchar('\n');
 	}
 }

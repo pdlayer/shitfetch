@@ -2,6 +2,7 @@
 
 #include "sf.h"
 #include "sfspin.h"
+#include "sfobj.h"
 #include "sfcolor.h"
 #include "sfutil.h"
 
@@ -32,6 +33,7 @@
 #define SPIN_MAX_SPAN 6
 #define SPIN_MIN_COLS 12
 #define SPIN_MIN_ROWS 6
+#define SPIN_RGB 0xFEu
 #define SPIN_EMPTY 0xFFu
 
 struct spin_point {
@@ -52,6 +54,7 @@ struct spin_model {
 struct spin_frame {
 	unsigned int *ch;
 	unsigned char *color;
+	unsigned char *rgb;
 	float *zbuf;
 	int cols;
 	int rows;
@@ -64,6 +67,13 @@ struct spin_frame {
 struct spin_side {
 	char text[SHITFETCH_MAX_LINE * 2];
 };
+
+static bool g_last_obj_angle_valid = false;
+static float g_last_obj_ax = 0.0f;
+static float g_last_obj_ay = 0.0f;
+static float g_last_obj_az = 0.0f;
+static int g_last_obj_cols = 0;
+static int g_last_obj_rows = 0;
 
 static float
 ascii_density(unsigned int cp)
@@ -354,6 +364,7 @@ build_model(const struct shitfetch_logo_grid *grid, const struct shitfetch_spin 
 static volatile sig_atomic_t g_stop;
 static volatile sig_atomic_t g_resized;
 static bool g_term_active;
+static bool g_keep_frame;
 static int g_block_rows;
 
 #ifdef _WIN32
@@ -426,7 +437,13 @@ term_leave(void)
 	if (!g_term_active)
 		return;
 	g_term_active = false;
-	block_erase();
+	if (g_keep_frame && g_block_rows > 0) {
+		g_block_rows = 0;
+		emit("\n", 1);
+	} else {
+		block_erase();
+	}
+	g_keep_frame = false;
 	emit("\033[?25h", 6);
 #ifdef _WIN32
 	SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), g_saved_in_mode);
@@ -732,6 +749,7 @@ frame_free(struct spin_frame *f)
 {
 	free(f->ch);
 	free(f->color);
+	free(f->rgb);
 	free(f->zbuf);
 	memset(f, 0, sizeof(*f));
 }
@@ -806,8 +824,9 @@ frame_alloc(struct spin_frame *f, int cols, int rows, enum shitfetch_spin_shade 
 	frame_free(f);
 	f->ch = malloc(n * sizeof(*f->ch));
 	f->color = malloc(n);
+	f->rgb = malloc(n * 3u);
 	f->zbuf = malloc(n * sizeof(*f->zbuf));
-	if (f->ch == NULL || f->color == NULL || f->zbuf == NULL) {
+	if (f->ch == NULL || f->color == NULL || f->rgb == NULL || f->zbuf == NULL) {
 		frame_free(f);
 		return -1;
 	}
@@ -816,6 +835,40 @@ frame_alloc(struct spin_frame *f, int cols, int rows, enum shitfetch_spin_shade 
 	f->sub_x = sub_x;
 	f->sub_y = sub_y;
 	return 0;
+}
+
+static size_t
+decode_ramp(const char *ramp, unsigned int ramp_cps[64])
+{
+	const unsigned char *rp = (const unsigned char *)ramp;
+	size_t ramp_len = 0;
+
+	while (*rp != '\0' && ramp_len < 64) {
+		unsigned int cp = *rp;
+		size_t adv = 1;
+
+		if (cp < 0x80u) {
+			adv = 1;
+		} else if ((cp & 0xE0u) == 0xC0u && (rp[1] & 0xC0u) == 0x80u) {
+			cp = ((cp & 0x1Fu) << 6) | (rp[1] & 0x3Fu);
+			adv = 2;
+		} else if ((cp & 0xF0u) == 0xE0u && (rp[1] & 0xC0u) == 0x80u && (rp[2] & 0xC0u) == 0x80u) {
+			cp = ((cp & 0x0Fu) << 12) | ((rp[1] & 0x3Fu) << 6) | (rp[2] & 0x3Fu);
+			adv = 3;
+		} else if ((cp & 0xF8u) == 0xF0u && (rp[1] & 0xC0u) == 0x80u &&
+			(rp[2] & 0xC0u) == 0x80u && (rp[3] & 0xC0u) == 0x80u) {
+			cp = ((cp & 0x07u) << 18) | ((rp[1] & 0x3Fu) << 12) |
+				((rp[2] & 0x3Fu) << 6) | (rp[3] & 0x3Fu);
+			adv = 4;
+		}
+		ramp_cps[ramp_len++] = cp;
+		rp += adv;
+	}
+	if (ramp_len == 0) {
+		ramp_cps[0] = '#';
+		ramp_len = 1;
+	}
+	return ramp_len;
 }
 
 /* Rotates the cloud, projects it with a z-buffer and shades each surviving sample. In ascii
@@ -849,37 +902,7 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 	float hy;
 	float hz;
 	unsigned int ramp_cps[64];
-	size_t ramp_len = 0;
-
-	{
-		const unsigned char *rp = (const unsigned char *)spin->ramp;
-
-		while (*rp != '\0' && ramp_len < 64) {
-			unsigned int cp = *rp;
-			size_t adv = 1;
-
-			if (cp < 0x80u) {
-				adv = 1;
-			} else if ((cp & 0xE0u) == 0xC0u && (rp[1] & 0xC0u) == 0x80u) {
-				cp = ((cp & 0x1Fu) << 6) | (rp[1] & 0x3Fu);
-				adv = 2;
-			} else if ((cp & 0xF0u) == 0xE0u && (rp[1] & 0xC0u) == 0x80u && (rp[2] & 0xC0u) == 0x80u) {
-				cp = ((cp & 0x0Fu) << 12) | ((rp[1] & 0x3Fu) << 6) | (rp[2] & 0x3Fu);
-				adv = 3;
-			} else if ((cp & 0xF8u) == 0xF0u && (rp[1] & 0xC0u) == 0x80u &&
-				(rp[2] & 0xC0u) == 0x80u && (rp[3] & 0xC0u) == 0x80u) {
-				cp = ((cp & 0x07u) << 18) | ((rp[1] & 0x3Fu) << 12) |
-					((rp[2] & 0x3Fu) << 6) | (rp[3] & 0x3Fu);
-				adv = 4;
-			}
-			ramp_cps[ramp_len++] = cp;
-			rp += adv;
-		}
-		if (ramp_len == 0) {
-			ramp_cps[0] = '#';
-			ramp_len = 1;
-		}
-	}
+	size_t ramp_len = decode_ramp(spin->ramp, ramp_cps);
 	light_vector(spin->light, &lx, &ly, &lz);
 	hx = lx;
 	hy = ly;
@@ -975,6 +998,195 @@ render_frame(struct spin_frame *f, const struct spin_model *model,
 }
 
 static void
+sample_tex(const struct sfobj_tex *tex, float u, float v, float shade, unsigned char out[3])
+{
+	float fu = u - floorf(u);
+	float fv = 1.0f - (v - floorf(v));
+	int tx = (int)(fu * (float)tex->width);
+	int ty = (int)(fv * (float)tex->height);
+	const unsigned char *px;
+	float lit = 0.35f + 0.65f * shade;
+
+	if (tx < 0) tx = 0;
+	if (tx >= tex->width) tx = tex->width - 1;
+	if (ty < 0) ty = 0;
+	if (ty >= tex->height) ty = tex->height - 1;
+	px = tex->rgba + ((size_t)ty * (size_t)tex->width + (size_t)tx) * 4u;
+	out[0] = (unsigned char)clampf((float)px[0] * lit, 0.0f, 255.0f);
+	out[1] = (unsigned char)clampf((float)px[1] * lit, 0.0f, 255.0f);
+	out[2] = (unsigned char)clampf((float)px[2] * lit, 0.0f, 255.0f);
+}
+
+/* Rasterizes a triangle mesh directly into the subpixel frame with z-buffering and
+   two-sided Blinn-Phong shading so faces remain solid at any zoom level. */
+static void
+render_mesh_frame(struct spin_frame *f, const struct sfobj_mesh *mesh,
+	const struct shitfetch_spin *spin, bool use_textures,
+	float angle_x, float angle_y, float angle_z, float cam, float k1)
+{
+	bool sub = f->sub_x > 1 || f->sub_y > 1;
+	int width = f->cols * f->sub_x;
+	int height = f->rows * f->sub_y;
+	size_t n = (size_t)width * (size_t)height;
+	size_t i;
+	float sinx = sinf(angle_x);
+	float cosx = cosf(angle_x);
+	float siny = sinf(angle_y);
+	float cosy = cosf(angle_y);
+	float sinz = sinf(angle_z);
+	float cosz = cosf(angle_z);
+	float cx = (float)width * 0.5f;
+	float cy = (float)height * 0.5f;
+	float fx = (float)f->sub_x;
+	float fy = (float)f->sub_y * 0.5f;
+	float lx, ly, lz;
+	float hx, hy, hz;
+	unsigned int ramp_cps[64];
+	size_t ramp_len = decode_ramp(spin->ramp, ramp_cps);
+
+	light_vector(spin->light, &lx, &ly, &lz);
+	hx = lx;
+	hy = ly;
+	hz = lz - 1.0f;
+	vec_norm(&hx, &hy, &hz);
+
+	for (i = 0; i < n; i++)
+		f->ch[i] = ' ';
+	memset(f->color, SPIN_EMPTY, n);
+	for (i = 0; i < n; i++)
+		f->zbuf[i] = 0.0f;
+
+	for (i = 0; i < mesh->tri_count; i++) {
+		const struct sfobj_tri *tri = &mesh->tris[i];
+		const struct sfobj_tex *tex = NULL;
+		float sx[3], sy[3], ooz[3];
+		float rnx[3], rny[3], rnz[3];
+		float uo[3], vo[3];
+		float area, inv_area;
+		int min_x, max_x, min_y, max_y;
+		int px, py, j;
+		bool behind = false;
+
+		if (use_textures && tri->has_uv && tri->color_idx < SFOBJ_MAX_COLORS) {
+			int tid = mesh->mat_tex[tri->color_idx];
+
+			if (tid >= 0 && (size_t)tid < mesh->texture_count &&
+				mesh->textures[tid].rgba != NULL &&
+				mesh->textures[tid].width > 0 && mesh->textures[tid].height > 0)
+				tex = &mesh->textures[tid];
+		}
+
+		for (j = 0; j < 3; j++) {
+			float x = tri->v[j][0];
+			float y = tri->v[j][1];
+			float z = tri->v[j][2];
+			float nx = tri->n[j][0];
+			float ny = tri->n[j][1];
+			float nz = tri->n[j][2];
+			float xr = x * cosz + y * sinz;
+			float yr = y * cosz - x * sinz;
+			float y1 = yr * cosx - z * sinx;
+			float z1 = yr * sinx + z * cosx;
+			float x2 = xr * cosy + z1 * siny;
+			float z2 = -xr * siny + z1 * cosy;
+			float nxr = nx * cosz + ny * sinz;
+			float nyr = ny * cosz - nx * sinz;
+			float ny1 = nyr * cosx - nz * sinx;
+			float nz1 = nyr * sinx + nz * cosx;
+			float nx2 = nxr * cosy + nz1 * siny;
+			float nz2 = -nxr * siny + nz1 * cosy;
+			float denom = z2 + cam;
+
+			if (denom <= 1.0f) {
+				behind = true;
+				break;
+			}
+			ooz[j] = 1.0f / denom;
+			sx[j] = cx + fx * k1 * ooz[j] * x2;
+			sy[j] = cy - fy * k1 * ooz[j] * y1;
+			rnx[j] = nx2;
+			rny[j] = ny1;
+			rnz[j] = nz2;
+			if (tex != NULL) {
+				uo[j] = tri->uv[j][0] * ooz[j];
+				vo[j] = tri->uv[j][1] * ooz[j];
+			}
+		}
+		if (behind)
+			continue;
+
+		area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0]);
+		if (fabsf(area) < 1e-4f)
+			continue;
+		inv_area = 1.0f / area;
+
+		min_x = (int)floorf(fminf(sx[0], fminf(sx[1], sx[2])));
+		max_x = (int)ceilf(fmaxf(sx[0], fmaxf(sx[1], sx[2])));
+		min_y = (int)floorf(fminf(sy[0], fminf(sy[1], sy[2])));
+		max_y = (int)ceilf(fmaxf(sy[0], fmaxf(sy[1], sy[2])));
+		if (max_x < 0 || min_x >= width || max_y < 0 || min_y >= height)
+			continue;
+		if (min_x < 0) min_x = 0;
+		if (max_x >= width) max_x = width - 1;
+		if (min_y < 0) min_y = 0;
+		if (max_y >= height) max_y = height - 1;
+
+		for (py = min_y; py <= max_y; py++) {
+			float fpy = (float)py + 0.5f;
+
+			for (px = min_x; px <= max_x; px++) {
+				float fpx = (float)px + 0.5f;
+				float w0 = ((sx[1] - fpx) * (sy[2] - fpy) - (sy[1] - fpy) * (sx[2] - fpx)) * inv_area;
+				float w1 = ((sx[2] - fpx) * (sy[0] - fpy) - (sy[2] - fpy) * (sx[0] - fpx)) * inv_area;
+				float w2 = 1.0f - w0 - w1;
+				float ooz_p;
+				size_t idx;
+				float nx, ny, nz;
+				float ndotl, ndoth, bright;
+				unsigned int ink;
+
+				if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f)
+					continue;
+				ooz_p = w0 * ooz[0] + w1 * ooz[1] + w2 * ooz[2];
+				idx = (size_t)py * (size_t)width + (size_t)px;
+				if (ooz_p <= f->zbuf[idx])
+					continue;
+
+				nx = w0 * rnx[0] + w1 * rnx[1] + w2 * rnx[2];
+				ny = w0 * rny[0] + w1 * rny[1] + w2 * rny[2];
+				nz = w0 * rnz[0] + w1 * rnz[1] + w2 * rnz[2];
+				vec_norm(&nx, &ny, &nz);
+				if (nz > 0.0f) {
+					nx = -nx;
+					ny = -ny;
+					nz = -nz;
+				}
+				ndotl = nx * lx + ny * ly + nz * lz;
+				ndoth = nx * hx + ny * hy + nz * hz;
+				if (ndotl < 0.0f) ndotl = 0.0f;
+				if (ndoth < 0.0f) ndoth = 0.0f;
+				bright = 0.15f + 0.65f * ndotl + 0.35f * powf(ndoth, SPIN_SPEC_POWER);
+				bright = clampf(bright, 0.0f, 1.0f);
+				ink = sub ? (unsigned int)(bright * 255.0f)
+					: ramp_cps[(size_t)(bright * (float)(ramp_len - 1))];
+
+				f->zbuf[idx] = ooz_p;
+				f->ch[idx] = ink;
+				if (tex != NULL && ooz_p > 1e-6f) {
+					float u = (w0 * uo[0] + w1 * uo[1] + w2 * uo[2]) / ooz_p;
+					float v = (w0 * vo[0] + w1 * vo[1] + w2 * vo[2]) / ooz_p;
+
+					sample_tex(tex, u, v, bright, &f->rgb[idx * 3u]);
+					f->color[idx] = SPIN_RGB;
+				} else {
+					f->color[idx] = tri->color_idx;
+				}
+			}
+		}
+	}
+}
+
+static void
 buf_put(char *out, size_t cap, size_t *o, const char *s, size_t n)
 {
 	if (*o >= cap)
@@ -1027,7 +1239,8 @@ buf_putcp(char *out, size_t cap, size_t *o, unsigned int cp)
    as noise. The colour comes from the nearest lit subpixel so a cell straddling two logo
    colours takes the one in front. Returns 0 when nothing in the cell is lit. */
 static unsigned int
-cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_out)
+cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_out,
+	unsigned char rgb_out[3])
 {
 	static const unsigned char braille_bit[8] = { 0, 3, 1, 4, 2, 5, 6, 7 };
 	static const unsigned char braille_thr[8] = { 0, 4, 6, 2, 1, 5, 7, 3 };
@@ -1050,6 +1263,9 @@ cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_ou
 	int i;
 
 	*color_out = SPIN_EMPTY;
+	rgb_out[0] = 0;
+	rgb_out[1] = 0;
+	rgb_out[2] = 0;
 	for (sy = 0; sy < f->sub_y; sy++) {
 		for (sx = 0; sx < f->sub_x; sx++) {
 			size_t idx = (size_t)(base_y + sy) * (size_t)width + (size_t)(base_x + sx);
@@ -1065,6 +1281,11 @@ cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_ou
 			if (f->zbuf[idx] > best) {
 				best = f->zbuf[idx];
 				*color_out = f->color[idx];
+				if (f->color[idx] == SPIN_RGB) {
+					rgb_out[0] = f->rgb[idx * 3u + 0u];
+					rgb_out[1] = f->rgb[idx * 3u + 1u];
+					rgb_out[2] = f->rgb[idx * 3u + 2u];
+				}
 			}
 		}
 	}
@@ -1090,8 +1311,25 @@ cell_glyph(const struct spin_frame *f, int row, int col, unsigned char *color_ou
 	return 0x2800u + (mask != 0 ? mask : 1u);
 }
 
+static void
+build_obj_palette(const struct shitfetch_settings *settings, const char *os_id,
+	const struct sfobj_mesh *mesh, char out[SFOBJ_MAX_COLORS][32])
+{
+	char logo_pal[9][32];
+	bool force_logo = settings->logo_color_spec[0] != '\0';
+	size_t i;
+
+	shitfetch_logo_palette(settings, os_id, logo_pal);
+	for (i = 0; i < SFOBJ_MAX_COLORS; i++) {
+		if (!force_logo && mesh->palette_has_mtl[i])
+			snprintf(out[i], 32, "%s", mesh->palette[i]);
+		else
+			snprintf(out[i], 32, "%s", logo_pal[i % 9u]);
+	}
+}
+
 static size_t
-serialize(const struct spin_frame *f, const struct shitfetch_logo_grid *grid,
+serialize(const struct spin_frame *f, const char (*palette)[32], size_t palette_count,
 	const struct spin_side *side, int side_count, char *out, size_t cap, int rewind_rows)
 {
 	size_t o = 0;
@@ -1107,13 +1345,16 @@ serialize(const struct spin_frame *f, const struct shitfetch_logo_grid *grid,
 	}
 	for (row = 0; row < f->rows; row++) {
 		unsigned char last = SPIN_EMPTY;
+		unsigned char last_rgb[3] = {0, 0, 0};
 		int col;
 
 		for (col = 0; col < f->cols; col++) {
 			unsigned char c;
-			unsigned int cp = cell_glyph(f, row, col, &c);
+			unsigned char rgb[3];
+			unsigned int cp = cell_glyph(f, row, col, &c, rgb);
 
-			if (cp == 0 || cp == ' ' || c == SPIN_EMPTY) {
+			if (cp == 0 || cp == ' ' || c == SPIN_EMPTY ||
+				(c != SPIN_RGB && (size_t)c >= palette_count)) {
 				if (last != SPIN_EMPTY) {
 					buf_puts(out, cap, &o, "\033[0m");
 					last = SPIN_EMPTY;
@@ -1121,10 +1362,23 @@ serialize(const struct spin_frame *f, const struct shitfetch_logo_grid *grid,
 				buf_put(out, cap, &o, " ", 1);
 				continue;
 			}
-			if (c != last) {
+			if (c == SPIN_RGB) {
+				if (last != SPIN_RGB || rgb[0] != last_rgb[0] ||
+					rgb[1] != last_rgb[1] || rgb[2] != last_rgb[2]) {
+					char seq[48];
+
+					snprintf(seq, sizeof(seq), "\033[38;2;%u;%u;%um",
+						rgb[0], rgb[1], rgb[2]);
+					buf_puts(out, cap, &o, seq);
+					last = SPIN_RGB;
+					last_rgb[0] = rgb[0];
+					last_rgb[1] = rgb[1];
+					last_rgb[2] = rgb[2];
+				}
+			} else if (c != last) {
 				char seq[48];
 
-				snprintf(seq, sizeof(seq), "\033[%sm", grid->palette[c]);
+				snprintf(seq, sizeof(seq), "\033[%sm", palette[c]);
 				buf_puts(out, cap, &o, seq);
 				last = c;
 			}
@@ -1291,16 +1545,29 @@ relayout(struct spin_frame *frame, char **out, size_t *out_cap,
    turn shrinks the scale instead of growing the box, so the relief keeps its place next to
    the info panel; --spin-size is already folded into the box dimensions. */
 static float
-projection_scale(const struct spin_model *model, int cols, int rows, float cam,
-	enum shitfetch_spin_axis axis)
+projection_scale_obj(const struct sfobj_mesh *mesh, int cols, int rows, float cam)
 {
-	float wide = sqrtf(model->ext_x * model->ext_x + model->ext_z * model->ext_z);
-	float tall = sqrtf(model->ext_y * model->ext_y + model->ext_z * model->ext_z);
-	float front = cam - model->radius;
+	float bound = mesh->radius > 1e-3f ? mesh->radius : 1.0f;
+	float front = cam - mesh->radius;
+	float fit;
+
+	if (front < 1.0f)
+		front = 1.0f;
+	fit = fminf((float)cols * 0.5f / bound, (float)rows / bound);
+	return front * fit;
+}
+
+static float
+projection_scale_extents(float ext_x, float ext_y, float ext_z, float radius,
+	int cols, int rows, float cam, enum shitfetch_spin_axis axis)
+{
+	float wide = sqrtf(ext_x * ext_x + ext_z * ext_z);
+	float tall = sqrtf(ext_y * ext_y + ext_z * ext_z);
+	float front = cam - radius;
 	float fit;
 
 	if ((axis & SHITFETCH_SPIN_AXIS_Z) != 0) {
-		float diag = sqrtf(model->ext_x * model->ext_x + model->ext_y * model->ext_y);
+		float diag = sqrtf(ext_x * ext_x + ext_y * ext_y);
 
 		if (diag > wide)
 			wide = diag;
@@ -1324,6 +1591,10 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 {
 	const int side_cap = SHITFETCH_MAX_INFO_LINES + 5;
 	struct shitfetch_logo_grid grid;
+	struct sfobj_mesh mesh;
+	bool use_obj = settings->spin.obj_path[0] != '\0';
+	char (*palette)[32] = NULL;
+	size_t palette_count = 0;
 	struct shitfetch_spin spin;
 	struct spin_model model;
 	struct spin_frame frame;
@@ -1340,6 +1611,7 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 	float angle_x = 0.0f;
 	float angle_y = 0.0f;
 	float angle_z = 0.0f;
+	float ext_x, ext_y, ext_z, radius;
 	float cam;
 	float k1 = 1.0f;
 	double last;
@@ -1354,28 +1626,69 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 		return -1;
 	if (key_color == NULL || key_color[0] == '\0')
 		key_color = "36";
+	memset(&grid, 0, sizeof(grid));
+	memset(&mesh, 0, sizeof(mesh));
+	memset(&model, 0, sizeof(model));
 	memset(&frame, 0, sizeof(frame));
-	if (shitfetch_load_logo_grid(settings, data->os_id, &grid) != 0)
-		return -1;
 	spin = settings->spin;
-	if (spin.shade == SHITFETCH_SPIN_SHADE_AUTO)
-		spin.shade = detect_shade(&grid);
-	if (build_model(&grid, &spin, &model) != 0) {
-		shitfetch_logo_grid_free(&grid);
+
+	palette = calloc(SFOBJ_MAX_COLORS, sizeof(*palette));
+	if (palette == NULL)
 		return -1;
+
+	if (use_obj) {
+		char obj_err[256];
+
+		if (sfobj_load(settings->spin.obj_path, &mesh, obj_err, sizeof(obj_err)) != 0) {
+			fprintf(stderr, "shitfetch: obj: %s\n", obj_err);
+			free(palette);
+			return -1;
+		}
+		build_obj_palette(settings, data->os_id, &mesh, palette);
+		palette_count = SFOBJ_MAX_COLORS;
+		if (spin.shade == SHITFETCH_SPIN_SHADE_AUTO)
+			spin.shade = SHITFETCH_SPIN_SHADE_BRAILLE;
+		ext_x = mesh.ext_x;
+		ext_y = mesh.ext_y;
+		ext_z = mesh.ext_z;
+		radius = mesh.radius;
+	} else {
+		if (shitfetch_load_logo_grid(settings, data->os_id, &grid) != 0) {
+			free(palette);
+			return -1;
+		}
+		memcpy(palette, grid.palette, sizeof(grid.palette));
+		palette_count = 9;
+		if (spin.shade == SHITFETCH_SPIN_SHADE_AUTO)
+			spin.shade = detect_shade(&grid);
+		if (build_model(&grid, &spin, &model) != 0) {
+			shitfetch_logo_grid_free(&grid);
+			free(palette);
+			return -1;
+		}
+		ext_x = model.ext_x;
+		ext_y = model.ext_y;
+		ext_z = model.ext_z;
+		radius = model.radius;
 	}
+
 	info = malloc(SHITFETCH_MAX_INFO_LINES * sizeof(*info));
 	side = malloc((size_t)side_cap * sizeof(*side));
 	if (info == NULL || side == NULL || !term_enter())
 		ok = false;
 	if (ok) {
-		float wide = sqrtf(model.ext_x * model.ext_x + model.ext_z * model.ext_z);
-		float tall = sqrtf(model.ext_y * model.ext_y + model.ext_z * model.ext_z);
+		float wide = sqrtf(ext_x * ext_x + ext_z * ext_z);
+		float tall = sqrtf(ext_y * ext_y + ext_z * ext_z);
 
 		side_count = build_side(settings, data, key_color, info, side, side_cap);
-		cam = model.radius * SPIN_CAM_MUL + SPIN_CAM_PAD;
-		want_cols = (int)(2.0f * wide * spin.size) + 2;
-		want_rows = (int)(tall * spin.size) + 1;
+		cam = radius * SPIN_CAM_MUL + SPIN_CAM_PAD;
+		if (use_obj) {
+			want_rows = spin.height > 0 ? spin.height : (side_count > 16 ? side_count : 16);
+			want_cols = (int)(2.0f * (float)want_rows * spin.size) + 2;
+		} else {
+			want_cols = (int)(2.0f * wide * spin.size) + 2;
+			want_rows = (int)(tall * spin.size) + 1;
+		}
 		target = 1.0 / (double)(spin.fps > 0 ? spin.fps : 30);
 		last = now_seconds();
 		tick = last;
@@ -1395,10 +1708,18 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 					break;
 				}
 				panel_w = side_width(side, visible_side);
-				k1 = projection_scale(&model, frame.cols, frame.rows, cam, spin.axis);
+				k1 = use_obj
+					? projection_scale_obj(&mesh, frame.cols, frame.rows, cam)
+					: projection_scale_extents(ext_x, ext_y, ext_z, radius,
+						frame.cols, frame.rows, cam, spin.axis);
 			}
-			render_frame(&frame, &model, &spin, angle_x, angle_y, angle_z, cam, k1);
-			len = serialize(&frame, &grid, side, visible_side, out, out_cap, g_block_rows);
+			if (use_obj)
+				render_mesh_frame(&frame, &mesh, &spin,
+					settings->logo_color_spec[0] == '\0' && mesh.has_textures,
+					angle_x, angle_y, angle_z, cam, k1);
+			else
+				render_frame(&frame, &model, &spin, angle_x, angle_y, angle_z, cam, k1);
+			len = serialize(&frame, palette, palette_count, side, visible_side, out, out_cap, g_block_rows);
 			emit(out, len);
 			g_block_rows = frame.rows;
 			if (key_pressed())
@@ -1430,13 +1751,151 @@ shitfetch_spin_run(const struct shitfetch_settings *settings, struct shitfetch_d
 				angle_z = fmodf(angle_z + spin.speed * (float)dt, 6.283185307f);
 			sleep_seconds(last + target - now_seconds());
 		}
+		if (use_obj) {
+			g_last_obj_angle_valid = true;
+			g_last_obj_ax = angle_x;
+			g_last_obj_ay = angle_y;
+			g_last_obj_az = angle_z;
+			g_last_obj_cols = frame.cols;
+			g_last_obj_rows = frame.rows;
+			if (ok && g_block_rows > 0)
+				g_keep_frame = true;
+		}
 	}
 	term_leave();
 	frame_free(&frame);
 	free(out);
 	free(model.points);
+	sfobj_free(&mesh);
 	free(info);
 	free(side);
+	free(palette);
 	shitfetch_logo_grid_free(&grid);
 	return ok ? 0 : -1;
+}
+
+size_t
+shitfetch_spin_load_obj_logo(const struct shitfetch_settings *settings,
+	const char *os_id, size_t info_rows,
+	struct shitfetch_logo_line *lines, size_t cap,
+	char *err, size_t err_cap)
+{
+	struct sfobj_mesh mesh;
+	struct shitfetch_spin spin;
+	struct spin_frame frame;
+	char (*palette)[32];
+	float angle_x = 0.30f;
+	float angle_y = 0.55f;
+	float angle_z = 0.0f;
+	float cam, k1;
+	int rows, cols;
+	int r, c;
+	size_t out_rows = 0;
+
+	if (cap == 0 || settings->spin.obj_path[0] == '\0')
+		return 0;
+	if (sfobj_load(settings->spin.obj_path, &mesh, err, err_cap) != 0)
+		return 0;
+	palette = calloc(SFOBJ_MAX_COLORS, sizeof(*palette));
+	if (palette == NULL) {
+		sfobj_free(&mesh);
+		return 0;
+	}
+
+	spin = settings->spin;
+	if (spin.shade == SHITFETCH_SPIN_SHADE_AUTO)
+		spin.shade = SHITFETCH_SPIN_SHADE_BRAILLE;
+	build_obj_palette(settings, os_id, &mesh, palette);
+
+	if (g_last_obj_angle_valid && g_last_obj_cols > 0 && g_last_obj_rows > 0) {
+		angle_x = g_last_obj_ax;
+		angle_y = g_last_obj_ay;
+		angle_z = g_last_obj_az;
+		cols = g_last_obj_cols;
+		rows = g_last_obj_rows;
+	} else {
+		if (spin.height > 0) {
+			rows = spin.height;
+		} else {
+			rows = info_rows > 16 ? (int)info_rows : 16;
+			if (rows > 36)
+				rows = 36;
+		}
+		cols = (int)(2.0f * (float)rows * spin.size) + 2;
+	}
+	if ((size_t)rows > cap)
+		rows = (int)cap;
+	if (rows < SPIN_MIN_ROWS)
+		rows = SPIN_MIN_ROWS;
+	if (cols < SPIN_MIN_COLS)
+		cols = SPIN_MIN_COLS;
+	if (cols > SHITFETCH_MAX_LOGO_COLS)
+		cols = SHITFETCH_MAX_LOGO_COLS;
+
+	memset(&frame, 0, sizeof(frame));
+	if (frame_alloc(&frame, cols, rows, spin.shade) != 0) {
+		free(palette);
+		sfobj_free(&mesh);
+		return 0;
+	}
+
+	cam = mesh.radius * SPIN_CAM_MUL + SPIN_CAM_PAD;
+	k1 = projection_scale_obj(&mesh, frame.cols, frame.rows, cam);
+	render_mesh_frame(&frame, &mesh, &spin,
+		settings->logo_color_spec[0] == '\0' && mesh.has_textures,
+		angle_x, angle_y, angle_z, cam, k1);
+
+	for (r = 0; r < frame.rows && out_rows < cap; r++) {
+		char *dst = lines[out_rows].text;
+		size_t dst_cap = sizeof(lines[out_rows].text);
+		size_t o = 0;
+		unsigned char last = SPIN_EMPTY;
+		unsigned char last_rgb[3] = {0, 0, 0};
+
+		for (c = 0; c < frame.cols; c++) {
+			unsigned char col_idx;
+			unsigned char rgb[3];
+			unsigned int cp = cell_glyph(&frame, r, c, &col_idx, rgb);
+
+			if (cp == 0 || cp == ' ' || col_idx == SPIN_EMPTY) {
+				if (last != SPIN_EMPTY) {
+					buf_puts(dst, dst_cap - 1, &o, "\033[0m");
+					last = SPIN_EMPTY;
+				}
+				buf_put(dst, dst_cap - 1, &o, " ", 1);
+				continue;
+			}
+			if (col_idx == SPIN_RGB) {
+				if (last != SPIN_RGB || rgb[0] != last_rgb[0] ||
+					rgb[1] != last_rgb[1] || rgb[2] != last_rgb[2]) {
+					char seq[48];
+
+					snprintf(seq, sizeof(seq), "\033[38;2;%u;%u;%um",
+						rgb[0], rgb[1], rgb[2]);
+					buf_puts(dst, dst_cap - 1, &o, seq);
+					last = SPIN_RGB;
+					last_rgb[0] = rgb[0];
+					last_rgb[1] = rgb[1];
+					last_rgb[2] = rgb[2];
+				}
+			} else if (col_idx != last) {
+				char seq[48];
+
+				snprintf(seq, sizeof(seq), "\033[%sm", palette[col_idx]);
+				buf_puts(dst, dst_cap - 1, &o, seq);
+				last = col_idx;
+			}
+			buf_putcp(dst, dst_cap - 1, &o, cp);
+		}
+		if (last != SPIN_EMPTY)
+			buf_puts(dst, dst_cap - 1, &o, "\033[0m");
+		dst[o] = '\0';
+		lines[out_rows].visible_len = (size_t)frame.cols;
+		out_rows++;
+	}
+
+	frame_free(&frame);
+	free(palette);
+	sfobj_free(&mesh);
+	return out_rows;
 }

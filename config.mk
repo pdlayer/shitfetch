@@ -17,6 +17,15 @@ CPPFLAGS += -DHAVE_LIBDRM
 CFLAGS += $(DRM_CFLAGS)
 LDLIBS += -lm $(DRM_LIBS)
 
+# libpng is optional; enables map_Kd PNG textures for --spin-obj meshes.
+PNG_CFLAGS := $(shell pkg-config --cflags libpng 2>/dev/null)
+PNG_LIBS := $(shell pkg-config --libs libpng 2>/dev/null)
+ifneq ($(PNG_LIBS),)
+CPPFLAGS += -DHAVE_LIBPNG
+CFLAGS += $(PNG_CFLAGS)
+LDLIBS += $(PNG_LIBS)
+endif
+
 # Termux's lld silently drops the output with -s (strip); probe it safely with mktemp.
 ifeq ($(filter clean uninstall,$(MAKECMDGOALS)),)
 STRIP_OK := $(shell f=$$(mktemp) && printf 'int main(void){return 0;}' | $(CC) -s -x c - -o "$$f" 2>/dev/null && test -s "$$f" && echo 1; rm -f "$$f")

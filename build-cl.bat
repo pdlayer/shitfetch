@@ -71,7 +71,7 @@ if /i "%CONFIG%"=="debug" set "LINKFLAGS=%LINKFLAGS% /DEBUG"
 
 set "SRCS=..\sf.c ..\sfdetect.c ..\sfdetectpkgs.c ..\sfdetectrpm.c ..\sfdetectgpu.c"
 set "SRCS=%SRCS% ..\sfdetectdisk.c ..\sfdetectdisplay.c ..\sflogo.c ..\sfrender.c"
-set "SRCS=%SRCS% ..\sfconfig.c ..\sfutil.c ..\sfansi.c ..\sfcolor.c ..\sfspin.c"
+set "SRCS=%SRCS% ..\sfconfig.c ..\sfutil.c ..\sfansi.c ..\sfcolor.c ..\sfobj.c ..\sfspin.c"
 
 if not exist "%ROOT%build" mkdir "%ROOT%build"
 cd /d "%ROOT%build"

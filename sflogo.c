@@ -159,6 +159,19 @@ resolve_palette(const struct shitfetch_settings *settings, const char *logo_name
 	}
 }
 
+void
+shitfetch_logo_palette(const struct shitfetch_settings *settings, const char *os_id,
+	char out[9][32])
+{
+	char name[64];
+
+	if (strcmp(settings->logo, "auto") == 0)
+		normalize_logo_name(os_id, name, sizeof(name));
+	else
+		normalize_logo_name(settings->logo, name, sizeof(name));
+	resolve_palette(settings, name, out);
+}
+
 static size_t
 utf8_decode(const char *s, unsigned int *cp)
 {

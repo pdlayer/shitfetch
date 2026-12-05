@@ -139,6 +139,7 @@ print_help(FILE *out)
 	fputs("  -h, --help        show help\n", out);
 	fputs("  -v, --version     show version\n", out);
 	fputs("  -l, --logo NAME   set logo name (or none)\n", out);
+	fputs("      --obj PATH    render a Wavefront .obj 3D mesh as the logo\n", out);
 	fputs("  -t, --template    set template (default or mini)\n", out);
 	fputs("      --modules CSV set module order, e.g. os,kernel,shell,local-ip\n", out);
 	fputs("  -c, --config PATH load config file\n", out);
@@ -347,6 +348,7 @@ main(int argc, char **argv)
 	bool template_set = false;
 	char requested_logo[64];
 	bool logo_set = false;
+	const char *requested_obj = NULL;
 	const char *requested_modules = NULL;
 	const char *config_path = NULL;
 	bool explicit_config = false;
@@ -382,6 +384,22 @@ main(int argc, char **argv)
 		if (strncmp(argv[i], "--logo=", 7) == 0) {
 			snprintf(requested_logo, sizeof(requested_logo), "%s", argv[i] + 7);
 			logo_set = true;
+			continue;
+		}
+		if (strcmp(argv[i], "--obj") == 0) {
+			if (i + 1 >= argc || argv[i + 1][0] == '\0') {
+				fprintf(stderr, "shitfetch: missing value for --obj\n");
+				return 1;
+			}
+			requested_obj = argv[++i];
+			continue;
+		}
+		if (strncmp(argv[i], "--obj=", 6) == 0) {
+			if (argv[i][6] == '\0') {
+				fprintf(stderr, "shitfetch: missing value for --obj\n");
+				return 1;
+			}
+			requested_obj = argv[i] + 6;
 			continue;
 		}
 		if (strcmp(argv[i], "-t") == 0 || strcmp(argv[i], "--template") == 0) {
@@ -512,14 +530,35 @@ main(int argc, char **argv)
 		settings.spin.fps = spin_cli.fps;
 	if (spin_set.ramp)
 		snprintf(settings.spin.ramp, sizeof(settings.spin.ramp), "%s", spin_cli.ramp);
+	if (requested_obj != NULL)
+		snprintf(settings.spin.obj_path, sizeof(settings.spin.obj_path), "%s", requested_obj);
 	shitfetch_spin_clamp(&settings.spin);
 
 	shitfetch_collect_data(&settings, &data);
 	shitfetch_logo_main_color(&settings, data.os_id, key_color, sizeof(key_color));
-	if (settings.spin.enabled && settings.show_logo)
-		shitfetch_spin_run(&settings, &data, key_color);
-	logo_count = shitfetch_load_logo(&settings, data.os_id, logo_lines, SHITFETCH_MAX_LOGO_LINES);
+	if (settings.spin.enabled && settings.show_logo) {
+		if (shitfetch_spin_run(&settings, &data, key_color) == 0 &&
+			settings.spin.obj_path[0] != '\0')
+			return 0;
+	}
 	info_count = shitfetch_build_info_lines(&settings, key_color, &data, info_lines, SHITFETCH_MAX_INFO_LINES);
+	if (settings.show_logo && settings.spin.obj_path[0] != '\0') {
+		char obj_err[256];
+		size_t total_rows = info_count +
+			(settings.show_header ? (settings.template == SHITFETCH_TEMPLATE_MINI ? 1u : 2u) : 0u) +
+			(settings.show_ansi ? 3u : 0u);
+
+		obj_err[0] = '\0';
+		logo_count = shitfetch_spin_load_obj_logo(&settings, data.os_id, total_rows,
+			logo_lines, SHITFETCH_MAX_LOGO_LINES, obj_err, sizeof(obj_err));
+		if (logo_count == 0) {
+			if (obj_err[0] != '\0')
+				fprintf(stderr, "shitfetch: obj: %s\n", obj_err);
+			return 1;
+		}
+	} else {
+		logo_count = shitfetch_load_logo(&settings, data.os_id, logo_lines, SHITFETCH_MAX_LOGO_LINES);
+	}
 	shitfetch_render(&settings, logo_lines, logo_count, info_lines, info_count, key_color);
 
 	return 0;

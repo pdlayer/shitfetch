@@ -35,6 +35,7 @@ OBJ = \
 	$(BUILD_DIR)/sfutil.o \
 	$(BUILD_DIR)/sfansi.o \
 	$(BUILD_DIR)/sfcolor.o \
+	$(BUILD_DIR)/sfobj.o \
 	$(BUILD_DIR)/sfspin.o
 
 CPPFLAGS += -DSHITFETCH_ASCII_DIR='"$(PREFIX)/share/shitfetch/ascii"'

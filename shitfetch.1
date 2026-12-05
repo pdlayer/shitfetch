@@ -27,6 +27,30 @@ to disable logo output.
 Equivalent to
 .BR "\-l NAME" .
 .TP
+.BI \-\-obj " PATH"
+Load a Wavefront
+.B .obj
+3D mesh and render it as the logo. Works both with
+.B \-\-spin
+(spinning the mesh live and keeping the final frame on exit)
+and without it (rendering a static 3/4 view).
+.B auto
+shading defaults to
+.B braille
+for meshes. Referenced
+.B .mtl
+material libraries
+.RB ( mtllib ", " newmtl ", " Kd / Ke / Ka / map_Kd )
+are loaded automatically and rendered as truecolor ANSI; materials without an
+.B .mtl
+entry (or when
+.B colors.logo
+is set) fall back to the logo palette.
+.TP
+.BI \-\-obj= PATH
+Equivalent to
+.BR "\-\-obj PATH" .
+.TP
 .BI \-t ", " \-\-template " TEMPLATE"
 Select the output template. Supported values are
 .B default

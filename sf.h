@@ -97,6 +97,7 @@ struct shitfetch_spin {
 	long frames;
 	int fps;
 	char ramp[64];
+	char obj_path[SHITFETCH_MAX_PATH];
 };
 
 struct shitfetch_settings {
@@ -143,7 +144,7 @@ struct shitfetch_info_line {
 };
 
 struct shitfetch_logo_line {
-	char text[SHITFETCH_MAX_LINE * 2];
+	char text[SHITFETCH_MAX_LINE * 3];
 	size_t visible_len;
 };
 
@@ -203,6 +204,8 @@ int shitfetch_load_logo_grid(const struct shitfetch_settings *settings, const ch
 void shitfetch_logo_grid_free(struct shitfetch_logo_grid *grid);
 void shitfetch_logo_main_color(const struct shitfetch_settings *settings, const char *os_id,
 	char *out, size_t out_cap);
+void shitfetch_logo_palette(const struct shitfetch_settings *settings, const char *os_id,
+	char out[9][32]);
 
 size_t shitfetch_build_info_lines(const struct shitfetch_settings *settings, const char *key_color,
 	const struct shitfetch_data *data, struct shitfetch_info_line *lines, size_t cap);
