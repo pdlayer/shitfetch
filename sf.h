@@ -104,6 +104,7 @@ struct shitfetch_settings {
 	enum shitfetch_template template;
 	bool show_logo;
 	bool show_header;
+	bool show_perf;
 	char logo[64];
 	bool show_ansi;
 	int key_color;
@@ -188,6 +189,7 @@ struct shitfetch_data {
 	char display[128];
 	char locale[128];
 	char local_ip[64];
+	double module_time_ms[SHITFETCH_MODULE_COUNT];
 };
 
 void shitfetch_settings_init(struct shitfetch_settings *settings);

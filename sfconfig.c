@@ -1704,7 +1704,7 @@ shitfetch_load_config(struct shitfetch_settings *settings, const char *path,
 	char *err, size_t err_cap)
 {
 	static const char *const top_allowed[] = {
-		"template", "logo", "obj", "header", "ansi", "separator", "asciiDir",
+		"template", "logo", "obj", "header", "ansi", "perf", "separator", "asciiDir",
 		"colors", "modules", "entries", "disk", "spin", NULL
 	};
 	char *buf = NULL;
@@ -1775,6 +1775,12 @@ shitfetch_load_config(struct shitfetch_settings *settings, const char *path,
 		if (expect_bool(field, "ansi", path, err, err_cap, &b) < 0)
 			goto fail;
 		next->show_ansi = b;
+	}
+	field = object_get(root, "perf");
+	if (field != NULL) {
+		if (expect_bool(field, "perf", path, err, err_cap, &b) < 0)
+			goto fail;
+		next->show_perf = b;
 	}
 	field = object_get(root, "separator");
 	if (field != NULL) {

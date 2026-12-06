@@ -226,18 +226,39 @@ build_custom_line(const char *src, const struct shitfetch_data *data, const char
 }
 
 static void
+format_perf_suffix(double ms, char *out, size_t out_cap)
+{
+	const char *color;
+
+	if (ms < 0.0)
+		ms = 0.0;
+	if (ms >= 50.0)
+		color = "31";
+	else if (ms >= 10.0)
+		color = "33";
+	else
+		color = "38;5;244";
+	snprintf(out, out_cap, " \033[%sm[%.2fms]\033[0m", color, ms);
+}
+
+static void
 add_line(struct shitfetch_info_line *lines, size_t *count, size_t cap, const char *key_color, const char *separator,
-	const char *value_color, const char *key, const char *value, const char *fmt)
+	const char *value_color, const char *key, const char *value, const char *fmt, bool show_perf, double perf_ms)
 {
 	char templ[SHITFETCH_MAX_LINE * 2];
 	char value_fmt[SHITFETCH_MAX_LINE * 2];
+	char perf_buf[64];
 
 	if (*count >= cap)
 		return;
 	apply_template(fmt, value, templ, sizeof(templ));
 	format_value(value_fmt, sizeof(value_fmt), templ, value_color);
-	int n = snprintf(lines[*count].text, sizeof(lines[*count].text), "\033[1;%sm%s\033[0m%s\033[%sm%s\033[0m",
-		key_color, key, separator, value_color, value_fmt);
+	if (show_perf)
+		format_perf_suffix(perf_ms, perf_buf, sizeof(perf_buf));
+	else
+		perf_buf[0] = '\0';
+	int n = snprintf(lines[*count].text, sizeof(lines[*count].text), "\033[1;%sm%s\033[0m%s\033[%sm%s\033[0m%s",
+		key_color, key, separator, value_color, value_fmt, perf_buf);
 	if (n < 0 || (size_t)n >= sizeof(lines[*count].text)) {
 		const char reset[] = "\033[0m";
 		size_t cap_sz = sizeof(lines[*count].text);
@@ -497,7 +518,8 @@ shitfetch_build_info_lines(const struct shitfetch_settings *settings, const char
 				else
 					snprintf(key, sizeof(key), "%s (%s)", module_key(settings, module), data->disk_mounts[d]);
 				add_line(lines, &count, cap, entry_key_color, entry_separator, effective_value_color,
-					key, data->disk_values[d], settings->entries[i].format_set ? settings->entries[i].format : NULL);
+					key, data->disk_values[d], settings->entries[i].format_set ? settings->entries[i].format : NULL,
+					settings->show_perf && d == 0, data->module_time_ms[module]);
 			}
 			continue;
 		}
@@ -510,14 +532,16 @@ shitfetch_build_info_lines(const struct shitfetch_settings *settings, const char
 				add_line(lines, &count, cap, entry_key_color, entry_separator, effective_value_color,
 					gpu_key,
 					module_value(module, data),
-					settings->entries[i].format_set ? settings->entries[i].format : NULL);
+					settings->entries[i].format_set ? settings->entries[i].format : NULL,
+					settings->show_perf, data->module_time_ms[module]);
 				continue;
 			}
 
 			for (g = 0; g < data->gpu_count && count < cap; g++) {
 				add_line(lines, &count, cap, entry_key_color, entry_separator, effective_value_color,
 					gpu_key, data->gpu_values[g],
-					settings->entries[i].format_set ? settings->entries[i].format : NULL);
+					settings->entries[i].format_set ? settings->entries[i].format : NULL,
+					settings->show_perf && g == 0, data->module_time_ms[module]);
 			}
 			continue;
 		}
@@ -526,13 +550,15 @@ shitfetch_build_info_lines(const struct shitfetch_settings *settings, const char
 
 			snprintf(key, sizeof(key), "%s (%s)", module_key(settings, module), data->display_id);
 			add_line(lines, &count, cap, entry_key_color, entry_separator, effective_value_color,
-				key, module_value(module, data), settings->entries[i].format_set ? settings->entries[i].format : NULL);
+				key, module_value(module, data), settings->entries[i].format_set ? settings->entries[i].format : NULL,
+				settings->show_perf, data->module_time_ms[module]);
 			continue;
 		}
 		add_line(lines, &count, cap, entry_key_color, entry_separator, effective_value_color,
 			settings->entries[i].key_set ? settings->entries[i].key : module_key(settings, module),
 			module_value(module, data),
-			settings->entries[i].format_set ? settings->entries[i].format : NULL);
+			settings->entries[i].format_set ? settings->entries[i].format : NULL,
+			settings->show_perf, data->module_time_ms[module]);
 	}
 
 	return count;

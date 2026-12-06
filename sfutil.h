@@ -16,5 +16,6 @@ void shitfetch_identity(char *user_out, size_t user_cap, char *host_out, size_t 
 void shitfetch_strlower(char *s);
 void shitfetch_trim(char *s);
 void shitfetch_basename(const char *path, char *out, size_t out_cap);
+double shitfetch_now_ms(void);
 
 #endif

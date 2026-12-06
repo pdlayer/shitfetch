@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #ifdef _WIN32
 #include <io.h>
 #include <windows.h>
@@ -232,4 +233,25 @@ shitfetch_basename(const char *path, char *out, size_t out_cap)
 		base++;
 
 	snprintf(out, out_cap, "%s", base);
+}
+
+double
+shitfetch_now_ms(void)
+{
+#ifdef _WIN32
+	static LARGE_INTEGER freq;
+	LARGE_INTEGER now;
+
+	if (freq.QuadPart == 0)
+		QueryPerformanceFrequency(&freq);
+	if (freq.QuadPart == 0 || !QueryPerformanceCounter(&now))
+		return 0.0;
+	return ((double)now.QuadPart * 1000.0) / (double)freq.QuadPart;
+#else
+	struct timespec ts;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+		return 0.0;
+	return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+#endif
 }

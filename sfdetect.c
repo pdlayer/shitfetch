@@ -1982,96 +1982,170 @@ detect_local_ip(char *out, size_t cap)
 void
 shitfetch_collect_data(const struct shitfetch_settings *settings, struct shitfetch_data *data)
 {
+	bool perf = settings->show_perf;
+	double t0 = 0.0;
+
 	memset(data, 0, sizeof(*data));
 
+	if (perf)
+		t0 = shitfetch_now_ms();
 #ifdef _WIN32
 	read_windows_os(data->os_id, sizeof(data->os_id), data->os_pretty, sizeof(data->os_pretty));
 #else
 	read_os_release(data->os_id, sizeof(data->os_id), data->os_pretty, sizeof(data->os_pretty));
 #endif
-	if (settings->module_enabled[SHITFETCH_MODULE_KERNEL])
+	if (perf)
+		data->module_time_ms[SHITFETCH_MODULE_OS] = shitfetch_now_ms() - t0;
+
+	if (settings->module_enabled[SHITFETCH_MODULE_KERNEL]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_kernel(data->kernel, sizeof(data->kernel));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_KERNEL] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->kernel, sizeof(data->kernel), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_INIT])
+	if (settings->module_enabled[SHITFETCH_MODULE_INIT]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_init(data->init, sizeof(data->init));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_INIT] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->init, sizeof(data->init), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_UPTIME])
+	if (settings->module_enabled[SHITFETCH_MODULE_UPTIME]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_uptime(data->uptime, sizeof(data->uptime));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_UPTIME] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->uptime, sizeof(data->uptime), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_SHELL])
+	if (settings->module_enabled[SHITFETCH_MODULE_SHELL]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_shell(data->shell, sizeof(data->shell));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_SHELL] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->shell, sizeof(data->shell), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_DEWM])
+	if (settings->module_enabled[SHITFETCH_MODULE_DEWM]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_dewm(data->dewm, sizeof(data->dewm));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_DEWM] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->dewm, sizeof(data->dewm), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_HOST])
+	if (settings->module_enabled[SHITFETCH_MODULE_HOST]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_host(data->host, sizeof(data->host));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_HOST] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->host, sizeof(data->host), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_TERM])
+	if (settings->module_enabled[SHITFETCH_MODULE_TERM]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_term(data->term, sizeof(data->term));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_TERM] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->term, sizeof(data->term), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_CPU])
+	if (settings->module_enabled[SHITFETCH_MODULE_CPU]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_cpu(data->cpu, sizeof(data->cpu));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_CPU] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->cpu, sizeof(data->cpu), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_GPU])
+	if (settings->module_enabled[SHITFETCH_MODULE_GPU]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_gpu(data);
-	else {
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_GPU] = shitfetch_now_ms() - t0;
+	} else {
 		snprintf(data->gpu, sizeof(data->gpu), "unknown");
 		data->gpu_count = 0;
 	}
 
-	if (settings->module_enabled[SHITFETCH_MODULE_MEMORY] || settings->module_enabled[SHITFETCH_MODULE_SWAP])
+	if (settings->module_enabled[SHITFETCH_MODULE_MEMORY] || settings->module_enabled[SHITFETCH_MODULE_SWAP]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_memory_swap(data->memory, sizeof(data->memory), data->swap, sizeof(data->swap));
-	else {
+		if (perf) {
+			double dt = shitfetch_now_ms() - t0;
+
+			if (settings->module_enabled[SHITFETCH_MODULE_MEMORY])
+				data->module_time_ms[SHITFETCH_MODULE_MEMORY] = dt;
+			if (settings->module_enabled[SHITFETCH_MODULE_SWAP])
+				data->module_time_ms[SHITFETCH_MODULE_SWAP] = dt;
+		}
+	} else {
 		snprintf(data->memory, sizeof(data->memory), "unknown");
 		snprintf(data->swap, sizeof(data->swap), "unknown");
 	}
 
-	if (settings->module_enabled[SHITFETCH_MODULE_DISK])
+	if (settings->module_enabled[SHITFETCH_MODULE_DISK]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_disks(settings, data);
-	else {
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_DISK] = shitfetch_now_ms() - t0;
+	} else {
 		data->disk_count = 1;
 		snprintf(data->disk_mounts[0], sizeof(data->disk_mounts[0]), "/");
 		snprintf(data->disk_values[0], sizeof(data->disk_values[0]), "unknown");
 		snprintf(data->disk, sizeof(data->disk), "unknown");
 	}
 
-	if (settings->module_enabled[SHITFETCH_MODULE_PACKAGES])
+	if (settings->module_enabled[SHITFETCH_MODULE_PACKAGES]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_packages(data->os_id, data->packages, sizeof(data->packages));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_PACKAGES] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->packages, sizeof(data->packages), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_DISPLAY])
+	if (settings->module_enabled[SHITFETCH_MODULE_DISPLAY]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_display(data->display_id, sizeof(data->display_id), data->display, sizeof(data->display));
-	else {
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_DISPLAY] = shitfetch_now_ms() - t0;
+	} else {
 		snprintf(data->display_id, sizeof(data->display_id), "unknown");
 		snprintf(data->display, sizeof(data->display), "unknown");
 	}
 
-	if (settings->module_enabled[SHITFETCH_MODULE_LOCALE])
+	if (settings->module_enabled[SHITFETCH_MODULE_LOCALE]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_locale(data->locale, sizeof(data->locale));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_LOCALE] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->locale, sizeof(data->locale), "unknown");
 
-	if (settings->module_enabled[SHITFETCH_MODULE_LOCAL_IP])
+	if (settings->module_enabled[SHITFETCH_MODULE_LOCAL_IP]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_local_ip(data->local_ip, sizeof(data->local_ip));
-	else
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_LOCAL_IP] = shitfetch_now_ms() - t0;
+	} else
 		snprintf(data->local_ip, sizeof(data->local_ip), "unknown");
 
 	if (data->os_pretty[0] == '\0')
@@ -2093,8 +2167,27 @@ shitfetch_collect_data(const struct shitfetch_settings *settings, struct shitfet
 void
 shitfetch_refresh_live(const struct shitfetch_settings *settings, struct shitfetch_data *data)
 {
-	if (settings->module_enabled[SHITFETCH_MODULE_UPTIME])
+	bool perf = settings->show_perf;
+	double t0 = 0.0;
+
+	if (settings->module_enabled[SHITFETCH_MODULE_UPTIME]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_uptime(data->uptime, sizeof(data->uptime));
-	if (settings->module_enabled[SHITFETCH_MODULE_MEMORY] || settings->module_enabled[SHITFETCH_MODULE_SWAP])
+		if (perf)
+			data->module_time_ms[SHITFETCH_MODULE_UPTIME] = shitfetch_now_ms() - t0;
+	}
+	if (settings->module_enabled[SHITFETCH_MODULE_MEMORY] || settings->module_enabled[SHITFETCH_MODULE_SWAP]) {
+		if (perf)
+			t0 = shitfetch_now_ms();
 		detect_memory_swap(data->memory, sizeof(data->memory), data->swap, sizeof(data->swap));
+		if (perf) {
+			double dt = shitfetch_now_ms() - t0;
+
+			if (settings->module_enabled[SHITFETCH_MODULE_MEMORY])
+				data->module_time_ms[SHITFETCH_MODULE_MEMORY] = dt;
+			if (settings->module_enabled[SHITFETCH_MODULE_SWAP])
+				data->module_time_ms[SHITFETCH_MODULE_SWAP] = dt;
+		}
+	}
 }

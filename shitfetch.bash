@@ -4,7 +4,7 @@ _shitfetch() {
 	COMPREPLY=()
 	cur=${COMP_WORDS[COMP_CWORD]}
 	prev=${COMP_WORDS[COMP_CWORD-1]}
-	opts='-h --help -v --version -l --logo --logo= --obj --obj= -t --template --template= --modules --modules= -c --config --config= --no-config --spin --spin= --spin-speed --spin-size --spin-depth --spin-height --spin-frames --spin-fps --spin-light --spin-shade --spin-chars'
+	opts='-h --help -v --version -l --logo --logo= --obj --obj= -t --template --template= --modules --modules= -c --config --config= --no-config --perf --spin --spin= --spin-speed --spin-size --spin-depth --spin-height --spin-frames --spin-fps --spin-light --spin-shade --spin-chars'
 	logos='auto none'
 	templates='default mini'
 	modules='os kernel init uptime host shell wm dewm wm/de term terminal cpu gpu memory swap disk packages pkgs display locale lang local-ip local_ip ip'

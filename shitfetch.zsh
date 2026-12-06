@@ -10,6 +10,7 @@ _shitfetch() {
 		'--modules[set module order]:modules:(os kernel init uptime host shell wm dewm wm/de term terminal cpu gpu memory swap disk packages pkgs display locale lang local-ip local_ip ip)' \
 		'(-c --config)'{-c,--config}'[load config file]:config file:_files' \
 		'--no-config[skip automatic config loading]' \
+		'--perf[show per-module execution time in milliseconds]' \
 		'--spin[animate the logo as spinning 2.5D relief]::axis:(x y xy z)' \
 		'--spin-speed[rotation radians per second]:speed:' \
 		'--spin-size[projection scale]:size:' \

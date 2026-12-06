@@ -144,6 +144,7 @@ print_help(FILE *out)
 	fputs("      --modules CSV set module order, e.g. os,kernel,shell,local-ip\n", out);
 	fputs("  -c, --config PATH load config file\n", out);
 	fputs("      --no-config   skip automatic config loading\n", out);
+	fputs("      --perf        show per-module execution time in milliseconds\n", out);
 	fputs("\n", out);
 	fputs("spin options:\n", out);
 	fputs("      --spin[=AXIS] animate the logo as spinning 2.5D relief (x, y, xy or z)\n", out);
@@ -353,6 +354,7 @@ main(int argc, char **argv)
 	const char *config_path = NULL;
 	bool explicit_config = false;
 	bool load_config = true;
+	bool perf_set = false;
 	char default_config[SHITFETCH_MAX_PATH];
 	char config_err[512];
 	struct shitfetch_spin spin_cli;
@@ -471,6 +473,10 @@ main(int argc, char **argv)
 			load_config = false;
 			continue;
 		}
+		if (strcmp(argv[i], "--perf") == 0) {
+			perf_set = true;
+			continue;
+		}
 		if (strncmp(argv[i], "--spin", 6) == 0) {
 			int r = parse_spin_arg(argv, argc, &i, &spin_cli, &spin_set);
 
@@ -508,6 +514,8 @@ main(int argc, char **argv)
 		snprintf(settings.logo, sizeof(settings.logo), "%s", requested_logo);
 		settings.show_logo = strcmp(settings.logo, "none") != 0;
 	}
+	if (perf_set)
+		settings.show_perf = true;
 	if (spin_set.enabled)
 		settings.spin.enabled = spin_cli.enabled;
 	if (spin_set.axis)
