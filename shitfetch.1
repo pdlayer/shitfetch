@@ -1,183 +1,155 @@
-.TH SHITFETCH 1 "2026-12-05" "shitfetch 0.1.0" "General Commands Manual"
+.TH SHITFETCH 1 "2026-12-06" "shitfetch 0.1.0" "General Commands Manual"
 .SH NAME
-shitfetch \- fast, minimal system information tool
+shitfetch \- minimal system information tool
 .SH SYNOPSIS
 .B shitfetch
 [\fIoptions\fR]
 .SH DESCRIPTION
 .B shitfetch
-prints a quick summary of your system next to an ASCII logo (or a 3D
+prints a compact system summary alongside an ASCII logo or a Wavefront
 .B .obj
-model).
-It works on
+3D mesh.
+It supports
 .BR Linux ,
 .B Android (Termux) ,
 and
 .BR Windows ,
-reading system and package information directly from local files and APIs
-without spawning slow external commands.
-.SH QUICK EXAMPLES
-.TP
-Run with default settings:
-.B shitfetch
-.TP
-Use the compact layout:
-.B shitfetch \-t mini
-.TP
-Show only specific fields in your chosen order:
-.B shitfetch \-\-modules os,kernel,cpu,gpu,memory
-.TP
-Pick a different distro logo (or hide it):
-.B shitfetch \-l arch
-.br
-.B shitfetch \-l none
-.TP
-Spin your logo in the terminal (press any key to stop):
-.B shitfetch \-\-spin
-.TP
-Render a 3D model as your logo (static or spinning):
-.B shitfetch \-\-obj model.obj
-.br
-.B shitfetch \-\-obj model.obj \-\-spin
+reading system and package data directly from local files, package databases,
+and OS APIs.
 .SH OPTIONS
 .TP
 .B \-h, \-\-help
-Print a short help message and exit.
+Show command-line help and exit.
 .TP
 .B \-v, \-\-version
-Print the version number and exit.
+Show the program version and exit.
 .TP
 .BI \-l ", " \-\-logo " NAME"
-Choose which logo to display.
+Select a logo by name.
 Use
 .B auto
-(the default) to match your OS, or
+(default) to detect from the OS, or
 .B none
-to print only the system info.
+to disable logo output.
 Also accepted as
 .BI \-\-logo= NAME\fR.
 .TP
 .BI \-\-obj " PATH"
-Render a Wavefront
+Load a Wavefront
 .B .obj
-3D model instead of an ASCII logo.
+3D mesh and render it as the logo.
 Without
 .BR \-\-spin ,
-it draws a static 3/4 view; with
+renders a static 3/4 view; with
 .BR \-\-spin ,
-it spins the model live and leaves the last frame on screen when you exit.
-Matching
+spins the mesh live and leaves the final frame on exit.
+Referenced
 .B .mtl
-material files and PNG textures
+material libraries and PNG textures
 .RB ( map_Kd )
-are picked up automatically when present.
+are loaded automatically when present.
 Also accepted as
 .BI \-\-obj= PATH\fR.
 .TP
 .BI \-t ", " \-\-template " TEMPLATE"
-Choose a preset layout:
+Select the output template:
 .B default
-(full info + color swatches) or
-.B mini
-(compact logo and shorter list).
+or
+.BR mini .
 Also accepted as
 .BI \-\-template= TEMPLATE\fR.
 .TP
 .BI \-\-modules " CSV"
-Choose which modules to show and in what order, separated by commas.
-Example:
-.BR os,kernel,shell,local-ip .
+Comma-separated list of modules to display, in order.
 Also accepted as
 .BI \-\-modules= CSV\fR.
 .TP
 .BI \-c ", " \-\-config " PATH"
-Load settings from a specific JSONC config file.
+Load configuration from
+.IR PATH .
 Also accepted as
 .BI \-\-config= PATH\fR.
 .TP
 .B \-\-no\-config
-Ignore any saved config file and use built-in defaults.
+Ignore the user configuration file and use built-in defaults.
 .TP
 .B \-\-perf
-Append the time in milliseconds taken to detect each module (e.g.
+Append per-module detection times in milliseconds (e.g.,
 .BR [0.12ms] ).
-Slow modules are highlighted in yellow (>= 10ms) or red (>= 50ms).
+Timings >= 10ms are highlighted in yellow; >= 50ms in red.
 .SH SPIN OPTIONS
 .TP
 .BI \-\-spin [= AXIS ]
-Turn the logo (or
+Animate the logo (or
 .B \-\-obj
-model) into a spinning animation in place.
+mesh) spinning in place.
 .I AXIS
-can be
+may be
 .BR x ,
 .BR y ,
 .B xy
 (default), or
 .B z
-(rotates flat like a wheel).
-Press any key to stop; when output is piped or redirected, animation is
-skipped automatically.
+(in-plane rotation).
+Skipped when stdout is not a TTY.
 .TP
 .BI \-\-spin\-speed " N"
-How fast the logo spins (0.05 to 20, default 1).
+Rotation speed multiplier (0.05 to 20, default 1).
 .TP
 .BI \-\-spin\-size " N"
-Zoom level of the spinning logo (0.5 to 5, default 1).
+Scale multiplier for the spinning logo (0.5 to 5, default 1).
 .TP
 .BI \-\-spin\-depth " N"
-Thickness of the 3D effect for ASCII logos (0.1 to 10; 0 picks automatically).
+Extrusion depth for ASCII logos (0.1 to 10; 0 selects automatically).
 .TP
 .BI \-\-spin\-height " N"
-Height of the spinning area in terminal rows (6 to 200; 0 fits automatically).
+Render height in terminal rows (6 to 200; 0 fits automatically).
 .TP
 .BI \-\-spin\-frames " N"
-Stop automatically after
+Exit after
 .I N
-frames (0 runs until you press a key).
+frames (0 runs until a key is pressed).
 .TP
 .BI \-\-spin\-fps " N"
-Animation smoothness in frames per second (1 to 120, default 30).
+Target frame rate in frames per second (1 to 120, default 30).
 .TP
 .BI \-\-spin\-light " DIR"
-Where the light shines from:
+Light direction:
 .BR top\-left " (default), " top ", " top\-right ", " left ", " front ", " right ", "
 .BR bottom\-left ", " bottom ", or " bottom\-right .
 .TP
 .BI \-\-spin\-shade " MODE"
-Drawing style for the spinning logo:
+Shading renderer:
 .BR auto " (default), " ascii ", " braille ", or " blocks .
+.B auto
+uses
 .B braille
-gives the sharpest edges (and is the default for
+for
 .B \-\-obj
-models),
-.B blocks
-uses solid/shaded block characters, and
+meshes.
 .B ascii
-uses plain characters from
+maps brightness onto the characters from
 .BR \-\-spin\-chars .
 .TP
 .BI \-\-spin\-chars " STR"
-Characters from darkest to brightest used when
-.B \-\-spin\-shade ascii
-is active.
+Character ramp from darkest to brightest for
+.BR "\-\-spin\-shade ascii" .
 Default:
 .BR .,\-~:;=!*#$@ .
 .PP
-While spinning,
+During animation,
 .BR uptime ,
 .BR memory ,
 and
 .B swap
-update once per second.
-Your terminal scrollback is kept intact; pressing a key (or Ctrl+C) cleanly
-restores the terminal and prints the normal static output (or keeps the final
-frame when using
+refresh once per second.
+Pressing any key or sending SIGINT restores the terminal and prints the static
+output (or keeps the final frame for
 .BR \-\-obj ).
 .SH TEMPLATES
 .TP
 .B default
-Full logo, color palette swatches, and all default modules:
+Full logo, ANSI color swatches, and modules:
 .BR os ,
 .BR host ,
 .BR kernel ,
@@ -198,7 +170,7 @@ and
 .BR local-ip .
 .TP
 .B mini
-Compact logo, no color swatches, and a short set of modules:
+Compact logo, no color swatches, and modules:
 .BR os ,
 .BR host ,
 .BR kernel ,
@@ -209,7 +181,7 @@ Compact logo, no color swatches, and a short set of modules:
 and
 .BR memory .
 .SH MODULES
-Available module names:
+Supported module names:
 .BR os ,
 .BR host ,
 .BR kernel ,
@@ -229,7 +201,7 @@ Available module names:
 and
 .BR local-ip .
 .PP
-Accepted shorthand aliases:
+Aliases:
 .BR pkgs
 .RB ( packages ),
 .BR dewm " / " wm/de
@@ -241,58 +213,71 @@ Accepted shorthand aliases:
 .BR ip " / " local_ip
 .RB ( local-ip ).
 .SH CUSTOM LOGOS
-If you pass a name to
+If
 .B \-l
-that is not built in,
+names a logo that is not built in,
 .B shitfetch
-looks for a plain-text file with that name (lowercased, with spaces and
-hyphens turned into underscores) in the ASCII logo directory:
-.IR /usr/local/share/shitfetch/ascii
-(or
-.IR /usr/share/shitfetch/ascii
-for system packages, or whatever you set in
+looks for a plain-text file of that name (lowercased, with spaces and hyphens
+replaced by underscores) in
+.IR /usr/local/share/shitfetch/ascii ,
+.IR /usr/share/shitfetch/ascii ,
+or the directory configured by
 .B asciiDir
-in your config).
+in
+.IR config.jsonc .
 .PP
-Inside a custom logo file you can color sections with
+Custom logo files may use
 .B $1
 through
 .B $9
-(palette slots), write
+for palette color slots,
 .B $$
-for a literal dollar sign, or embed raw ANSI escape codes directly.
-If the logo cannot be found,
+for a literal
+.BR $ ,
+or raw ANSI escape sequences.
+If no matching file is found,
 .B shitfetch
-falls back to your OS logo.
+falls back to the detected OS logo.
 .SH FILES
 .TP
 .B $XDG_CONFIG_HOME/shitfetch/config.jsonc
-Preferred user config file (all platforms when
+User configuration file when
 .B XDG_CONFIG_HOME
-is set).
+is set.
 .TP
 .B ~/.config/shitfetch/config.jsonc
-Default user config file on Linux and Android/Termux.
+Default user configuration file on Linux and Android (Termux).
 .TP
 .B %APPDATA%\\shitfetch\\config.jsonc
-Default user config file on Windows (falls back to
+Default user configuration file on Windows (falls back to
 .BR %USERPROFILE%\\.config\\shitfetch\\config.jsonc ).
 .TP
 .B $XDG_CACHE_HOME/shitfetch/ " or " ~/.cache/shitfetch/
-Local cache for package database counts
+Cache directory for package database counts
 .RB ( pkgs.cache )
-and preprocessed 3D models
+and preprocessed
+.B .obj
+meshes
 .RB ( obj_*.bin ).
-Entries are automatically refreshed whenever the underlying files change.
 .SH EXIT STATUS
 .TP
 .B 0
 Success.
 .TP
 .B 1
-Invalid option, broken config file, or unreadable
+Invalid option, configuration error, or unreadable
 .B \-\-obj
 file.
+.SH EXAMPLES
+.nf
+shitfetch
+shitfetch \-t mini
+shitfetch \-\-modules os,kernel,cpu,gpu,memory
+shitfetch \-l arch
+shitfetch \-l none
+shitfetch \-\-spin
+shitfetch \-\-obj model.obj \-\-spin
+.fi
 .SH SEE ALSO
 .BR shitfetch (5),
 .BR shitfetch (7)
