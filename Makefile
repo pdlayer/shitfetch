@@ -1,65 +1,52 @@
-include config.mk
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+DATADIR ?= $(PREFIX)/share
+MANDIR ?= $(DATADIR)/man
+DESTDIR ?=
 
-BUILD_DIR = build
-TARGET_NAME = shitfetch
-EXEEXT =
-ifeq ($(OS),Windows_NT)
-EXEEXT = .exe
-MKDIR_P = if not exist "$(BUILD_DIR)" mkdir "$(BUILD_DIR)"
-RM_RF_BUILD = if exist "$(BUILD_DIR)" rmdir /S /Q "$(BUILD_DIR)"
-else
-MKDIR_P = mkdir -p $(BUILD_DIR)
-RM_RF_BUILD = rm -rf $(BUILD_DIR)
+ZIG ?= zig
+OPTIMIZE ?= ReleaseSafe
+ZIG_FLAGS ?=
+ZIG_ENV ?=
+
+# Fall back to Zig's bundled musl when native libc detection fails (e.g. without GCC's crtbeginS.o).
+ifeq ($(filter clean uninstall,$(MAKECMDGOALS)),)
+ifeq ($(shell uname -s),Linux)
+ifneq ($(shell $(ZIG) libc >/dev/null 2>&1 && echo ok),ok)
+ZIG_FLAGS += -Dtarget=$(shell uname -m)-linux-musl
 endif
-TARGET = $(BUILD_DIR)/$(TARGET_NAME)$(EXEEXT)
-SHITFETCH_VERSION = $(shell sed -n 's/^#define SHITFETCH_VERSION "\([^"]*\)"/\1/p' sf.h)
+endif
+endif
+
+TARGET_NAME := shitfetch
+ZIG_OUT := zig-out/bin/$(TARGET_NAME)
+SHITFETCH_VERSION := 2.0.0
 DEB_RELEASE ?= 1
 DEB_VERSION ?= $(SHITFETCH_VERSION)-$(DEB_RELEASE)
-DEB_ARCH ?= $(shell dpkg --print-architecture)
-DEB_ROOT = $(BUILD_DIR)/deb/$(TARGET_NAME)
-DEB = $(TARGET_NAME)_$(DEB_VERSION)_$(DEB_ARCH).deb
-MAN1 = shitfetch.1
-MAN5 = shitfetch.5
-MAN7 = shitfetch.7
-OBJ = \
-	$(BUILD_DIR)/sf.o \
-	$(BUILD_DIR)/sfdetect.o \
-	$(BUILD_DIR)/sfdetectpkgs.o \
-	$(BUILD_DIR)/sfdetectrpm.o \
-	$(BUILD_DIR)/sfdetectgpu.o \
-	$(BUILD_DIR)/sfdetectdisk.o \
-	$(BUILD_DIR)/sfdetectdisplay.o \
-	$(BUILD_DIR)/sflogo.o \
-	$(BUILD_DIR)/sfrender.o \
-	$(BUILD_DIR)/sfconfig.o \
-	$(BUILD_DIR)/sfutil.o \
-	$(BUILD_DIR)/sfansi.o \
-	$(BUILD_DIR)/sfcolor.o \
-	$(BUILD_DIR)/sfobj.o \
-	$(BUILD_DIR)/sfspin.o
+DEB_ARCH ?= $(shell dpkg --print-architecture 2>/dev/null || uname -m)
+DEB_ROOT := build/deb/$(TARGET_NAME)
+DEB := $(TARGET_NAME)_$(DEB_VERSION)_$(DEB_ARCH).deb
+MAN1 := shitfetch.1
+MAN5 := shitfetch.5
+MAN7 := shitfetch.7
 
-CPPFLAGS += -DSHITFETCH_ASCII_DIR='"$(PREFIX)/share/shitfetch/ascii"'
-CFLAGS += -std=$(CSTD) -Wall -Wextra -Wpedantic -Wno-trigraphs -Wno-format-truncation -MMD -MP
+.PHONY: all build test check clean deb install uninstall
 
-.PHONY: all clean deb install uninstall
+all: build
 
-all: $(TARGET)
+build:
+	$(ZIG_ENV) $(ZIG) build -Doptimize=$(OPTIMIZE) -Dascii-dir="$(PREFIX)/share/shitfetch/ascii" $(ZIG_FLAGS)
 
-$(TARGET): $(OBJ) | $(BUILD_DIR)
-	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
+test:
+	$(ZIG_ENV) $(ZIG) build test -Doptimize=$(OPTIMIZE) $(ZIG_FLAGS)
 
-$(BUILD_DIR):
-	$(MKDIR_P)
-
-$(OBJ): $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-
--include $(OBJ:.o=.d)
+check:
+	$(ZIG_ENV) $(ZIG) build check $(ZIG_FLAGS)
 
 clean:
-	$(RM_RF_BUILD)
+	rm -rf zig-out .zig-cache build
 
-deb: $(TARGET)
+deb: build
 	rm -rf $(DEB_ROOT)
 	install -d $(DEB_ROOT)/DEBIAN
 	install -d $(DEB_ROOT)/usr/bin
@@ -70,7 +57,7 @@ deb: $(TARGET)
 	install -d $(DEB_ROOT)/usr/share/fish/vendor_completions.d
 	install -d $(DEB_ROOT)/usr/share/zsh/site-functions
 	install -d $(DEB_ROOT)/usr/share/licenses/$(TARGET_NAME)
-	install -m 755 $(TARGET) $(DEB_ROOT)/usr/bin/$(TARGET_NAME)
+	install -m 755 $(ZIG_OUT) $(DEB_ROOT)/usr/bin/$(TARGET_NAME)
 	gzip -cn $(MAN1) > $(DEB_ROOT)/usr/share/man/man1/$(MAN1).gz
 	gzip -cn $(MAN5) > $(DEB_ROOT)/usr/share/man/man5/$(MAN5).gz
 	gzip -cn $(MAN7) > $(DEB_ROOT)/usr/share/man/man7/$(MAN7).gz
@@ -85,23 +72,23 @@ deb: $(TARGET)
 		'Priority: optional' \
 		'Architecture: $(DEB_ARCH)' \
 		'Maintainer: pdlayer' \
-		'Depends: libc6, libdrm2' \
+		'Depends: libc6' \
 		'Description: minimal linux fetch' \
 		> $(DEB_ROOT)/DEBIAN/control
 	dpkg-deb --build --root-owner-group $(DEB_ROOT) $(DEB)
 
-install: $(TARGET)
-	install -d $(DESTDIR)$(PREFIX)/bin
-	install -d $(DESTDIR)$(PREFIX)/share/man/man1
-	install -d $(DESTDIR)$(PREFIX)/share/man/man5
-	install -d $(DESTDIR)$(PREFIX)/share/man/man7
-	install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET_NAME)
-	install -m 644 $(MAN1) $(DESTDIR)$(PREFIX)/share/man/man1/shitfetch.1
-	install -m 644 $(MAN5) $(DESTDIR)$(PREFIX)/share/man/man5/shitfetch.5
-	install -m 644 $(MAN7) $(DESTDIR)$(PREFIX)/share/man/man7/shitfetch.7
+install: build
+	install -d $(DESTDIR)$(BINDIR)
+	install -d $(DESTDIR)$(MANDIR)/man1
+	install -d $(DESTDIR)$(MANDIR)/man5
+	install -d $(DESTDIR)$(MANDIR)/man7
+	install -m 755 $(ZIG_OUT) $(DESTDIR)$(BINDIR)/$(TARGET_NAME)
+	install -m 644 $(MAN1) $(DESTDIR)$(MANDIR)/man1/shitfetch.1
+	install -m 644 $(MAN5) $(DESTDIR)$(MANDIR)/man5/shitfetch.5
+	install -m 644 $(MAN7) $(DESTDIR)$(MANDIR)/man7/shitfetch.7
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/$(TARGET_NAME)
-	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/shitfetch.1
-	rm -f $(DESTDIR)$(PREFIX)/share/man/man5/shitfetch.5
-	rm -f $(DESTDIR)$(PREFIX)/share/man/man7/shitfetch.7
+	rm -f $(DESTDIR)$(BINDIR)/$(TARGET_NAME)
+	rm -f $(DESTDIR)$(MANDIR)/man1/shitfetch.1
+	rm -f $(DESTDIR)$(MANDIR)/man5/shitfetch.5
+	rm -f $(DESTDIR)$(MANDIR)/man7/shitfetch.7

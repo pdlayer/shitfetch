@@ -1,8 +1,10 @@
 build/
 pkg/
 src/
+zig-out/
+.zig-cache/
+zig-pkg/
 *.o
 *.deb
 *.pkg.tar.zst
 *.tar.gz
-

@@ -11,18 +11,25 @@
       packages = forAllSystems (pkgs: rec {
         default = pkgs.stdenv.mkDerivation {
           pname = "shitfetch";
-          version = "0.1.0";
+          version = "2.0.0";
           src = ./.;
 
-          nativeBuildInputs = [ pkgs.pkg-config ];
-          buildInputs = [ pkgs.libdrm ];
+          nativeBuildInputs = [ pkgs.gnumake pkgs.zig ];
 
-          installFlags = [ "PREFIX=$(out)" ];
+          buildPhase = ''
+            runHook preBuild
+            export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache"
+            make PREFIX="$out"
+            runHook postBuild
+          '';
 
-          postInstall = ''
+          installPhase = ''
+            runHook preInstall
+            make install PREFIX="$out"
             install -Dm644 shitfetch.bash $out/share/bash-completion/completions/shitfetch
             install -Dm644 shitfetch.fish $out/share/fish/vendor_completions.d/shitfetch.fish
             install -Dm644 shitfetch.zsh $out/share/zsh/site-functions/_shitfetch
+            runHook postInstall
           '';
         };
       });
@@ -31,6 +38,12 @@
         default = {
           type = "app";
           program = "${self.packages.${pkgs.system}.default}/bin/shitfetch";
+        };
+      });
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          nativeBuildInputs = [ pkgs.gnumake pkgs.zig ];
         };
       });
     };

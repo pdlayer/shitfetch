@@ -1,22 +1,24 @@
 # shitfetch
 
-Minimal C11 system fetch tool for Linux, Android (Termux), and Windows.
+Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), and Windows.
 
 Reads OS, hardware, display, disk, and package information directly from local
-databases and system APIs. Supports built-in and custom ASCII logos, live
-spinning logos (`--spin`), and Wavefront `.obj` 3D models (`--obj`) with `.mtl`
-materials and PNG textures.
+databases and system APIs with zero C-header build dependencies. Supports
+built-in and custom ASCII logos, live spinning logos (`--spin`), and Wavefront
+`.obj` 3D models (`--obj`) with `.mtl` materials and optional PNG textures
+(loaded lazily via `dlopen` of `libpng`).
 
 ## Build & Install
 
 ### Linux
 
-Requires `clang` (default, or pass `CC=gcc`), `make`, `pkg-config`, and `libdrm`
-headers. `libpng` headers are optional (for PNG textures on `--obj` models).
+Requires `zig` (`0.17.1`). `make` is optional (wraps `zig build` and install targets).
 
 ```sh
 git clone https://github.com/pdlayer/shitfetch
 cd shitfetch
+zig build -Doptimize=ReleaseSafe
+# or via Makefile:
 make
 sudo make install
 ```
@@ -29,8 +31,7 @@ Packages:
 ### Android (Termux)
 
 ```sh
-pkg install clang make pkg-config libdrm
-# optional: pkg install libpng
+pkg install zig make
 
 git clone https://github.com/pdlayer/shitfetch
 cd shitfetch
@@ -40,15 +41,16 @@ make PREFIX="$PREFIX" install
 
 ### Windows
 
-Requires Visual Studio with the Desktop development with C++ workload. Run from
-a Command Prompt:
+Requires `zig` (`0.17.1`). Run from a Command Prompt:
 
 ```bat
+zig build -Doptimize=ReleaseSafe
+# or via build-cl.bat:
 build-cl.bat
 ```
 
-Output is written to `build\shitfetch.exe`. Optional arguments: `x64`, `x86`,
-`arm64`, `debug`, `clean`.
+Output is written to `zig-out\bin\shitfetch.exe`. Optional arguments to
+`build-cl.bat`: `x64`, `x86`, `arm64`, `debug`, `release`, `clean`.
 
 ## Usage
 

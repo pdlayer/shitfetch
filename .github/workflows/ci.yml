@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  fmt-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Check formatting
+        run: zig fmt --check .
+
+      - name: Fast semantic check
+        run: zig build check
+
+  linux:
+    needs: fmt-and-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Run unit tests (native Debug)
+        run: zig build test -Doptimize=Debug --summary all
+
+      - name: Run unit tests (native ReleaseSafe)
+        run: zig build test -Doptimize=ReleaseSafe --summary all
+
+      - name: Run unit tests (x86_64-linux-musl)
+        run: zig build test -Dtarget=x86_64-linux-musl --summary all
+
+      - name: Run unit tests (aarch64-linux-musl via QEMU)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          zig build test-bin -Dtarget=aarch64-linux-musl
+          qemu-aarch64 ./zig-out/bin/shitfetch-test
+
+      - name: Build static ReleaseSafe binaries (aarch64 + x86_64 musl)
+        run: |
+          zig build -Dtarget=aarch64-linux-musl -Doptimize=ReleaseSafe
+          file ./zig-out/bin/shitfetch | grep -qi static
+          qemu-aarch64 ./zig-out/bin/shitfetch --version
+          qemu-aarch64 ./zig-out/bin/shitfetch -l none
+          zig build -Dtarget=x86_64-linux-musl -Doptimize=ReleaseSafe
+
+      - name: Verify static linkage and smoke test
+        run: |
+          file ./zig-out/bin/shitfetch
+          file ./zig-out/bin/shitfetch | grep -qi static
+          ./zig-out/bin/shitfetch --version
+          ./zig-out/bin/shitfetch --help
+          ./zig-out/bin/shitfetch -l none
+          ./zig-out/bin/shitfetch -l arch -t mini
+
+  windows:
+    needs: fmt-and-check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Run unit tests (Debug)
+        run: zig build test -Doptimize=Debug --summary all
+
+      - name: Run unit tests (ReleaseSafe)
+        run: zig build test -Doptimize=ReleaseSafe --summary all
+
+      - name: Build ReleaseSafe binary
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Smoke test binary
+        run: |
+          .\zig-out\bin\shitfetch.exe --version
+          .\zig-out\bin\shitfetch.exe --help
+          .\zig-out\bin\shitfetch.exe -l none
+
+  cross-compile:
+    needs: fmt-and-check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-linux-gnu
+          - aarch64-linux-gnu
+          - x86_64-windows-gnu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Build ${{ matrix.target }}
+        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSafe
