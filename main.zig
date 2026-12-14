@@ -6,6 +6,7 @@ const util = @import("util.zig");
 const logo = @import("logo.zig");
 const render_mod = @import("render.zig");
 const detect = @import("detect.zig");
+const detect_git = @import("detect_git.zig");
 const spin = @import("spin.zig");
 
 const help_str =
@@ -17,6 +18,7 @@ const help_str =
     \\options:
     \\  -h, --help        show help
     \\  -v, --version     show version
+    \\  -g, --git [PATH]  show git/repository info (defaults to .)
     \\  -l, --logo NAME   set logo name (or none)
     \\      --obj PATH    render a Wavefront .obj 3D mesh as the logo
     \\  -t, --template    set template (default or mini)
@@ -305,6 +307,8 @@ pub fn main(init: std.process.Init) u8 {
     var explicit_config = false;
     var load_config = true;
     var perf_set = false;
+    var git_mode = false;
+    var git_path: ?[]const u8 = null;
 
     var i: usize = 1;
     while (i < args_list.len) : (i += 1) {
@@ -318,6 +322,20 @@ pub fn main(init: std.process.Init) u8 {
             const vs = std.fmt.bufPrint(&vbuf, "shitfetch {s}\n", .{build_options.version}) catch "";
             writeOut(vs);
             return 0;
+        }
+        if (std.mem.eql(u8, arg, "-g") or std.mem.eql(u8, arg, "--git")) {
+            git_mode = true;
+            if (i + 1 < args_list.len and args_list[i + 1].len > 0 and args_list[i + 1][0] != '-') {
+                i += 1;
+                git_path = args_list[i];
+            }
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "--git=")) {
+            git_mode = true;
+            const val = arg[6..];
+            if (val.len > 0) git_path = val;
+            continue;
         }
         if (std.mem.eql(u8, arg, "-l") or std.mem.eql(u8, arg, "--logo")) {
             if (i + 1 >= args_list.len) {
@@ -453,9 +471,18 @@ pub fn main(init: std.process.Init) u8 {
         }
     }
 
-    if (template_set) types.applyTemplate(settings, requested_template);
+    if (git_mode) settings.git.enabled = true;
+    if (git_path) |gp| types.copyZ(&settings.git.path, gp);
+    if (template_set) {
+        types.applyTemplate(settings, requested_template);
+        types.applyGitTemplate(settings, requested_template);
+    }
     if (requested_modules) |csv| {
-        if (!config.applyModulesCsv(gpa, settings, csv, &config_err)) {
+        const ok = if (settings.git.enabled)
+            config.applyGitModulesCsv(settings, csv, &config_err)
+        else
+            config.applyModulesCsv(gpa, settings, csv, &config_err);
+        if (!ok) {
             printErr("shitfetch: modules: {s}\n", .{types.cstrSlice(&config_err)});
             return 1;
         }
@@ -479,6 +506,58 @@ pub fn main(init: std.process.Init) u8 {
     if (spin_set.ramp) types.copyZ(&settings.spin.ramp, types.cstrSlice(&spin_cli.ramp));
     if (requested_obj) |op| types.copyZ(&settings.spin.obj_path, op);
     spin.clampSpin(&settings.spin);
+
+    if (settings.git.enabled) {
+        const git_data = detect_git.collectGitData(gpa, settings) catch {
+            writeErr("shitfetch: failed to inspect repository\n");
+            return 1;
+        };
+        defer git_data.deinit();
+
+        var key_color_buf: [32]u8 = @splat(0);
+        logo.logoMainColorEx(gpa, settings, git_data.primaryLangKey(), &key_color_buf, .lang);
+        const key_color = types.cstrSlice(&key_color_buf);
+
+        if (settings.spin.enabled and settings.show_logo) {
+            if (spin.spinRunGit(gpa, settings, git_data, key_color) and settings.spin.obj_path[0] != 0) {
+                return 0;
+            }
+        }
+
+        const info_lines = gpa.alloc(types.InfoLine, types.max_info_lines) catch {
+            writeErr("shitfetch: out of memory\n");
+            return 1;
+        };
+        defer gpa.free(info_lines);
+        const logo_lines = gpa.alloc(types.LogoLine, types.max_logo_lines) catch {
+            writeErr("shitfetch: out of memory\n");
+            return 1;
+        };
+        defer gpa.free(logo_lines);
+
+        const info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info_lines);
+        var logo_count: usize = 0;
+
+        if (settings.show_logo and settings.spin.obj_path[0] != 0) {
+            var obj_err: [256]u8 = @splat(0);
+            const total_rows = info_count +
+                (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
+                (if (settings.show_ansi) @as(usize, 3) else 0);
+            logo_count = spin.loadObjLogoEx(gpa, settings, git_data.primaryLangKey(), total_rows, logo_lines, &obj_err, .lang);
+            if (logo_count == 0) {
+                if (obj_err[0] != 0) printErr("shitfetch: obj: {s}\n", .{types.cstrSlice(&obj_err)});
+                return 1;
+            }
+        } else {
+            logo_count = logo.loadLogoEx(gpa, settings, git_data.primaryLangKey(), logo_lines, .lang);
+        }
+
+        render_mod.renderWithHeader(settings, logo_lines[0..logo_count], info_lines[0..info_count], key_color, .{
+            .left = git_data.repoName(),
+            .right = git_data.branchName(),
+        });
+        return 0;
+    }
 
     const data = gpa.create(types.Data) catch {
         writeErr("shitfetch: out of memory\n");
@@ -537,6 +616,7 @@ test {
     _ = @import("util.zig");
     _ = @import("ascii.zig");
     _ = @import("mini_ascii.zig");
+    _ = @import("lang_ascii.zig");
     _ = @import("logo.zig");
     _ = @import("detect_rpm.zig");
     _ = @import("render.zig");
@@ -546,6 +626,10 @@ test {
     _ = @import("detect_display.zig");
     _ = @import("detect_pkgs.zig");
     _ = @import("detect.zig");
+    _ = @import("git_store.zig");
+    _ = @import("git_scan.zig");
+    _ = @import("git_detect.zig");
+    _ = @import("detect_git.zig");
     _ = @import("obj.zig");
     _ = @import("spin.zig");
 }

@@ -106,6 +106,31 @@ in the same directory and rebuilt when the source file changes.
 The
 .B .obj
 loader enforces file type, size, geometry, and texture limits.
+.SH REPOSITORY MODE (-g)
+With
+.BR \-g " / " \-\-git ,
+.B shitfetch
+inspects repositories directly in Zig without invoking the
+.B git
+executable.
+It reads
+.BR HEAD ,
+loose and packed refs,
+.BR .git/config ,
+loose objects, packfiles v2 (including
+.B OFS_DELTA
+and
+.BR REF_DELTA ),
+and
+.B .git/index
+(v2\-v4), computes pending line diffs via Myers diff, and walks the repository
+respecting
+.B .gitignore
+rules to separate code, comment, and blank lines.
+Directories without
+.B .git
+still display project name, languages, LOC, size, build tools, dependencies,
+and license.
 .SH ACKNOWLEDGEMENTS
 .B shitfetch
 includes ASCII artwork derived from or adapted from artwork used by

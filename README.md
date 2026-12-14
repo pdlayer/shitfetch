@@ -4,9 +4,11 @@ Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), and Windows.
 
 Reads OS, hardware, display, disk, and package information directly from local
 databases and system APIs with zero C-header build dependencies. Supports
-built-in and custom ASCII logos, live spinning logos (`--spin`), and Wavefront
+built-in and custom ASCII logos, live spinning logos (`--spin`), Wavefront
 `.obj` 3D models (`--obj`) with `.mtl` materials and optional PNG textures
-(loaded lazily via `dlopen` of `libpng`).
+(loaded lazily via `dlopen` of `libpng`), and a pure-Zig git/repository fetch
+mode (`-g` / `--git`) that inspects `.git`, packfiles, `.gitignore`, code/comment
+LOC, dependencies, and licenses without spawning `git`.
 
 ## Build & Install
 
@@ -60,6 +62,10 @@ shitfetch -t mini
 shitfetch --modules os,kernel,cpu,gpu,memory,disk
 shitfetch -l arch
 shitfetch -l none
+shitfetch -g
+shitfetch -g /path/to/repo
+shitfetch -g -t mini
+shitfetch -g --spin
 shitfetch --spin
 shitfetch --spin=y --spin-shade=braille --spin-speed=1.5
 shitfetch --obj model.obj
@@ -91,6 +97,14 @@ The format is strict JSONC (`//` and `/* ... */` comments allowed):
   "disk": {
     "all": true,
     "showFs": true
+  },
+  "git": {
+    "maxCommits": 5000,
+    "maxAuthors": 3,
+    "maxLanguages": 5,
+    "maxDeps": 10,
+    "barWidth": 30,
+    "locBreakdown": true
   },
   "spin": {
     "enabled": false,

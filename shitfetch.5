@@ -80,6 +80,11 @@ Array of objects. Explicit line-by-line layout specification.
 Object. Controls which mounts are displayed and whether filesystem types are
 shown.
 .TP
+.B git
+Object. Configures
+.B \-g
+(repository) mode.
+.TP
 .B spin
 Object. Configuration for logo spin animation.
 .SH COLORS
@@ -242,6 +247,46 @@ flags:
 .BR fps " (1\-120), "
 and
 .BR chars " (non-empty string)."
+.SH GIT
+Supported keys inside
+.BR git :
+.TP
+.B modules
+Array of strings. Ordered list of git modules to display in
+.B \-g
+mode.
+.TP
+.B maxCommits
+Integer (1\-1000000). Maximum commits walked for history/author stats (default
+.BR 5000 ).
+.TP
+.B maxAuthors
+Integer (1\-50). Maximum top authors displayed (default
+.BR 3 ).
+.TP
+.B maxLanguages
+Integer (1\-20). Maximum languages shown in the bar and legend (default
+.BR 5 ).
+.TP
+.B maxDeps
+Integer (1\-100). Maximum dependencies/frameworks displayed (default
+.BR 10 ).
+.TP
+.B barWidth
+Integer (5\-80). Width in blocks of the language bar (default
+.BR 30 ).
+.TP
+.B locBreakdown
+Boolean. Show
+.I (comments, blanks)
+next to code LOC (default
+.BR true
+in
+.B default
+template,
+.BR false
+in
+.BR mini ).
 .SH CUSTOM LOGOS
 Custom logo files in
 .B asciiDir

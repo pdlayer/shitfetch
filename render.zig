@@ -2,6 +2,9 @@ const std = @import("std");
 const types = @import("types.zig");
 const color = @import("color.zig");
 const util = @import("util.zig");
+const detect_git = @import("detect_git.zig");
+const git_scan = @import("git_scan.zig");
+const git_store = @import("git_store.zig");
 
 fn formatValue(out: []u8, value: []const u8, value_color: []const u8) void {
     if (out.len == 0) return;
@@ -418,6 +421,463 @@ pub fn buildInfoLines(
     return count;
 }
 
+fn gitModuleKey(m: types.GitModule) []const u8 {
+    return switch (m) {
+        .project => "project",
+        .version => "version",
+        .created => "created",
+        .updated => "updated",
+        .languages => "languages",
+        .deps => "deps",
+        .build => "build",
+        .ci => "ci",
+        .docker => "docker",
+        .python => "python",
+        .authors => "authors",
+        .pending => "pending",
+        .contributors => "contributors",
+        .repo => "repo",
+        .commits => "commits",
+        .loc => "loc",
+        .size => "size",
+        .license => "license",
+    };
+}
+
+fn plural(n: anytype, singular: []const u8, plur: []const u8) []const u8 {
+    return if (n == 1) singular else plur;
+}
+
+fn formatRelativeAge(ts: i64, now_ts: i64, capped: bool, out: []u8) []const u8 {
+    const diff = if (now_ts > ts) now_ts - ts else 0;
+    const mins = @divFloor(diff, 60);
+    const hours = @divFloor(diff, 3600);
+    const days = @divFloor(diff, 86400);
+    const prefix: []const u8 = if (capped) "> " else "";
+
+    if (days >= 365) {
+        const y = @divFloor(days, 365);
+        return types.bufPrintZ(out, "{s}{d} {s} ago", .{ prefix, y, plural(y, "year", "years") });
+    } else if (days >= 30) {
+        const m = @divFloor(days, 30);
+        return types.bufPrintZ(out, "{s}{d} {s} ago", .{ prefix, m, plural(m, "month", "months") });
+    } else if (days > 0) {
+        return types.bufPrintZ(out, "{s}{d} {s} ago", .{ prefix, days, plural(days, "day", "days") });
+    } else if (hours > 0) {
+        return types.bufPrintZ(out, "{s}{d} {s} ago", .{ prefix, hours, plural(hours, "hour", "hours") });
+    } else if (mins > 0) {
+        return types.bufPrintZ(out, "{s}{d} {s} ago", .{ prefix, mins, plural(mins, "min", "mins") });
+    }
+    return types.bufPrintZ(out, "{s}just now", .{prefix});
+}
+
+fn formatHumanBytes(bytes: u64, files: usize, out: []u8) []const u8 {
+    const f: f64 = @floatFromInt(bytes);
+    const fl = plural(files, "file", "files");
+    if (bytes >= 1024 * 1024 * 1024) {
+        return types.bufPrintZ(out, "{d:.1} GiB ({d} {s})", .{ f / (1024.0 * 1024.0 * 1024.0), files, fl });
+    } else if (bytes >= 1024 * 1024) {
+        return types.bufPrintZ(out, "{d:.1} MiB ({d} {s})", .{ f / (1024.0 * 1024.0), files, fl });
+    } else if (bytes >= 1024) {
+        return types.bufPrintZ(out, "{d:.1} KiB ({d} {s})", .{ f / 1024.0, files, fl });
+    }
+    return types.bufPrintZ(out, "{d} B ({d} {s})", .{ bytes, files, fl });
+}
+
+fn addRawContinuationLine(lines: []types.InfoLine, count: *usize, pad_len: usize, body: []const u8) void {
+    if (count.* >= lines.len) return;
+    var dst = &lines[count.*].text;
+    var w: std.Io.Writer = .fixed(dst[0 .. dst.len - 1]);
+    var i: usize = 0;
+    while (i < pad_len) : (i += 1) w.writeByte(' ') catch break;
+    w.writeAll(body) catch {};
+    dst[w.buffered().len] = 0;
+    count.* += 1;
+}
+
+fn buildDisplayLanguages(langs: []const git_scan.LangStat, max_langs_in: u32, out: *[20]git_scan.LangStat) usize {
+    if (langs.len == 0 or max_langs_in == 0) return 0;
+    const max_langs: usize = @min(@as(usize, max_langs_in), out.len);
+    if (langs.len <= max_langs) {
+        @memcpy(out[0..langs.len], langs);
+        return langs.len;
+    }
+    if (max_langs == 1) {
+        out[0] = langs[0];
+        return 1;
+    }
+    const head = max_langs - 1;
+    @memcpy(out[0..head], langs[0..head]);
+    var other = git_scan.LangStat{
+        .name = "Other",
+        .logo_key = "git",
+        .kind = .data,
+        .chip_rgb = .{ 128, 128, 128 },
+        .code = 0,
+        .comments = 0,
+        .blanks = 0,
+        .files = 0,
+        .bytes = 0,
+        .percentage = 0.0,
+    };
+    for (langs[head..]) |l| {
+        other.code += l.code;
+        other.comments += l.comments;
+        other.blanks += l.blanks;
+        other.files += l.files;
+        other.bytes += l.bytes;
+        other.percentage += l.percentage;
+    }
+    out[head] = other;
+    return max_langs;
+}
+
+fn addLanguageBarLines(
+    settings: *const types.Settings,
+    lines: []types.InfoLine,
+    count: *usize,
+    key_color: []const u8,
+    separator: []const u8,
+    value_color: []const u8,
+    data: *const detect_git.GitData,
+    perf_ms: f64,
+) void {
+    const langs = data.scan.display_langs;
+    if (langs.len == 0) return;
+
+    var shown_buf: [20]git_scan.LangStat = undefined;
+    const shown_len = buildDisplayLanguages(langs, settings.git.max_languages, &shown_buf);
+    const shown = shown_buf[0..shown_len];
+    const bar_w: usize = @intCast(settings.git.bar_width);
+
+    var cells: [20]usize = @splat(0);
+    var rem: [20]f64 = @splat(0.0);
+    var used_cells: usize = 0;
+    for (shown, 0..) |lang, i| {
+        const exact = (lang.percentage / 100.0) * @as(f64, @floatFromInt(bar_w));
+        const base: usize = @intFromFloat(@floor(exact));
+        cells[i] = base;
+        rem[i] = exact - @as(f64, @floatFromInt(base));
+        used_cells += base;
+    }
+    while (used_cells < bar_w and shown.len > 0) {
+        var best_i: usize = 0;
+        var best_r: f64 = -1.0;
+        for (0..shown.len) |i| {
+            if (rem[i] > best_r) {
+                best_r = rem[i];
+                best_i = i;
+            }
+        }
+        cells[best_i] += 1;
+        rem[best_i] = -1.0;
+        used_cells += 1;
+    }
+
+    var bar_buf: [1024]u8 = undefined;
+    var bw: std.Io.Writer = .fixed(bar_buf[0 .. bar_buf.len - 1]);
+    var filled: usize = 0;
+    for (shown, 0..) |lang, i| {
+        const seg_w = @min(cells[i], bar_w -| filled);
+        if (seg_w == 0) continue;
+
+        bw.print("\x1b[38;2;{d};{d};{d}m", .{ lang.chip_rgb[0], lang.chip_rgb[1], lang.chip_rgb[2] }) catch break;
+        for (0..seg_w) |_| bw.writeAll("█") catch break;
+        filled += seg_w;
+        if (filled >= bar_w) break;
+    }
+    if (filled < bar_w) {
+        bw.writeAll("\x1b[90m") catch {};
+        while (filled < bar_w) : (filled += 1) bw.writeAll("█") catch break;
+    }
+    bw.writeAll("\x1b[0m") catch {};
+    const bar_slice = bw.buffered();
+
+    addLine(lines, count, key_color, separator, value_color, "languages", bar_slice, null, settings.show_perf, perf_ms);
+
+    const pad_len = "languages".len + separator.len;
+    const max_wrap: usize = 58;
+    var line_buf: [1024]u8 = undefined;
+    var lw: std.Io.Writer = .fixed(line_buf[0 .. line_buf.len - 1]);
+    var vis_len: usize = 0;
+
+    for (shown) |lang| {
+        var vis_seg_buf: [64]u8 = undefined;
+        const vis_seg = std.fmt.bufPrint(&vis_seg_buf, "● {s} ({d:.1}%)", .{ lang.name, lang.percentage }) catch continue;
+        const seg_vis_len = vis_seg.len - 2; // '●' is 3 UTF-8 bytes, 1 display cell
+        const need_comma = vis_len > 0;
+        const add_vis = seg_vis_len + (if (need_comma) @as(usize, 2) else 0);
+
+        if (vis_len > 0 and vis_len + add_vis > max_wrap) {
+            lw.writeAll("\x1b[0m") catch {};
+            addRawContinuationLine(lines, count, pad_len, lw.buffered());
+            lw = .fixed(line_buf[0 .. line_buf.len - 1]);
+            vis_len = 0;
+        }
+        if (vis_len > 0) {
+            lw.writeAll(", ") catch {};
+            vis_len += 2;
+        }
+        lw.print("\x1b[38;2;{d};{d};{d}m●\x1b[{s}m {s} ({d:.1}%)", .{
+            lang.chip_rgb[0],
+            lang.chip_rgb[1],
+            lang.chip_rgb[2],
+            value_color,
+            lang.name,
+            lang.percentage,
+        }) catch {};
+        vis_len += seg_vis_len;
+    }
+    if (vis_len > 0) {
+        lw.writeAll("\x1b[0m") catch {};
+        addRawContinuationLine(lines, count, pad_len, lw.buffered());
+    }
+}
+
+fn addWrappedItemsLine(
+    lines: []types.InfoLine,
+    count: *usize,
+    key_color: []const u8,
+    separator: []const u8,
+    value_color: []const u8,
+    key: []const u8,
+    items: []const []const u8,
+    show_perf: bool,
+    perf_ms: f64,
+) void {
+    if (items.len == 0) return;
+    const max_wrap: usize = 56;
+    const pad_len = key.len + separator.len;
+
+    var buf: [1024]u8 = undefined;
+    var w: std.Io.Writer = .fixed(buf[0 .. buf.len - 1]);
+    var first_line = true;
+    var vis_len: usize = 0;
+
+    for (items) |item| {
+        const add_vis = item.len + (if (vis_len > 0) @as(usize, 2) else 0);
+        if (vis_len > 0 and vis_len + add_vis > max_wrap) {
+            if (first_line) {
+                addLine(lines, count, key_color, separator, value_color, key, w.buffered(), null, show_perf, perf_ms);
+                first_line = false;
+            } else {
+                var colored: [1024]u8 = undefined;
+                const s = types.bufPrintZ(&colored, "\x1b[{s}m{s}\x1b[0m", .{ value_color, w.buffered() });
+                addRawContinuationLine(lines, count, pad_len, s);
+            }
+            w = .fixed(buf[0 .. buf.len - 1]);
+            vis_len = 0;
+        }
+        if (vis_len > 0) {
+            w.writeAll(", ") catch {};
+            vis_len += 2;
+        }
+        w.writeAll(item) catch {};
+        vis_len += item.len;
+    }
+    if (vis_len > 0) {
+        if (first_line) {
+            addLine(lines, count, key_color, separator, value_color, key, w.buffered(), null, show_perf, perf_ms);
+        } else {
+            var colored: [1024]u8 = undefined;
+            const s = types.bufPrintZ(&colored, "\x1b[{s}m{s}\x1b[0m", .{ value_color, w.buffered() });
+            addRawContinuationLine(lines, count, pad_len, s);
+        }
+    }
+}
+
+pub fn buildGitInfoLines(
+    settings: *const types.Settings,
+    key_color_in: []const u8,
+    data: *const detect_git.GitData,
+    lines: []types.InfoLine,
+) usize {
+    var count: usize = 0;
+    var fallback_key_color: [16]u8 = undefined;
+    var fallback_value_color: [16]u8 = undefined;
+    var key_color_resolved: [32]u8 = undefined;
+    var value_color_resolved: [32]u8 = undefined;
+
+    const base_key_color = if (key_color_in.len == 0)
+        types.bufPrintZ(&fallback_key_color, "{d}", .{settings.key_color})
+    else
+        key_color_in;
+
+    const key_spec = types.cstrSlice(&settings.key_color_spec);
+    const effective_key_color = if (key_spec.len > 0 and color.resolve(key_spec, base_key_color, &key_color_resolved))
+        types.cstrSlice(&key_color_resolved)
+    else
+        base_key_color;
+
+    const val_spec = types.cstrSlice(&settings.value_color_spec);
+    const effective_value_color = if (val_spec.len > 0 and color.resolve(val_spec, base_key_color, &value_color_resolved))
+        types.cstrSlice(&value_color_resolved)
+    else
+        types.bufPrintZ(&fallback_value_color, "{d}", .{settings.value_color});
+
+    const sep_raw = types.cstrSlice(&settings.separator);
+    const entry_separator = if (sep_raw.len > 0) sep_raw else ": ";
+    const now_ts = git_store.nowUnixSeconds();
+
+    for (0..settings.git.module_count) |i| {
+        const mod = settings.git.module_order[i];
+        const mod_idx: usize = @intCast(@backingInt(mod));
+        if (!settings.git.module_enabled[mod_idx]) continue;
+
+        const key = gitModuleKey(mod);
+        const perf_ms = data.module_time_ms[mod_idx];
+        var val_buf: [512]u8 = undefined;
+
+        switch (mod) {
+            .project => {
+                const v = if (data.repo) |*r|
+                    types.bufPrintZ(&val_buf, "{s} ({d} {s}, {d} {s})", .{
+                        data.repo_name,
+                        r.branches_count,
+                        plural(r.branches_count, "branch", "branches"),
+                        r.tags_count,
+                        plural(r.tags_count, "tag", "tags"),
+                    })
+                else
+                    types.bufPrintZ(&val_buf, "{s}", .{data.repo_name});
+                addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+            },
+            .version => {
+                if (data.repo) |*r| {
+                    if (r.version) |ver| {
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, ver, null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .created => {
+                if (data.repo) |*r| {
+                    if (r.created_at) |ts| {
+                        const v = formatRelativeAge(ts, now_ts, r.commits_capped, &val_buf);
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .updated => {
+                if (data.repo) |*r| {
+                    if (r.last_change) |ts| {
+                        const v = formatRelativeAge(ts, now_ts, false, &val_buf);
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .languages => {
+                addLanguageBarLines(settings, lines, &count, effective_key_color, entry_separator, effective_value_color, data, perf_ms);
+            },
+            .deps => {
+                if (data.features.deps.len > 0) {
+                    var slice_buf: [100][]const u8 = undefined;
+                    const n = @min(data.features.deps.len, slice_buf.len);
+                    for (0..n) |k| slice_buf[k] = data.features.deps[k];
+                    addWrappedItemsLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, slice_buf[0..n], settings.show_perf, perf_ms);
+                }
+            },
+            .build => {
+                if (data.features.build_tools.len > 0) {
+                    var w: std.Io.Writer = .fixed(val_buf[0 .. val_buf.len - 1]);
+                    for (data.features.build_tools, 0..) |bt, k| {
+                        if (k > 0) w.writeAll(", ") catch break;
+                        w.writeAll(bt) catch break;
+                    }
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, w.buffered(), null, settings.show_perf, perf_ms);
+                }
+            },
+            .ci => {
+                if (data.features.ci_cd.len > 0) {
+                    var w: std.Io.Writer = .fixed(val_buf[0 .. val_buf.len - 1]);
+                    for (data.features.ci_cd, 0..) |ci, k| {
+                        if (k > 0) w.writeAll(", ") catch break;
+                        w.writeAll(ci) catch break;
+                    }
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, w.buffered(), null, settings.show_perf, perf_ms);
+                }
+            },
+            .docker => {
+                if (data.features.containerized) {
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, "\x1b[32mYes\x1b[0m", null, settings.show_perf, perf_ms);
+                }
+            },
+            .python => {
+                if (data.features.python_env) |py| {
+                    const v = types.bufPrintZ(&val_buf, "\x1b[32m{s}\x1b[0m", .{py});
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                }
+            },
+            .authors => {
+                if (data.repo) |*r| {
+                    if (r.authors.len > 0) {
+                        var w: std.Io.Writer = .fixed(val_buf[0 .. val_buf.len - 1]);
+                        for (r.authors, 0..) |a, k| {
+                            if (k > 0) w.writeAll(", ") catch break;
+                            w.print("{s} ({d:.1}%)", .{ a.name, a.percentage }) catch break;
+                        }
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, w.buffered(), null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .pending => {
+                if (data.is_git) {
+                    const add_col: []const u8 = if (data.pending.added > 0) "32" else "90";
+                    const rem_col: []const u8 = if (data.pending.removed > 0) "31" else "90";
+                    const v = types.bufPrintZ(&val_buf, "\x1b[{s}m+{d}\x1b[0m \x1b[{s}m-{d}\x1b[0m", .{
+                        add_col, data.pending.added, rem_col, data.pending.removed,
+                    });
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                }
+            },
+            .contributors => {
+                if (data.repo) |*r| {
+                    if (r.contributors_count > 0) {
+                        const v = types.bufPrintZ(&val_buf, "{d}", .{r.contributors_count});
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .repo => {
+                if (data.repo) |*r| {
+                    if (r.repo_url) |url| {
+                        addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, url, null, settings.show_perf, perf_ms);
+                    }
+                }
+            },
+            .commits => {
+                if (data.repo) |*r| {
+                    const suffix: []const u8 = if (r.commits_capped) "+" else "";
+                    const v = types.bufPrintZ(&val_buf, "{d}{s}", .{ r.commits_count, suffix });
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+                }
+            },
+            .loc => {
+                const v = if (settings.git.loc_breakdown)
+                    types.bufPrintZ(&val_buf, "{d} ({d} {s}, {d} {s})", .{
+                        data.scan.total_code,
+                        data.scan.total_comments,
+                        plural(data.scan.total_comments, "comment", "comments"),
+                        data.scan.total_blanks,
+                        plural(data.scan.total_blanks, "blank", "blanks"),
+                    })
+                else
+                    types.bufPrintZ(&val_buf, "{d}", .{data.scan.total_code});
+                addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+            },
+            .size => {
+                const v = formatHumanBytes(data.scan.total_size, data.scan.total_files, &val_buf);
+                addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, v, null, settings.show_perf, perf_ms);
+            },
+            .license => {
+                if (data.features.license) |lic| {
+                    addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, lic, null, settings.show_perf, perf_ms);
+                }
+            },
+        }
+    }
+    return count;
+}
+
 const StdoutBuf = struct {
     buf: [16384]u8 = undefined,
     pos: usize = 0,
@@ -469,6 +929,22 @@ pub fn render(
     info_lines: []const types.InfoLine,
     key_color_in: []const u8,
 ) void {
+    var id_user: [128]u8 = undefined;
+    var id_host: [128]u8 = undefined;
+    util.identity(&id_user, &id_host);
+    renderWithHeader(settings, logo_lines, info_lines, key_color_in, .{
+        .left = types.cstrSlice(&id_user),
+        .right = types.cstrSlice(&id_host),
+    });
+}
+
+pub fn renderWithHeader(
+    settings: *const types.Settings,
+    logo_lines: []const types.LogoLine,
+    info_lines: []const types.InfoLine,
+    key_color_in: []const u8,
+    header: types.HeaderPair,
+) void {
     var out = StdoutBuf{};
     defer out.flush();
 
@@ -478,10 +954,12 @@ pub fn render(
     }
 
     var has_colors_entry = false;
-    for (0..settings.entry_count) |i| {
-        if (settings.entries[i].kind == .colors and settings.entries[i].enabled) {
-            has_colors_entry = true;
-            break;
+    if (!settings.git.enabled) {
+        for (0..settings.entry_count) |i| {
+            if (settings.entries[i].kind == .colors and settings.entries[i].enabled) {
+                has_colors_entry = true;
+                break;
+            }
         }
     }
 
@@ -506,13 +984,8 @@ pub fn render(
     else
         "38;5;244";
 
-    var id_user: [128]u8 = undefined;
-    var id_host: [128]u8 = undefined;
-    util.identity(&id_user, &id_host);
-    const user_s = types.cstrSlice(&id_user);
-    const host_s = types.cstrSlice(&id_host);
-
-    const dash_len = @min(user_s.len + 1 + host_s.len, 255);
+    const raw_dash_len = if (header.right.len > 0) header.left.len + 1 + header.right.len else header.left.len;
+    const dash_len = @min(raw_dash_len, 255);
     var dash: [256]u8 = undefined;
     @memset(dash[0..dash_len], '-');
     const dash_s = dash[0..dash_len];
@@ -532,14 +1005,22 @@ pub fn render(
             const pad = if (max_logo > logo_lines[logo_row].visible_len) max_logo - logo_lines[logo_row].visible_len else 0;
             out.writeSpaces(pad + 2);
             if (i == 0) {
-                out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, user_s, host_s });
+                if (header.right.len > 0) {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, header.left, header.right });
+                } else {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, header.left });
+                }
             } else {
                 out.print("\x1b[{s}m{s}\x1b[0m", .{ effective_border_color, dash_s });
             }
         } else if (settings.show_header and !has_logo and i < header_rows and (settings.template != .mini or i == 0)) {
             if (logo_lines.len > 0) out.writeSpaces(max_logo + 2);
             if (i == 0) {
-                out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, user_s, host_s });
+                if (header.right.len > 0) {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, header.left, header.right });
+                } else {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, header.left });
+                }
             } else {
                 out.print("\x1b[{s}m{s}\x1b[0m", .{ effective_border_color, dash_s });
             }
@@ -573,4 +1054,53 @@ test "formatValue colors percentage tokens by threshold" {
 
     formatValue(&out, "(%{85})", "39");
     try std.testing.expectEqualStrings("(\x1b[31m85%\x1b[39m)", types.cstrSlice(&out));
+}
+
+test "formatRelativeAge and formatHumanBytes handle singular and plural grammar" {
+    var out: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("1 year ago", formatRelativeAge(0, 365 * 86400, false, &out));
+    try std.testing.expectEqualStrings("2 years ago", formatRelativeAge(0, 730 * 86400, false, &out));
+    try std.testing.expectEqualStrings("1 month ago", formatRelativeAge(0, 30 * 86400, false, &out));
+    try std.testing.expectEqualStrings("1 day ago", formatRelativeAge(0, 86400, false, &out));
+    try std.testing.expectEqualStrings("1 hour ago", formatRelativeAge(0, 3600, false, &out));
+    try std.testing.expectEqualStrings("1 min ago", formatRelativeAge(0, 60, false, &out));
+
+    try std.testing.expectEqualStrings("512 B (1 file)", formatHumanBytes(512, 1, &out));
+    try std.testing.expectEqualStrings("2.0 KiB (2 files)", formatHumanBytes(2048, 2, &out));
+}
+
+test "buildDisplayLanguages folds tail into Other so percentages sum to 100" {
+    const mk = struct {
+        fn lang(name: []const u8, pct: f64) git_scan.LangStat {
+            return .{
+                .name = name,
+                .logo_key = "git",
+                .kind = .programming,
+                .chip_rgb = .{ 100, 100, 100 },
+                .code = 10,
+                .comments = 0,
+                .blanks = 0,
+                .files = 1,
+                .bytes = 100,
+                .percentage = pct,
+            };
+        }
+    };
+    const input = [_]git_scan.LangStat{
+        mk.lang("Zig", 97.0),
+        mk.lang("Bash", 0.5),
+        mk.lang("Makefile", 0.5),
+        mk.lang("Nix", 0.2),
+        mk.lang("Zsh", 0.1),
+        mk.lang("Fish", 0.1),
+        mk.lang("Other", 1.6),
+    };
+    var out: [20]git_scan.LangStat = undefined;
+    const n = buildDisplayLanguages(&input, 5, &out);
+    try std.testing.expectEqual(@as(usize, 5), n);
+    try std.testing.expectEqualStrings("Other", out[4].name);
+    var sum: f64 = 0.0;
+    for (out[0..n]) |l| sum += l.percentage;
+    try std.testing.expectApproxEqAbs(@as(f64, 100.0), sum, 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.8), out[4].percentage, 1e-6);
 }

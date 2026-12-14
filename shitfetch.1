@@ -24,6 +24,22 @@ Show command-line help and exit.
 .B \-v, \-\-version
 Show the program version and exit.
 .TP
+.BI \-g ", " \-\-git " [PATH]"
+Enable git/repository fetch mode for
+.I PATH
+(defaults to the current directory
+.BR . ).
+Inspects
+.B .git
+metadata, packfiles, language LOC breakdown, dependencies, CI/CD, and license
+in pure Zig without spawning
+.BR git .
+Falls back gracefully when
+.I PATH
+is not inside a git repository.
+Also accepted as
+.BI \-\-git= PATH\fR.
+.TP
 .BI \-l ", " \-\-logo " NAME"
 Select a logo by name.
 Use
@@ -212,6 +228,34 @@ Aliases:
 .RB ( locale ),
 .BR ip " / " local_ip
 .RB ( local-ip ).
+.PP
+In
+.B \-g
+(git) mode, supported module names are:
+.BR project ,
+.BR version ,
+.BR created ,
+.BR updated " (" last-change ),
+.BR languages " (" langs ),
+.BR deps " (" frameworks ),
+.BR build " (" pkg-manager ),
+.BR ci " (" ci-cd ),
+.BR docker ,
+.BR python " (" python-env ),
+.BR authors ,
+.BR pending ,
+.BR contributors ,
+.BR repo ,
+.BR commits ,
+.BR loc ,
+.BR size ,
+and
+.BR license .
+In
+.B \-g
+mode,
+.B \-l
+checks built-in language logos first before custom files and OS logos.
 .SH CUSTOM LOGOS
 If
 .B \-l
@@ -275,6 +319,8 @@ shitfetch \-t mini
 shitfetch \-\-modules os,kernel,cpu,gpu,memory
 shitfetch \-l arch
 shitfetch \-l none
+shitfetch \-g
+shitfetch \-g /path/to/repo \-t mini
 shitfetch \-\-spin
 shitfetch \-\-obj model.obj \-\-spin
 .fi

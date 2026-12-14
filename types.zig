@@ -43,6 +43,34 @@ pub const Module = enum(c_int) {
     pub const count = 17;
 };
 
+pub const GitModule = enum(c_int) {
+    project = 0,
+    version = 1,
+    created = 2,
+    updated = 3,
+    languages = 4,
+    deps = 5,
+    build = 6,
+    ci = 7,
+    docker = 8,
+    python = 9,
+    authors = 10,
+    pending = 11,
+    contributors = 12,
+    repo = 13,
+    commits = 14,
+    loc = 15,
+    size = 16,
+    license = 17,
+
+    pub const count = 18;
+};
+
+pub const HeaderPair = struct {
+    left: []const u8,
+    right: []const u8,
+};
+
 pub const Template = enum(c_int) {
     default = 0,
     mini = 1,
@@ -136,6 +164,22 @@ pub const ModuleEntry = extern struct {
     text: [256]u8,
 };
 
+pub const GitSettings = extern struct {
+    enabled: bool,
+    path: [max_path]u8,
+    max_commits: u32,
+    max_authors: u32,
+    max_languages: u32,
+    max_deps: u32,
+    bar_width: u32,
+    loc_breakdown: bool,
+    loc_breakdown_set: bool,
+    module_order: [max_modules]GitModule,
+    module_count: usize,
+    module_enabled: [GitModule.count]bool,
+    modules_custom: bool,
+};
+
 pub const Settings = extern struct {
     template: Template,
     show_logo: bool,
@@ -163,10 +207,11 @@ pub const Settings = extern struct {
     disk_mount_filter_count: usize,
     ascii_dir: [max_path]u8,
     spin: SpinSettings,
+    git: GitSettings,
 };
 
 pub const InfoLine = extern struct {
-    text: [max_line]u8,
+    text: [1024]u8,
 };
 
 pub const LogoLine = extern struct {
@@ -272,6 +317,35 @@ pub fn applyTemplate(settings: *Settings, template: Template) void {
     }
 }
 
+pub const default_git_module_order = [_]GitModule{
+    .project,   .version, .created, .languages, .deps,
+    .build,     .ci,      .docker,  .python,    .authors,
+    .pending,   .updated, .contributors, .repo, .commits,
+    .loc,       .size,    .license,
+};
+
+pub const mini_git_module_order = [_]GitModule{
+    .project, .languages, .pending, .commits, .loc, .repo,
+};
+
+pub fn applyGitTemplate(settings: *Settings, template: Template) void {
+    const order: []const GitModule = if (template == .mini) &mini_git_module_order else &default_git_module_order;
+    settings.template = template;
+    settings.show_header = true;
+    settings.show_ansi = (template != .mini);
+    if (!settings.git.loc_breakdown_set) {
+        settings.git.loc_breakdown = (template != .mini);
+    }
+    if (!settings.git.modules_custom) {
+        settings.git.module_count = order.len;
+        settings.git.module_enabled = @splat(false);
+        for (order, 0..) |m, i| {
+            settings.git.module_order[i] = m;
+            settings.git.module_enabled[@intCast(@backingInt(m))] = true;
+        }
+    }
+}
+
 pub fn initSettings(settings: *Settings, ascii_dir: []const u8) void {
     settings.* = std.mem.zeroes(Settings);
     settings.template = .default;
@@ -297,5 +371,16 @@ pub fn initSettings(settings: *Settings, ascii_dir: []const u8) void {
     settings.spin.frames = 0;
     settings.spin.fps = 30;
     copyZ(&settings.spin.ramp, spin_ramp_default);
+    settings.git.enabled = false;
+    copyZ(&settings.git.path, ".");
+    settings.git.max_commits = 5000;
+    settings.git.max_authors = 3;
+    settings.git.max_languages = 5;
+    settings.git.max_deps = 10;
+    settings.git.bar_width = 30;
+    settings.git.loc_breakdown = true;
+    settings.git.loc_breakdown_set = false;
+    settings.git.modules_custom = false;
     applyTemplate(settings, .default);
+    applyGitTemplate(settings, .default);
 }

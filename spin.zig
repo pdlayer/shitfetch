@@ -6,6 +6,7 @@ const util = @import("util.zig");
 const logo = @import("logo.zig");
 const render_mod = @import("render.zig");
 const detect = @import("detect.zig");
+const detect_git = @import("detect_git.zig");
 const obj = @import("obj.zig");
 
 const spin_layers: usize = 5;
@@ -980,10 +981,10 @@ fn cellGlyph(f: *const SpinFrame, row: i32, col: i32, color_out: *u8, rgb_out: *
     return 0x2800 + (if (mask != 0) mask else 1);
 }
 
-fn buildObjPalette(settings: *const types.Settings, os_id: []const u8, mesh: *const obj.Mesh, out: *[obj.max_colors][32]u8) void {
+fn buildObjPalette(settings: *const types.Settings, os_id: []const u8, mesh: *const obj.Mesh, out: *[obj.max_colors][32]u8, source: logo.LogoSource) void {
     var logo_pal: [9][32]u8 = undefined;
     const force_logo = settings.logo_color_spec[0] != 0;
-    logo.logoPalette(settings, os_id, &logo_pal);
+    logo.logoPaletteEx(settings, os_id, &logo_pal, source);
     for (0..obj.max_colors) |i| {
         if (!force_logo and mesh.palette_has_mtl[i]) {
             types.copyZ(&out[i], types.cstrSlice(&mesh.palette[i]));
@@ -1057,15 +1058,15 @@ fn serialize(
     return o;
 }
 
-fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
-    var has_colors_entry = false;
-    for (0..settings.entry_count) |i| {
-        if (settings.entries[i].kind == .colors and settings.entries[i].enabled) {
-            has_colors_entry = true;
-            break;
-        }
-    }
-
+fn buildSideEx(
+    settings: *const types.Settings,
+    key_color: []const u8,
+    info: []const types.InfoLine,
+    info_count: usize,
+    header: types.HeaderPair,
+    has_colors_entry: bool,
+    side: []SpinSide,
+) usize {
     var hdr_buf: [32]u8 = undefined;
     const hdr_spec = types.cstrSlice(&settings.header_color_spec);
     const effective_header = if (hdr_spec.len > 0 and color.resolve(hdr_spec, key_color, &hdr_buf))
@@ -1080,24 +1081,22 @@ fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color
     else
         "38;5;244";
 
-    var user_buf: [128]u8 = undefined;
-    var host_buf: [128]u8 = undefined;
-    util.identity(&user_buf, &host_buf);
-    const user_s = types.cstrSlice(&user_buf);
-    const host_s = types.cstrSlice(&host_buf);
-
-    const dash_len = @min(user_s.len + 1 + host_s.len, 255);
+    const raw_dash_len = if (header.right.len > 0) header.left.len + 1 + header.right.len else header.left.len;
+    const dash_len = @min(raw_dash_len, 255);
     var dash: [256]u8 = undefined;
     @memset(dash[0..dash_len], '-');
 
-    const info_count = render_mod.buildInfoLines(settings, key_color, data, info);
     const header_rows: usize = if (settings.show_header) (if (settings.template == .mini) 1 else 2) else 0;
     var used: usize = 0;
 
     for (0..header_rows) |i| {
         if (used >= side.len) break;
         if (i == 0) {
-            _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header, user_s, host_s });
+            if (header.right.len > 0) {
+                _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header, header.left, header.right });
+            } else {
+                _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m", .{ effective_header, header.left });
+            }
         } else {
             _ = types.bufPrintZ(&side[used].text, "\x1b[{s}m{s}\x1b[0m", .{ effective_border, dash[0..dash_len] });
         }
@@ -1123,6 +1122,33 @@ fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color
         }
     }
     return used;
+}
+
+fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
+    var has_colors_entry = false;
+    for (0..settings.entry_count) |i| {
+        if (settings.entries[i].kind == .colors and settings.entries[i].enabled) {
+            has_colors_entry = true;
+            break;
+        }
+    }
+
+    var user_buf: [128]u8 = undefined;
+    var host_buf: [128]u8 = undefined;
+    util.identity(&user_buf, &host_buf);
+    const info_count = render_mod.buildInfoLines(settings, key_color, data, info);
+    return buildSideEx(settings, key_color, info, info_count, .{
+        .left = types.cstrSlice(&user_buf),
+        .right = types.cstrSlice(&host_buf),
+    }, has_colors_entry, side);
+}
+
+fn buildSideGit(settings: *const types.Settings, git_data: *const detect_git.GitData, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
+    const info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info);
+    return buildSideEx(settings, key_color, info, info_count, .{
+        .left = git_data.repoName(),
+        .right = git_data.branchName(),
+    }, false, side);
 }
 
 fn sideWidth(side: []const SpinSide) i32 {
@@ -1198,9 +1224,19 @@ fn projectionScaleExtents(ext_x: f32, ext_y: f32, ext_z: f32, radius: f32, cols:
 }
 
 pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *types.Data, key_color_in: []const u8) bool {
+    return spinRunEx(gpa, settings, data, null, key_color_in);
+}
+
+pub fn spinRunGit(gpa: std.mem.Allocator, settings: *const types.Settings, git_data: *const detect_git.GitData, key_color_in: []const u8) bool {
+    return spinRunEx(gpa, settings, null, git_data, key_color_in);
+}
+
+fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: ?*types.Data, git_data: ?*const detect_git.GitData, key_color_in: []const u8) bool {
     const ts = termSize();
     if (ts.cols < spin_min_cols or ts.rows < spin_min_rows) return false;
     const key_color = if (key_color_in.len == 0) "36" else key_color_in;
+    const logo_id = if (git_data) |gd| gd.primaryLangKey() else types.cstrSlice(&sys_data.?.os_id);
+    const logo_src: logo.LogoSource = if (git_data != null) .lang else .system;
 
     const use_obj = settings.spin.obj_path[0] != 0;
     var spin = settings.spin;
@@ -1231,7 +1267,7 @@ pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *t
             if (s.len > 0) util.writeStderr(s);
             return false;
         }
-        buildObjPalette(settings, types.cstrSlice(&data.os_id), &mesh, palette);
+        buildObjPalette(settings, logo_id, &mesh, palette, logo_src);
         palette_count = obj.max_colors;
         if (spin.shade == .auto) spin.shade = .braille;
         ext_x = mesh.ext_x;
@@ -1239,7 +1275,7 @@ pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *t
         ext_z = mesh.ext_z;
         radius = mesh.radius;
     } else {
-        if (!logo.loadLogoGrid(gpa, settings, types.cstrSlice(&data.os_id), &grid)) return false;
+        if (!logo.loadLogoGridEx(gpa, settings, logo_id, &grid, logo_src)) return false;
         for (0..9) |i| palette[i] = grid.palette[i];
         palette_count = 9;
         if (spin.shade == .auto) spin.shade = detectShade(&grid);
@@ -1262,7 +1298,10 @@ pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *t
     var out: []u8 = &.{};
     defer if (out.len > 0) gpa.free(out);
 
-    var side_count = buildSide(settings, data, key_color, info, side);
+    var side_count = if (git_data) |gd|
+        buildSideGit(settings, gd, key_color, info, side)
+    else
+        buildSide(settings, sys_data.?, key_color, info, side);
     var visible_side: usize = 0;
     var panel_w: i32 = 0;
     const cam = radius * spin_cam_mul + spin_cam_pad;
@@ -1325,12 +1364,16 @@ pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *t
         if (dt <= 0.0 or dt > 0.25) dt = target;
         last = now;
         if (now - tick >= 1.0) {
-            const prev_side = side_count;
-            tick = now;
-            detect.refreshLive(settings, data);
-            side_count = buildSide(settings, data, key_color, info, side);
-            if (side_count != prev_side or sideWidth(side[0..@min(visible_side, side_count)]) != panel_w) {
-                g_resized.store(1, .release);
+            if (sys_data) |data| {
+                const prev_side = side_count;
+                tick = now;
+                detect.refreshLive(settings, data);
+                side_count = buildSide(settings, data, key_color, info, side);
+                if (side_count != prev_side or sideWidth(side[0..@min(visible_side, side_count)]) != panel_w) {
+                    g_resized.store(1, .release);
+                }
+            } else {
+                tick = now;
             }
         }
         const axis_bits = @backingInt(spin.axis);
@@ -1360,6 +1403,18 @@ pub fn loadObjLogo(
     lines: []types.LogoLine,
     err: []u8,
 ) usize {
+    return loadObjLogoEx(gpa, settings, os_id, info_rows, lines, err, .system);
+}
+
+pub fn loadObjLogoEx(
+    gpa: std.mem.Allocator,
+    settings: *const types.Settings,
+    os_id: []const u8,
+    info_rows: usize,
+    lines: []types.LogoLine,
+    err: []u8,
+    source: logo.LogoSource,
+) usize {
     if (lines.len == 0 or settings.spin.obj_path[0] == 0) return 0;
     var mesh = std.mem.zeroes(obj.Mesh);
     if (!obj.loadObj(gpa, types.cstrSlice(&settings.spin.obj_path), &mesh, err)) return 0;
@@ -1371,7 +1426,7 @@ pub fn loadObjLogo(
 
     var spin = settings.spin;
     if (spin.shade == .auto) spin.shade = .braille;
-    buildObjPalette(settings, os_id, &mesh, palette);
+    buildObjPalette(settings, os_id, &mesh, palette, source);
 
     var ax: f32 = 0.30;
     var ay: f32 = 0.55;

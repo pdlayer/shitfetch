@@ -6,6 +6,9 @@ const color = @import("color.zig");
 const util = @import("util.zig");
 const ascii = @import("ascii.zig");
 const mini_ascii = @import("mini_ascii.zig");
+const lang_ascii = @import("lang_ascii.zig");
+
+pub const LogoSource = enum { system, lang };
 
 const max_logo_file_size = 1024 * 1024;
 
@@ -54,6 +57,7 @@ fn findBuiltinLogoText(template: types.Template, name: []const u8) ?[]const u8 {
 const ResolvedLogo = struct {
     text: []const u8,
     owned: ?[]u8 = null,
+    lang_entry: ?*const lang_ascii.LangLogoEntry = null,
 
     fn deinit(self: ResolvedLogo, gpa: std.mem.Allocator) void {
         if (self.owned) |buf| gpa.free(buf);
@@ -99,8 +103,20 @@ fn readCustomLogoFile(gpa: std.mem.Allocator, ascii_dir: []const u8, name: []con
     return buf;
 }
 
-fn findLogoText(gpa: std.mem.Allocator, settings: *const types.Settings, name: []const u8) ?ResolvedLogo {
+fn findLogoText(gpa: std.mem.Allocator, settings: *const types.Settings, name: []const u8, source: LogoSource) ?ResolvedLogo {
     if (name.len == 0) return null;
+    if (source == .lang) {
+        if (lang_ascii.find(name)) |entry| {
+            return .{ .text = entry.text, .owned = null, .lang_entry = entry };
+        }
+        if (readCustomLogoFile(gpa, types.cstrSlice(&settings.ascii_dir), name)) |buf| {
+            return .{ .text = buf, .owned = buf };
+        }
+        if (findBuiltinLogoText(settings.template, name)) |text| {
+            return .{ .text = text, .owned = null };
+        }
+        return null;
+    }
     if (findBuiltinLogoText(settings.template, name)) |text| {
         return .{ .text = text, .owned = null };
     }
@@ -115,6 +131,7 @@ fn resolveLogoText(
     settings: *const types.Settings,
     os_id: []const u8,
     name_buf: []u8,
+    source: LogoSource,
 ) ?struct { logo: ResolvedLogo, name: []const u8 } {
     const logo_setting = types.cstrSlice(&settings.logo);
     const requested = if (std.mem.eql(u8, logo_setting, "auto"))
@@ -122,23 +139,32 @@ fn resolveLogoText(
     else
         normalizeLogoName(logo_setting, name_buf);
 
-    if (findLogoText(gpa, settings, requested)) |res| {
+    if (findLogoText(gpa, settings, requested, source)) |res| {
         return .{ .logo = res, .name = requested };
     }
 
     var distro_buf: [64]u8 = undefined;
     const distro = normalizeLogoName(os_id, &distro_buf);
-    if (std.mem.eql(u8, distro, requested)) return null;
+    if (!std.mem.eql(u8, distro, requested)) {
+        if (findLogoText(gpa, settings, distro, source)) |res| {
+            types.copyZ(name_buf, distro);
+            return .{ .logo = res, .name = types.cstrSlice(name_buf) };
+        }
+    }
 
-    if (findLogoText(gpa, settings, distro)) |res| {
-        types.copyZ(name_buf, distro);
-        return .{ .logo = res, .name = types.cstrSlice(name_buf) };
+    if (source == .lang) {
+        const fb = lang_ascii.fallback();
+        types.copyZ(name_buf, fb.name);
+        return .{
+            .logo = .{ .text = fb.text, .owned = null, .lang_entry = fb },
+            .name = types.cstrSlice(name_buf),
+        };
     }
     return null;
 }
 
-fn resolvePalette(settings: *const types.Settings, logo_name: []const u8, out: *[9][32]u8) void {
-    const logo_colors = color.paletteForOs(logo_name);
+fn resolvePalette(settings: *const types.Settings, logo_name: []const u8, lang_entry: ?*const lang_ascii.LangLogoEntry, out: *[9][32]u8) void {
+    const logo_colors = if (lang_entry) |le| le.palette else color.paletteForOs(logo_name);
     var override_buf: [32]u8 = undefined;
     const logo_spec = types.cstrSlice(&settings.logo_color_spec);
     const overridden = logo_spec.len > 0 and color.resolve(logo_spec, logo_colors[0], &override_buf);
@@ -151,13 +177,18 @@ fn resolvePalette(settings: *const types.Settings, logo_name: []const u8, out: *
 }
 
 pub fn logoPalette(settings: *const types.Settings, os_id: []const u8, out: *[9][32]u8) void {
+    logoPaletteEx(settings, os_id, out, .system);
+}
+
+pub fn logoPaletteEx(settings: *const types.Settings, os_id: []const u8, out: *[9][32]u8, source: LogoSource) void {
     var name_buf: [64]u8 = undefined;
     const logo_setting = types.cstrSlice(&settings.logo);
     const name = if (std.mem.eql(u8, logo_setting, "auto"))
         normalizeLogoName(os_id, &name_buf)
     else
         normalizeLogoName(logo_setting, &name_buf);
-    resolvePalette(settings, name, out);
+    const le = if (source == .lang) lang_ascii.find(name) else null;
+    resolvePalette(settings, name, le, out);
 }
 
 fn utf8Decode(s: []const u8) struct { cp: u32, adv: usize } {
@@ -264,14 +295,24 @@ pub fn loadLogo(
     os_id: []const u8,
     lines: []types.LogoLine,
 ) usize {
+    return loadLogoEx(gpa, settings, os_id, lines, .system);
+}
+
+pub fn loadLogoEx(
+    gpa: std.mem.Allocator,
+    settings: *const types.Settings,
+    os_id: []const u8,
+    lines: []types.LogoLine,
+    source: LogoSource,
+) usize {
     if (!settings.show_logo) return 0;
 
     var name_buf: [64]u8 = undefined;
-    const resolved = resolveLogoText(gpa, settings, os_id, &name_buf) orelse return 0;
+    const resolved = resolveLogoText(gpa, settings, os_id, &name_buf, source) orelse return 0;
     defer resolved.logo.deinit(gpa);
 
     var palette: [9][32]u8 = undefined;
-    resolvePalette(settings, resolved.name, &palette);
+    resolvePalette(settings, resolved.name, resolved.logo.lang_entry, &palette);
     var pal_slices: [9][]const u8 = undefined;
     for (0..9) |i| pal_slices[i] = types.cstrSlice(&palette[i]);
 
@@ -298,6 +339,16 @@ pub fn logoMainColor(
     os_id: []const u8,
     out: []u8,
 ) void {
+    logoMainColorEx(gpa, settings, os_id, out, .system);
+}
+
+pub fn logoMainColorEx(
+    gpa: std.mem.Allocator,
+    settings: *const types.Settings,
+    os_id: []const u8,
+    out: []u8,
+    source: LogoSource,
+) void {
     if (out.len == 0) return;
     out[0] = 0;
 
@@ -307,12 +358,14 @@ pub fn logoMainColor(
     }
 
     var name_buf: [64]u8 = undefined;
-    const logo_name = if (resolveLogoText(gpa, settings, os_id, &name_buf)) |resolved| blk: {
+    var lang_entry: ?*const lang_ascii.LangLogoEntry = null;
+    const logo_name = if (resolveLogoText(gpa, settings, os_id, &name_buf, source)) |resolved| blk: {
+        lang_entry = resolved.logo.lang_entry;
         resolved.logo.deinit(gpa);
         break :blk resolved.name;
     } else normalizeLogoName(os_id, &name_buf);
 
-    const logo_colors = color.paletteForOs(logo_name);
+    const logo_colors = if (lang_entry) |le| le.palette else color.paletteForOs(logo_name);
     const chosen = logo_colors[0];
 
     const logo_spec = types.cstrSlice(&settings.logo_color_spec);
@@ -327,14 +380,24 @@ pub fn loadLogoGrid(
     os_id: []const u8,
     out: *types.LogoGrid,
 ) bool {
+    return loadLogoGridEx(gpa, settings, os_id, out, .system);
+}
+
+pub fn loadLogoGridEx(
+    gpa: std.mem.Allocator,
+    settings: *const types.Settings,
+    os_id: []const u8,
+    out: *types.LogoGrid,
+    source: LogoSource,
+) bool {
     out.* = std.mem.zeroes(types.LogoGrid);
     if (!settings.show_logo) return false;
 
     var name_buf: [64]u8 = undefined;
-    const resolved = resolveLogoText(gpa, settings, os_id, &name_buf) orelse return false;
+    const resolved = resolveLogoText(gpa, settings, os_id, &name_buf, source) orelse return false;
     defer resolved.logo.deinit(gpa);
 
-    resolvePalette(settings, resolved.name, &out.palette);
+    resolvePalette(settings, resolved.name, resolved.logo.lang_entry, &out.palette);
     gridScan(resolved.logo.text, out, false);
     if (out.rows == 0 or out.cols == 0) return false;
 
@@ -361,4 +424,19 @@ test "loadLogo loads builtin arch and mini logos without leaks" {
     const n = loadLogo(std.testing.allocator, &settings, "chimera", &lines);
     try std.testing.expectEqual(@as(usize, 7), n);
     try std.testing.expect(lines[0].visible_len > 0);
+}
+
+test "loadLogoEx loads lang logos, fallback git, and OS override without leaks" {
+    var settings = std.mem.zeroes(types.Settings);
+    settings.show_logo = true;
+    settings.template = .default;
+    types.copyZ(&settings.logo, "auto");
+
+    var lines: [64]types.LogoLine = undefined;
+    try std.testing.expect(loadLogoEx(std.testing.allocator, &settings, "zig", &lines, .lang) > 0);
+    try std.testing.expect(loadLogoEx(std.testing.allocator, &settings, "rust", &lines, .lang) > 0);
+    try std.testing.expect(loadLogoEx(std.testing.allocator, &settings, "unknown_xyz", &lines, .lang) > 0);
+
+    types.copyZ(&settings.logo, "arch");
+    try std.testing.expect(loadLogoEx(std.testing.allocator, &settings, "zig", &lines, .lang) > 0);
 }

@@ -4,10 +4,11 @@ _shitfetch() {
 	_arguments \
 		'(-h --help)'{-h,--help}'[show help]' \
 		'(-v --version)'{-v,--version}'[show version]' \
+		'(-g --git)'{-g,--git}'[show git/repository info]::path:_directories' \
 		'(-l --logo)'{-l,--logo}'[set logo]:logo:(auto none)' \
 		'--obj[Wavefront .obj 3D mesh to render as logo]:obj file:_files -g "*.obj"' \
 		'(-t --template)'{-t,--template}'[set template]:template:(default mini)' \
-		'--modules[set module order]:modules:(os kernel init uptime host shell wm dewm wm/de term terminal cpu gpu memory swap disk packages pkgs display locale lang local-ip local_ip ip)' \
+		'--modules[set module order]:modules:(os kernel init uptime host shell wm dewm wm/de term terminal cpu gpu memory swap disk packages pkgs display locale lang local-ip local_ip ip project version created updated languages deps build ci docker python authors pending contributors repo commits loc size license)' \
 		'(-c --config)'{-c,--config}'[load config file]:config file:_files' \
 		'--no-config[skip automatic config loading]' \
 		'--perf[show per-module execution time in milliseconds]' \

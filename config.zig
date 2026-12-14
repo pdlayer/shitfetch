@@ -832,6 +832,149 @@ fn applySpin(settings: *types.Settings, val: *const JsonValue, path: []const u8,
     return true;
 }
 
+pub fn gitModuleFromName(raw: []const u8) ?types.GitModule {
+    var buf: [32]u8 = undefined;
+    if (raw.len == 0 or raw.len > buf.len) return null;
+    for (raw, 0..) |ch, i| {
+        buf[i] = if (ch >= 'A' and ch <= 'Z') ch + 32 else ch;
+    }
+    const low = buf[0..raw.len];
+    const map = [_]struct { []const u8, types.GitModule }{
+        .{ "project", .project },
+        .{ "version", .version },
+        .{ "created", .created },
+        .{ "updated", .updated },
+        .{ "last-change", .updated },
+        .{ "last_change", .updated },
+        .{ "languages", .languages },
+        .{ "langs", .languages },
+        .{ "deps", .deps },
+        .{ "frameworks", .deps },
+        .{ "build", .build },
+        .{ "pkg-manager", .build },
+        .{ "pkg_manager", .build },
+        .{ "ci", .ci },
+        .{ "ci-cd", .ci },
+        .{ "ci_cd", .ci },
+        .{ "docker", .docker },
+        .{ "python", .python },
+        .{ "python-env", .python },
+        .{ "python_env", .python },
+        .{ "authors", .authors },
+        .{ "pending", .pending },
+        .{ "contributors", .contributors },
+        .{ "repo", .repo },
+        .{ "commits", .commits },
+        .{ "loc", .loc },
+        .{ "size", .size },
+        .{ "license", .license },
+    };
+    for (map) |m| {
+        if (std.mem.eql(u8, low, m[0])) return m[1];
+    }
+    return null;
+}
+
+pub fn applyGitModulesCsv(settings: *types.Settings, csv: []const u8, err: []u8) bool {
+    var seen: [types.GitModule.count]bool = @splat(false);
+    settings.git.module_count = 0;
+    settings.git.module_enabled = @splat(false);
+    settings.git.modules_custom = true;
+
+    var it = std.mem.splitScalar(u8, csv, ',');
+    while (it.next()) |raw| {
+        const tok = std.mem.trim(u8, raw, " \t\r\n");
+        if (tok.len == 0) continue;
+        const mod = gitModuleFromName(tok) orelse {
+            configError(err, "", "unknown git module '{s}'", .{tok});
+            return false;
+        };
+        const midx: usize = @intCast(@backingInt(mod));
+        if (seen[midx]) {
+            configError(err, "", "duplicate git module '{s}'", .{tok});
+            return false;
+        }
+        seen[midx] = true;
+        if (settings.git.module_count >= types.max_modules) {
+            configError(err, "", "too many git modules", .{});
+            return false;
+        }
+        settings.git.module_order[settings.git.module_count] = mod;
+        settings.git.module_count += 1;
+        settings.git.module_enabled[midx] = true;
+    }
+    if (settings.git.module_count == 0) {
+        configError(err, "", "no git modules specified", .{});
+        return false;
+    }
+    return true;
+}
+
+fn applyGitConfig(settings: *types.Settings, val: *const JsonValue, path: []const u8, err: []u8) bool {
+    if (val.* != .object) {
+        configError(err, path, "'git' must be an object", .{});
+        return false;
+    }
+    const allowed = [_][]const u8{
+        "modules", "maxCommits", "maxAuthors", "maxLanguages", "maxDeps", "barWidth", "locBreakdown",
+    };
+    if (!validateKeys(val, &allowed, "git", path, err)) return false;
+
+    if (val.objectGet("modules")) |f| {
+        const items = switch (f.*) {
+            .array => |a| a,
+            else => {
+                configError(err, path, "'git.modules' must be an array", .{});
+                return false;
+            },
+        };
+        var seen: [types.GitModule.count]bool = @splat(false);
+        settings.git.module_count = 0;
+        settings.git.module_enabled = @splat(false);
+        settings.git.modules_custom = true;
+        for (items) |item| {
+            const name = expectString(item, "git.modules[]", path, err) orelse return false;
+            const mod = gitModuleFromName(name) orelse {
+                configError(err, path, "unknown git module '{s}'", .{name});
+                return false;
+            };
+            const midx: usize = @intCast(@backingInt(mod));
+            if (seen[midx]) {
+                configError(err, path, "duplicate git module '{s}'", .{name});
+                return false;
+            }
+            seen[midx] = true;
+            if (settings.git.module_count >= types.max_modules) {
+                configError(err, path, "too many git modules", .{});
+                return false;
+            }
+            settings.git.module_order[settings.git.module_count] = mod;
+            settings.git.module_count += 1;
+            settings.git.module_enabled[midx] = true;
+        }
+    }
+    if (val.objectGet("maxCommits")) |f| {
+        settings.git.max_commits = @intFromFloat(checkRange(f, "git.maxCommits", 1.0, 1_000_000.0, true, path, err) orelse return false);
+    }
+    if (val.objectGet("maxAuthors")) |f| {
+        settings.git.max_authors = @intFromFloat(checkRange(f, "git.maxAuthors", 1.0, 50.0, true, path, err) orelse return false);
+    }
+    if (val.objectGet("maxLanguages")) |f| {
+        settings.git.max_languages = @intFromFloat(checkRange(f, "git.maxLanguages", 1.0, 20.0, true, path, err) orelse return false);
+    }
+    if (val.objectGet("maxDeps")) |f| {
+        settings.git.max_deps = @intFromFloat(checkRange(f, "git.maxDeps", 1.0, 100.0, true, path, err) orelse return false);
+    }
+    if (val.objectGet("barWidth")) |f| {
+        settings.git.bar_width = @intFromFloat(checkRange(f, "git.barWidth", 5.0, 80.0, true, path, err) orelse return false);
+    }
+    if (val.objectGet("locBreakdown")) |f| {
+        settings.git.loc_breakdown = expectBool(f, "git.locBreakdown", path, err) orelse return false;
+        settings.git.loc_breakdown_set = true;
+    }
+    return true;
+}
+
 fn appendEntryFromObject(settings: *types.Settings, entry: *const JsonValue, path: []const u8, err: []u8) bool {
     if (entry.* != .object) {
         configError(err, path, "'entries' items must be objects", .{});
@@ -970,7 +1113,7 @@ pub fn loadConfigFromSlice(
     }
     const top_allowed = [_][]const u8{
         "template", "logo",   "obj",     "header",  "ansi", "perf", "separator",
-        "asciiDir", "colors", "modules", "entries", "disk", "spin",
+        "asciiDir", "colors", "modules", "entries", "disk", "spin", "git",
     };
     if (!validateKeys(root, &top_allowed, "top-level", path, err)) return false;
 
@@ -984,8 +1127,10 @@ pub fn loadConfigFromSlice(
         const tname = expectString(f, "template", path, err) orelse return false;
         if (std.mem.eql(u8, tname, "default")) {
             types.applyTemplate(next, .default);
+            types.applyGitTemplate(next, .default);
         } else if (std.mem.eql(u8, tname, "mini")) {
             types.applyTemplate(next, .mini);
+            types.applyGitTemplate(next, .mini);
         } else {
             configError(err, path, "unknown template '{s}'", .{tname});
             return false;
@@ -1025,6 +1170,9 @@ pub fn loadConfigFromSlice(
     }
     if (root.objectGet("spin")) |f| {
         if (!applySpin(next, f, path, err)) return false;
+    }
+    if (root.objectGet("git")) |f| {
+        if (!applyGitConfig(next, f, path, err)) return false;
     }
 
     const modules_present = root.objectGet("modules") != null;
@@ -1156,4 +1304,33 @@ test "loadConfigFromSlice parses JSONC comments, colors, entries, and rejects ba
 
     try std.testing.expect(!loadConfigFromSlice(std.testing.allocator, &settings, "bad.jsonc", "{ \"template\": \"nope\" }", &err_buf));
     try std.testing.expectEqualStrings("bad.jsonc: unknown template 'nope'", types.cstrSlice(&err_buf));
+}
+
+test "loadConfigFromSlice parses git section and applyGitModulesCsv validates modules" {
+    var settings: types.Settings = undefined;
+    types.initSettings(&settings, "/usr/local/share/shitfetch/ascii");
+    var err_buf: [256]u8 = @splat(0);
+
+    const jsonc =
+        \\{
+        \\  "git": {
+        \\    "modules": ["project", "languages", "loc"],
+        \\    "maxCommits": 2000,
+        \\    "maxAuthors": 4,
+        \\    "maxLanguages": 6,
+        \\    "maxDeps": 12,
+        \\    "barWidth": 24,
+        \\    "locBreakdown": false
+        \\  }
+        \\}
+    ;
+    try std.testing.expect(loadConfigFromSlice(std.testing.allocator, &settings, "git.jsonc", jsonc, &err_buf));
+    try std.testing.expectEqual(@as(usize, 3), settings.git.module_count);
+    try std.testing.expectEqual(@as(u32, 2000), settings.git.max_commits);
+    try std.testing.expectEqual(@as(u32, 24), settings.git.bar_width);
+    try std.testing.expect(!settings.git.loc_breakdown);
+
+    try std.testing.expect(applyGitModulesCsv(&settings, "project,commits,loc", &err_buf));
+    try std.testing.expectEqual(@as(usize, 3), settings.git.module_count);
+    try std.testing.expect(!applyGitModulesCsv(&settings, "project,bogus", &err_buf));
 }
