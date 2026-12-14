@@ -8,6 +8,8 @@ const render_mod = @import("render.zig");
 const detect = @import("detect.zig");
 const detect_git = @import("detect_git.zig");
 const obj = @import("obj.zig");
+const uwu = @import("uwu.zig");
+const qr = @import("qr.zig");
 
 const spin_layers: usize = 5;
 const spin_cam_mul: f32 = 7.0;
@@ -145,7 +147,7 @@ const SpinFrame = struct {
     }
 };
 
-const SpinSide = struct {
+pub const SpinSide = struct {
     text: [types.max_line * 2]u8 = @splat(0),
 };
 
@@ -170,6 +172,37 @@ var g_prev_sigterm: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8
 var g_prev_sighup: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
 var g_prev_sigwinch: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
 var g_signals_installed: bool = false;
+
+pub fn resetLoopState() void {
+    g_stop.store(0, .release);
+    g_resized.store(1, .release);
+    g_block_rows = 0;
+    g_keep_frame = false;
+}
+
+pub fn shouldStop() bool {
+    return g_stop.load(.acquire) != 0;
+}
+
+pub fn takeResized() bool {
+    return g_resized.swap(0, .acq_rel) != 0;
+}
+
+pub fn requestResize() void {
+    g_resized.store(1, .release);
+}
+
+pub fn setBlockRows(rows: i32) void {
+    g_block_rows = rows;
+}
+
+pub fn getBlockRows() i32 {
+    return g_block_rows;
+}
+
+pub fn setKeepFrame(v: bool) void {
+    g_keep_frame = v;
+}
 
 fn asciiDensity(cp: u32) f32 {
     const ch: u8 = @intCast(cp);
@@ -347,7 +380,7 @@ fn buildModel(gpa: std.mem.Allocator, grid: *const types.LogoGrid, spin: *const 
     return true;
 }
 
-fn emit(bytes: []const u8) void {
+pub fn emit(bytes: []const u8) void {
     var off: usize = 0;
     while (off < bytes.len) {
         if (builtin.os.tag == .windows) {
@@ -367,7 +400,7 @@ fn emit(bytes: []const u8) void {
     }
 }
 
-fn blockErase() void {
+pub fn blockErase() void {
     if (g_block_rows <= 0) return;
     var seq: [32]u8 = undefined;
     const s = if (g_block_rows > 1)
@@ -388,7 +421,7 @@ fn onWinch(_: SigArg) callconv(.c) void {
     g_resized.store(1, .release);
 }
 
-fn termLeave() callconv(.c) void {
+pub fn termLeave() callconv(.c) void {
     if (!g_term_active) return;
     g_term_active = false;
     if (g_keep_frame and g_block_rows > 0) {
@@ -430,7 +463,7 @@ fn installSignals() void {
     }
 }
 
-fn termEnter() bool {
+pub fn termEnter() bool {
     if (builtin.os.tag == .windows) {
         if (c._isatty(1) == 0) return false;
         const in_h = c.GetStdHandle(c.STD_INPUT_HANDLE);
@@ -463,7 +496,7 @@ fn termEnter() bool {
     return true;
 }
 
-fn termSize() struct { cols: i32, rows: i32 } {
+pub fn termSize() struct { cols: i32, rows: i32 } {
     if (builtin.os.tag == .windows) {
         var csbi: c.CONSOLE_SCREEN_BUFFER_INFO = undefined;
         if (c.GetConsoleScreenBufferInfo(c.GetStdHandle(c.STD_OUTPUT_HANDLE), &csbi) != 0) {
@@ -480,7 +513,7 @@ fn termSize() struct { cols: i32, rows: i32 } {
     return .{ .cols = 80, .rows = 24 };
 }
 
-fn keyPressed() bool {
+pub fn keyPressed() bool {
     if (builtin.os.tag == .windows) {
         if (c._kbhit() != 0) {
             const ch = c._getch();
@@ -494,7 +527,7 @@ fn keyPressed() bool {
     }
 }
 
-fn nowSeconds() f64 {
+pub fn nowSeconds() f64 {
     if (builtin.os.tag == .windows) {
         return @as(f64, @floatFromInt(c.GetTickCount64())) / 1000.0;
     } else {
@@ -504,7 +537,7 @@ fn nowSeconds() f64 {
     }
 }
 
-fn sleepSeconds(s: f64) void {
+pub fn sleepSeconds(s: f64) void {
     if (s <= 0.0) return;
     if (builtin.os.tag == .windows) {
         c.Sleep(@intFromFloat(s * 1000.0));
@@ -1081,7 +1114,13 @@ fn buildSideEx(
     else
         "38;5;244";
 
-    const raw_dash_len = if (header.right.len > 0) header.left.len + 1 + header.right.len else header.left.len;
+    var left_buf: [128]u8 = undefined;
+    var right_buf: [128]u8 = undefined;
+    const hdr_left = if (settings.uwu) uwu.transform(header.left, &left_buf) else header.left;
+    const hdr_right = if (settings.uwu) uwu.transform(header.right, &right_buf) else header.right;
+    const hdr_kao = if (settings.uwu) uwu.kaomoji(hdr_left.len) else "";
+
+    const raw_dash_len = (if (hdr_right.len > 0) hdr_left.len + 1 + hdr_right.len else hdr_left.len) + hdr_kao.len;
     const dash_len = @min(raw_dash_len, 255);
     var dash: [256]u8 = undefined;
     @memset(dash[0..dash_len], '-');
@@ -1092,10 +1131,18 @@ fn buildSideEx(
     for (0..header_rows) |i| {
         if (used >= side.len) break;
         if (i == 0) {
-            if (header.right.len > 0) {
-                _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header, header.left, header.right });
+            if (hdr_right.len > 0) {
+                if (hdr_kao.len > 0) {
+                    _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m@{s}\x1b[38;5;213m{s}\x1b[0m", .{ effective_header, hdr_left, hdr_right, hdr_kao });
+                } else {
+                    _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header, hdr_left, hdr_right });
+                }
             } else {
-                _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m", .{ effective_header, header.left });
+                if (hdr_kao.len > 0) {
+                    _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m\x1b[38;5;213m{s}\x1b[0m", .{ effective_header, hdr_left, hdr_kao });
+                } else {
+                    _ = types.bufPrintZ(&side[used].text, "\x1b[1;{s}m{s}\x1b[0m", .{ effective_header, hdr_left });
+                }
             }
         } else {
             _ = types.bufPrintZ(&side[used].text, "\x1b[{s}m{s}\x1b[0m", .{ effective_border, dash[0..dash_len] });
@@ -1124,7 +1171,7 @@ fn buildSideEx(
     return used;
 }
 
-fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
+pub fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
     var has_colors_entry = false;
     for (0..settings.entry_count) |i| {
         if (settings.entries[i].kind == .colors and settings.entries[i].enabled) {
@@ -1143,7 +1190,7 @@ fn buildSide(settings: *const types.Settings, data: *const types.Data, key_color
     }, has_colors_entry, side);
 }
 
-fn buildSideGit(settings: *const types.Settings, git_data: *const detect_git.GitData, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
+pub fn buildSideGit(settings: *const types.Settings, git_data: *const detect_git.GitData, key_color: []const u8, info: []types.InfoLine, side: []SpinSide) usize {
     const info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info);
     return buildSideEx(settings, key_color, info, info_count, .{
         .left = git_data.repoName(),
@@ -1151,7 +1198,7 @@ fn buildSideGit(settings: *const types.Settings, git_data: *const detect_git.Git
     }, false, side);
 }
 
-fn sideWidth(side: []const SpinSide) i32 {
+pub fn sideWidth(side: []const SpinSide) i32 {
     var w: i32 = 0;
     for (side) |*s| {
         const vw: i32 = @intCast(visibleWidth(types.cstrSlice(&s.text)));
@@ -1274,6 +1321,25 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
         ext_y = mesh.ext_y;
         ext_z = mesh.ext_z;
         radius = mesh.radius;
+    } else if (settings.qr_enabled) {
+        var qr_buf: [512]u8 = undefined;
+        const payload = qr.resolvePayload(settings, sys_data, git_data, &qr_buf);
+        var qrm = qr.Matrix{};
+        if (!qr.encode(payload, &qrm)) {
+            util.writeStderr("shitfetch: qr: text too long (max 271 bytes)\n");
+            return false;
+        }
+        var qr_pal: [9][32]u8 = undefined;
+        logo.logoPaletteEx(settings, logo_id, &qr_pal, logo_src);
+        if (!qr.fillLogoGrid(&qrm, &qr_pal, &grid)) return false;
+        for (0..9) |i| palette[i] = grid.palette[i];
+        palette_count = 9;
+        if (spin.shade == .auto) spin.shade = .braille;
+        if (!buildModel(gpa, &grid, &spin, &model)) return false;
+        ext_x = model.ext_x;
+        ext_y = model.ext_y;
+        ext_z = model.ext_z;
+        radius = model.radius;
     } else {
         if (!logo.loadLogoGridEx(gpa, settings, logo_id, &grid, logo_src)) return false;
         for (0..9) |i| palette[i] = grid.palette[i];

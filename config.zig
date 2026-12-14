@@ -1114,6 +1114,7 @@ pub fn loadConfigFromSlice(
     const top_allowed = [_][]const u8{
         "template", "logo",   "obj",     "header",  "ansi", "perf", "separator",
         "asciiDir", "colors", "modules", "entries", "disk", "spin", "git",
+        "uwu",      "fire",   "qr",
     };
     if (!validateKeys(root, &top_allowed, "top-level", path, err)) return false;
 
@@ -1173,6 +1174,29 @@ pub fn loadConfigFromSlice(
     }
     if (root.objectGet("git")) |f| {
         if (!applyGitConfig(next, f, path, err)) return false;
+    }
+    if (root.objectGet("uwu")) |f| {
+        next.uwu = expectBool(f, "uwu", path, err) orelse return false;
+    }
+    if (root.objectGet("fire")) |f| {
+        next.fire = expectBool(f, "fire", path, err) orelse return false;
+    }
+    if (root.objectGet("qr")) |f| {
+        switch (f.*) {
+            .boolean => |b| next.qr_enabled = b,
+            .string => |s| {
+                if (s.len > 0) {
+                    next.qr_enabled = true;
+                    if (!copyStringField(&next.qr_text, s, "qr", path, err)) return false;
+                } else {
+                    next.qr_enabled = false;
+                }
+            },
+            else => {
+                configError(err, path, "'qr' must be a boolean or string", .{});
+                return false;
+            },
+        }
     }
 
     const modules_present = root.objectGet("modules") != null;
@@ -1333,4 +1357,23 @@ test "loadConfigFromSlice parses git section and applyGitModulesCsv validates mo
     try std.testing.expect(applyGitModulesCsv(&settings, "project,commits,loc", &err_buf));
     try std.testing.expectEqual(@as(usize, 3), settings.git.module_count);
     try std.testing.expect(!applyGitModulesCsv(&settings, "project,bogus", &err_buf));
+}
+
+test "loadConfigFromSlice parses uwu, fire, and qr options" {
+    var settings: types.Settings = undefined;
+    types.initSettings(&settings, "/usr/local/share/shitfetch/ascii");
+    var err_buf: [256]u8 = @splat(0);
+
+    const jsonc =
+        \\{
+        \\  "uwu": true,
+        \\  "fire": true,
+        \\  "qr": "https://ziglang.org"
+        \\}
+    ;
+    try std.testing.expect(loadConfigFromSlice(std.testing.allocator, &settings, "fun.jsonc", jsonc, &err_buf));
+    try std.testing.expect(settings.uwu);
+    try std.testing.expect(settings.fire);
+    try std.testing.expect(settings.qr_enabled);
+    try std.testing.expectEqualStrings("https://ziglang.org", types.cstrSlice(&settings.qr_text));
 }

@@ -30,7 +30,7 @@ const rpm_sqlite_master_columns: usize = 4;
 const rpm_sqlite_max_depth: u32 = 24;
 const rpm_sqlite_page_budget: i64 = 200_000;
 
-const c = struct {
+const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fread(ptr: [*]u8, size: usize, nmemb: usize, stream: *std.c.FILE) usize;
@@ -38,6 +38,22 @@ const c = struct {
     extern "c" fn ftell(stream: *std.c.FILE) c_long;
     const SEEK_SET: c_int = 0;
     const SEEK_END: c_int = 2;
+} else struct {
+    extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
+    extern "c" fn fclose(stream: *std.c.FILE) c_int;
+    extern "c" fn fread(ptr: [*]u8, size: usize, nmemb: usize, stream: *std.c.FILE) usize;
+    extern "c" fn fseek(stream: *std.c.FILE, offset: c_long, whence: c_int) c_int;
+    extern "c" fn ftell(stream: *std.c.FILE) c_long;
+    extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
+    extern "c" fn close(fd: c_int) c_int;
+    extern "c" fn mmap(addr: ?*anyopaque, length: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) ?*anyopaque;
+    extern "c" fn munmap(addr: *anyopaque, length: usize) c_int;
+    const SEEK_SET: c_int = 0;
+    const SEEK_END: c_int = 2;
+    const O_RDONLY: c_int = 0;
+    const O_CLOEXEC: c_int = 0o2000000;
+    const PROT_READ: c_int = 1;
+    const MAP_PRIVATE: c_int = 2;
 };
 
 fn readLe32(buf: []const u8) u32 {
@@ -142,18 +158,28 @@ fn countBdbFile(path: [*:0]const u8) ?i32 {
 }
 
 const SqliteDb = struct {
-    fp: *std.c.FILE,
+    fp: ?*std.c.FILE = null,
+    mapped: ?[]const u8 = null,
     gpa: std.mem.Allocator,
     page_size: u32,
     usable_size: u32,
     page_count: u32,
     budget: i64,
 
+    fn slicePage(self: *SqliteDb, pgno: u32) ?[]const u8 {
+        if (pgno == 0 or pgno > self.page_count or self.budget <= 0) return null;
+        const m = self.mapped orelse return null;
+        self.budget -= 1;
+        const off: usize = @as(usize, pgno - 1) * @as(usize, self.page_size);
+        if (off + self.page_size > m.len) return null;
+        return m[off .. off + self.page_size];
+    }
+
     fn readPage(self: *SqliteDb, pgno: u32, page: []u8) bool {
         if (pgno == 0 or pgno > self.page_count or self.budget <= 0) return false;
         self.budget -= 1;
         const off: i64 = @as(i64, pgno - 1) * @as(i64, self.page_size);
-        return readAt(self.fp, off, page);
+        return readAt(self.fp orelse return false, off, page);
     }
 
     fn maxCells(self: *const SqliteDb, header_offset: u32, cell_header: u32) u32 {
@@ -229,9 +255,16 @@ fn sqliteMasterRoot(record: []const u8, table: []const u8) u32 {
 
 fn sqliteFindTable(db: *SqliteDb, pgno: u32, table: []const u8, depth: u32) u32 {
     if (depth > rpm_sqlite_max_depth) return 0;
-    const page = db.gpa.alloc(u8, db.page_size) catch return 0;
-    defer db.gpa.free(page);
-    if (!db.readPage(pgno, page)) return 0;
+    var owned_page: ?[]u8 = null;
+    defer if (owned_page) |p| db.gpa.free(p);
+    const page: []const u8 = if (db.mapped != null)
+        db.slicePage(pgno) orelse return 0
+    else blk: {
+        const p = db.gpa.alloc(u8, db.page_size) catch return 0;
+        owned_page = p;
+        if (!db.readPage(pgno, p)) return 0;
+        break :blk p;
+    };
 
     const header_offset: u32 = if (pgno == 1) rpm_sqlite_header_size else 0;
     const usable = page[0..db.usable_size];
@@ -264,22 +297,29 @@ fn sqliteFindTable(db: *SqliteDb, pgno: u32, table: []const u8, depth: u32) u32 
 
 fn sqliteCountRows(db: *SqliteDb, pgno: u32, depth: u32) ?i64 {
     if (depth > rpm_sqlite_max_depth) return null;
-    const page = db.gpa.alloc(u8, db.page_size) catch return null;
-    if (!db.readPage(pgno, page)) {
-        db.gpa.free(page);
-        return null;
-    }
+    var owned_page: ?[]u8 = null;
+    const page: []const u8 = if (db.mapped != null)
+        db.slicePage(pgno) orelse return null
+    else blk: {
+        const p = db.gpa.alloc(u8, db.page_size) catch return null;
+        if (!db.readPage(pgno, p)) {
+            db.gpa.free(p);
+            return null;
+        }
+        owned_page = p;
+        break :blk p;
+    };
 
     const header_offset: u32 = if (pgno == 1) rpm_sqlite_header_size else 0;
     const page_type = page[header_offset];
     const cells = readBe16(page[header_offset + 3 ..][0..2]);
     if (page_type == rpm_sqlite_leaf_table) {
         const ok = cells <= db.maxCells(header_offset, 8);
-        db.gpa.free(page);
+        if (owned_page) |p| db.gpa.free(p);
         return if (ok) @as(i64, cells) else null;
     }
     if (page_type != rpm_sqlite_interior_table or cells > db.maxCells(header_offset, 12)) {
-        db.gpa.free(page);
+        if (owned_page) |p| db.gpa.free(p);
         return null;
     }
 
@@ -288,36 +328,30 @@ fn sqliteCountRows(db: *SqliteDb, pgno: u32, depth: u32) ?i64 {
     while (i < cells) : (i += 1) {
         const cell_offset = readBe16(page[header_offset + 12 + i * 2 ..][0..2]);
         if (cell_offset + 4 > db.usable_size) {
-            db.gpa.free(page);
+            if (owned_page) |p| db.gpa.free(p);
             return null;
         }
         const sub = sqliteCountRows(db, readBe32(page[cell_offset..][0..4]), depth + 1) orelse {
-            db.gpa.free(page);
+            if (owned_page) |p| db.gpa.free(p);
             return null;
         };
         if (total > std.math.maxInt(i32) - sub) {
-            db.gpa.free(page);
+            if (owned_page) |p| db.gpa.free(p);
             return null;
         }
         total += sub;
     }
     const right_pgno = readBe32(page[header_offset + 8 ..][0..4]);
-    db.gpa.free(page);
+    if (owned_page) |p| db.gpa.free(p);
 
     const sub = sqliteCountRows(db, right_pgno, depth + 1) orelse return null;
     if (total > std.math.maxInt(i32) - sub) return null;
     return total + sub;
 }
 
-fn countSqliteFile(gpa: std.mem.Allocator, path: [*:0]const u8) ?i32 {
+fn countSqliteHeader(header: *const [rpm_sqlite_header_size]u8, size: i64) ?struct { page_size: u32, usable_size: u32 } {
     const magic = "SQLite format 3\x00";
-    const fp = c.fopen(path, "rb") orelse return null;
-    defer _ = c.fclose(fp);
-
-    const size = fileSize(fp);
-    var header: [rpm_sqlite_header_size]u8 = undefined;
-    if (!readAt(fp, 0, &header) or !std.mem.eql(u8, header[0..16], magic)) return null;
-
+    if (!std.mem.eql(u8, header[0..16], magic)) return null;
     var page_size = readBe16(header[16..18]);
     if (page_size == 1) page_size = rpm_sqlite_max_page_size;
     const reserved: u32 = header[20];
@@ -328,16 +362,68 @@ fn countSqliteFile(gpa: std.mem.Allocator, path: [*:0]const u8) ?i32 {
     {
         return null;
     }
-
     const usable_size = page_size - reserved;
     if (usable_size < rpm_sqlite_min_usable_size) return null;
+    return .{ .page_size = page_size, .usable_size = usable_size };
+}
+
+fn countSqliteFile(gpa: std.mem.Allocator, path: [*:0]const u8) ?i32 {
+    if (builtin.os.tag != .windows) {
+        const fd = c.open(path, c.O_RDONLY | c.O_CLOEXEC);
+        if (fd >= 0) {
+            var fsize: i64 = -1;
+            if (builtin.os.tag == .linux) {
+                var stx: std.os.linux.Statx = undefined;
+                if (std.os.linux.errno(std.os.linux.statx(fd, "", 0x1000, .{ .SIZE = true }, &stx)) == .SUCCESS) {
+                    fsize = @intCast(stx.size);
+                }
+            } else {
+                var st: std.c.Stat = undefined;
+                if (std.c.fstat(fd, &st) == 0) fsize = st.size;
+            }
+            if (fsize >= @as(i64, rpm_sqlite_header_size) and fsize <= 512 * 1024 * 1024) {
+                const map_len: usize = @intCast(fsize);
+                const ptr = c.mmap(null, map_len, c.PROT_READ, c.MAP_PRIVATE, fd, 0);
+                _ = c.close(fd);
+                if (ptr != null and @intFromPtr(ptr.?) != std.math.maxInt(usize)) {
+                    const mapped: [*]const u8 = @ptrCast(ptr.?);
+                    defer _ = c.munmap(ptr.?, map_len);
+                    const slice = mapped[0..map_len];
+                    const hdr_info = countSqliteHeader(slice[0..rpm_sqlite_header_size], fsize) orelse return null;
+                    var db = SqliteDb{
+                        .mapped = slice,
+                        .gpa = gpa,
+                        .page_size = hdr_info.page_size,
+                        .usable_size = hdr_info.usable_size,
+                        .page_count = @intCast(@as(u64, map_len) / hdr_info.page_size),
+                        .budget = rpm_sqlite_page_budget,
+                    };
+                    const root = sqliteFindTable(&db, 1, "Packages", 0);
+                    if (root == 0) return null;
+                    const rows = sqliteCountRows(&db, root, 0) orelse return null;
+                    if (rows <= 0 or rows > std.math.maxInt(i32)) return null;
+                    return @intCast(rows);
+                }
+            } else {
+                _ = c.close(fd);
+            }
+        }
+    }
+
+    const fp = c.fopen(path, "rb") orelse return null;
+    defer _ = c.fclose(fp);
+
+    const size = fileSize(fp);
+    var header: [rpm_sqlite_header_size]u8 = undefined;
+    if (!readAt(fp, 0, &header)) return null;
+    const hdr_info = countSqliteHeader(&header, size) orelse return null;
 
     var db = SqliteDb{
         .fp = fp,
         .gpa = gpa,
-        .page_size = page_size,
-        .usable_size = usable_size,
-        .page_count = @intCast(@as(u64, @intCast(size)) / page_size),
+        .page_size = hdr_info.page_size,
+        .usable_size = hdr_info.usable_size,
+        .page_count = @intCast(@as(u64, @intCast(size)) / hdr_info.page_size),
         .budget = rpm_sqlite_page_budget,
     };
 
@@ -346,6 +432,35 @@ fn countSqliteFile(gpa: std.mem.Allocator, path: [*:0]const u8) ?i32 {
     const rows = sqliteCountRows(&db, root, 0) orelse return null;
     if (rows <= 0 or rows > std.math.maxInt(i32)) return null;
     return @intCast(rows);
+}
+
+pub fn locateRpmDb(dir: []const u8, out: []u8) ?[]const u8 {
+    if (dir.len == 0 or !util.fileExists(dir)) return null;
+    const candidates = [_][]const u8{ "rpmdb.sqlite", "Packages.db", "Packages" };
+    for (candidates) |cand| {
+        const p = types.bufPrintZ(out, "{s}/{s}", .{ dir, cand });
+        if (p.len > 0 and util.fileExists(p)) return p;
+    }
+    return null;
+}
+
+pub fn locateDefaultRpmDb(out: []u8) ?[]const u8 {
+    const dirs = [_][]const u8{ "/usr/lib/sysimage/rpm", "/usr/share/rpm", "/var/lib/rpm" };
+    for (dirs) |d| {
+        if (locateRpmDb(d, out)) |p| return p;
+    }
+    return null;
+}
+
+pub fn countRpmDbFile(gpa: std.mem.Allocator, path: []const u8) ?i32 {
+    if (path.len == 0 or path.len >= types.max_path) return null;
+    var zbuf: [types.max_path]u8 = undefined;
+    @memcpy(zbuf[0..path.len], path);
+    zbuf[path.len] = 0;
+    const zpath: [*:0]const u8 = zbuf[0..path.len :0];
+    if (std.mem.endsWith(u8, path, "rpmdb.sqlite")) return countSqliteFile(gpa, zpath);
+    if (std.mem.endsWith(u8, path, "Packages.db")) return countNdbFile(zpath);
+    return countBdbFile(zpath);
 }
 
 pub fn countRpmDir(gpa: std.mem.Allocator, dir: []const u8) ?i32 {

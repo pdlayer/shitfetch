@@ -9,6 +9,7 @@ const max_myers_d = 4096;
 
 const c = if (builtin.os.tag == .windows) struct {
     const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFFFFFF;
     const INVALID_HANDLE_VALUE: *anyopaque = @ptrFromInt(std.math.maxInt(usize));
     const SEEK_SET: c_int = 0;
@@ -59,17 +60,23 @@ const c = if (builtin.os.tag == .windows) struct {
     const DT_DIR: u8 = 4;
     const DT_REG: u8 = 8;
     const DT_LNK: u8 = 10;
+    const O_RDONLY: c_int = 0;
+    const O_CLOEXEC: c_int = 0o2000000;
 
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fread(ptr: [*]u8, size: usize, nmemb: usize, stream: *std.c.FILE) usize;
     extern "c" fn fseek(stream: *std.c.FILE, offset: c_long, whence: c_int) c_int;
     extern "c" fn ftell(stream: *std.c.FILE) c_long;
+    extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
+    extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
+    extern "c" fn close(fd: c_int) c_int;
     extern "c" fn realpath(file_name: [*:0]const u8, resolved_name: [*]u8) ?[*]u8;
     extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
     extern "c" fn closedir(dirp: *std.c.DIR) c_int;
     extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
+    extern "c" fn lstat(path: [*:0]const u8, buf: *std.c.Stat) c_int;
 };
 
 pub const StatInfo = struct {
@@ -97,6 +104,127 @@ pub fn nowUnixSeconds() i64 {
         var ts: std.c.timespec = undefined;
         if (c.clock_gettime(c.CLOCK_REALTIME, &ts) != 0) return 0;
         return @intCast(ts.sec);
+    }
+}
+
+pub fn lstatPath(path: []const u8) StatInfo {
+    if (path.len == 0 or path.len >= types.max_path) return .{};
+    var zbuf: [types.max_path]u8 = undefined;
+    @memcpy(zbuf[0..path.len], path);
+    zbuf[path.len] = 0;
+    const zpath: [*:0]const u8 = zbuf[0..path.len :0];
+
+    if (builtin.os.tag == .windows) {
+        var data: c.WIN32_FILE_ATTRIBUTE_DATA = undefined;
+        if (c.GetFileAttributesExA(zpath, 0, &data) == 0) return .{};
+        if ((data.dwFileAttributes & c.FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            return .{ .exists = true, .is_dir = false, .is_file = false };
+        }
+        const is_dir = (data.dwFileAttributes & c.FILE_ATTRIBUTE_DIRECTORY) != 0;
+        const size = (@as(u64, data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+        const ticks = (@as(u64, data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
+        const mtime: i64 = @intCast((ticks -| 116444736000000000) / 10000000);
+        return .{
+            .exists = true,
+            .is_dir = is_dir,
+            .is_file = !is_dir,
+            .size = size,
+            .mtime_sec = mtime,
+        };
+    } else if (builtin.os.tag == .linux) {
+        var stx: std.os.linux.Statx = undefined;
+        if (std.os.linux.errno(std.os.linux.statx(
+            std.os.linux.AT.FDCWD,
+            zpath,
+            0x100, // AT_SYMLINK_NOFOLLOW
+            .{ .TYPE = true, .SIZE = true, .MTIME = true },
+            &stx,
+        )) != .SUCCESS) return .{};
+        const fmt = stx.mode & 0o170000;
+        return .{
+            .exists = true,
+            .is_dir = fmt == 0o040000,
+            .is_file = fmt == 0o100000,
+            .size = stx.size,
+            .mtime_sec = stx.mtime.sec,
+        };
+    } else {
+        var st: std.c.Stat = undefined;
+        if (c.lstat(zpath, &st) != 0) return .{};
+        const fmt: u32 = @as(u32, @intCast(st.mode)) & 0o170000;
+        return .{
+            .exists = true,
+            .is_dir = fmt == 0o040000,
+            .is_file = fmt == 0o100000,
+            .size = @intCast(@max(0, st.size)),
+            .mtime_sec = @intCast(st.mtime().sec),
+        };
+    }
+}
+
+pub const FileBufRead = struct {
+    slice: []const u8,
+    size: u64,
+    mtime_sec: i64,
+};
+
+pub fn readFileIntoBuf(gpa: std.mem.Allocator, path: []const u8, buf: *std.ArrayList(u8), max_bytes: usize) ?FileBufRead {
+    if (path.len == 0 or path.len >= types.max_path) return null;
+    var zbuf: [types.max_path]u8 = undefined;
+    @memcpy(zbuf[0..path.len], path);
+    zbuf[path.len] = 0;
+    const zpath: [*:0]const u8 = zbuf[0..path.len :0];
+
+    if (builtin.os.tag == .windows) {
+        const st = lstatPath(path);
+        if (!st.is_file or st.size > max_bytes) return null;
+        const len: usize = @intCast(st.size);
+        buf.clearRetainingCapacity();
+        if (len == 0) return .{ .slice = &.{}, .size = 0, .mtime_sec = st.mtime_sec };
+        buf.ensureTotalCapacity(gpa, len) catch return null;
+        const fp = c.fopen(zpath, "rb") orelse return null;
+        defer _ = c.fclose(fp);
+        buf.items.len = len;
+        const n = c.fread(buf.items.ptr, 1, len, fp);
+        buf.items.len = n;
+        return .{ .slice = buf.items, .size = st.size, .mtime_sec = st.mtime_sec };
+    } else {
+        const fd = c.open(zpath, c.O_RDONLY | c.O_CLOEXEC);
+        if (fd < 0) return null;
+        defer _ = c.close(fd);
+
+        var file_size: u64 = 0;
+        var mtime_sec: i64 = 0;
+        if (builtin.os.tag == .linux) {
+            var stx: std.os.linux.Statx = undefined;
+            if (std.os.linux.errno(std.os.linux.statx(fd, "", 0x1000, .{ .TYPE = true, .SIZE = true, .MTIME = true }, &stx)) != .SUCCESS) {
+                return null;
+            }
+            if ((stx.mode & 0o170000) != 0o100000) return null;
+            file_size = stx.size;
+            mtime_sec = stx.mtime.sec;
+        } else {
+            var st: std.c.Stat = undefined;
+            if (std.c.fstat(fd, &st) != 0) return null;
+            if ((@as(u32, @intCast(st.mode)) & 0o170000) != 0o100000) return null;
+            file_size = @intCast(@max(0, st.size));
+            mtime_sec = @intCast(st.mtime().sec);
+        }
+
+        if (file_size > max_bytes) return null;
+        const len: usize = @intCast(file_size);
+        buf.clearRetainingCapacity();
+        if (len == 0) return .{ .slice = &.{}, .size = 0, .mtime_sec = mtime_sec };
+        buf.ensureTotalCapacity(gpa, len) catch return null;
+
+        var off: usize = 0;
+        while (off < len) {
+            const n = c.read(fd, buf.items.ptr + off, len - off);
+            if (n <= 0) break;
+            off += @intCast(n);
+        }
+        buf.items.len = off;
+        return .{ .slice = buf.items, .size = file_size, .mtime_sec = mtime_sec };
     }
 }
 
@@ -224,7 +352,9 @@ pub fn listDir(gpa: std.mem.Allocator, dir_path: []const u8) []DirEntry {
 
         while (true) {
             const name = std.mem.sliceTo(&fd.cFileName, 0);
-            if (!std.mem.eql(u8, name, ".") and !std.mem.eql(u8, name, "..")) {
+            if (!std.mem.eql(u8, name, ".") and !std.mem.eql(u8, name, "..") and
+                (fd.dwFileAttributes & c.FILE_ATTRIBUTE_REPARSE_POINT) == 0)
+            {
                 const is_dir = (fd.dwFileAttributes & c.FILE_ATTRIBUTE_DIRECTORY) != 0;
                 const copy = gpa.dupe(u8, name) catch break;
                 list.append(gpa, .{
@@ -246,6 +376,7 @@ pub fn listDir(gpa: std.mem.Allocator, dir_path: []const u8) []DirEntry {
         defer _ = c.closedir(dir);
 
         while (c.readdir(dir)) |ent| {
+            if (ent.type == c.DT_LNK) continue;
             const name = std.mem.sliceTo(&ent.name, 0);
             if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) continue;
             var is_dir = ent.type == c.DT_DIR;
@@ -253,10 +384,11 @@ pub fn listDir(gpa: std.mem.Allocator, dir_path: []const u8) []DirEntry {
             if (!is_dir and !is_file) {
                 var full_buf: [types.max_path]u8 = undefined;
                 const full = std.fmt.bufPrint(&full_buf, "{s}/{s}", .{ dir_path, name }) catch continue;
-                const st = statPath(full);
+                const st = lstatPath(full);
                 is_dir = st.is_dir;
                 is_file = st.is_file;
             }
+            if (!is_dir and !is_file) continue;
             const copy = gpa.dupe(u8, name) catch break;
             list.append(gpa, .{
                 .name = copy,
@@ -838,8 +970,6 @@ pub fn applyDelta(gpa: std.mem.Allocator, base: []const u8, delta: []const u8) ?
     return out;
 }
 
-// ---------------- Refs & Config ----------------
-
 fn loadPackedRefs(gpa: std.mem.Allocator, common_dir: []const u8, map: *std.StringHashMap(Oid)) void {
     const path = joinPath(gpa, common_dir, "packed-refs") catch return;
     defer gpa.free(path);
@@ -975,8 +1105,6 @@ fn parseOriginUrl(gpa: std.mem.Allocator, common_dir: []const u8) ?[]u8 {
     return null;
 }
 
-// ---------------- Commit Walk & Metadata ----------------
-
 pub const AuthorStat = struct {
     name: []u8,
     commits: usize,
@@ -1078,7 +1206,6 @@ pub fn collectRepoMetadata(
     }
     loadPackedRefs(gpa, paths.common_dir, &packed_refs);
 
-    // HEAD
     var branch: []u8 = try gpa.dupe(u8, "HEAD");
     errdefer gpa.free(branch);
     var head_oid: ?Oid = null;
@@ -1104,7 +1231,6 @@ pub fn collectRepoMetadata(
         }
     }
 
-    // Branches count
     var branch_set = std.StringHashMap(void).init(gpa);
     defer {
         var it = branch_set.keyIterator();
@@ -1127,7 +1253,6 @@ pub fn collectRepoMetadata(
         }
     }
 
-    // Tags count + best version tag
     var tag_set = std.StringHashMap(void).init(gpa);
     defer {
         var it = tag_set.keyIterator();
@@ -1300,12 +1425,27 @@ pub fn collectRepoMetadata(
     };
 }
 
-// ---------------- Index, Tree & Pending Diff ----------------
-
-const IndexEntry = struct {
+pub const IndexEntry = struct {
     oid: Oid,
+    mode: u32,
     mtime_sec: u32,
     size: u32,
+    slot: u32,
+};
+
+pub const ParsedIndex = struct {
+    raw: []u8,
+    v4_arena: std.heap.ArenaAllocator,
+    entries: std.StringHashMap(IndexEntry),
+    paths: [][]const u8,
+    cache_tree_root_oid: ?Oid,
+
+    pub fn deinit(self: *ParsedIndex, gpa: std.mem.Allocator) void {
+        self.entries.deinit();
+        gpa.free(self.paths);
+        self.v4_arena.deinit();
+        gpa.free(self.raw);
+    }
 };
 
 fn readIndexVarint(data: []const u8, pos: *usize) ?usize {
@@ -1322,62 +1462,136 @@ fn readIndexVarint(data: []const u8, pos: *usize) ?usize {
     return val;
 }
 
-fn loadIndex(gpa: std.mem.Allocator, git_dir: []const u8, map: *std.StringHashMap(IndexEntry)) void {
-    const idx_path = joinPath(gpa, git_dir, "index") catch return;
-    defer gpa.free(idx_path);
-    const data = readFileAlloc(gpa, idx_path, 32 * 1024 * 1024) orelse return;
-    defer gpa.free(data);
+pub fn parseIndexBytes(gpa: std.mem.Allocator, raw: []u8) ?ParsedIndex {
+    if (raw.len < 12 or !std.mem.eql(u8, raw[0..4], "DIRC")) {
+        gpa.free(raw);
+        return null;
+    }
+    const ver = std.mem.readInt(u32, raw[4..8], .big);
+    if (ver < 2 or ver > 4) {
+        gpa.free(raw);
+        return null;
+    }
+    const count = std.mem.readInt(u32, raw[8..12], .big);
 
-    if (data.len < 12) return;
-    if (!std.mem.eql(u8, data[0..4], "DIRC")) return;
-    const ver = std.mem.readInt(u32, data[4..8], .big);
-    if (ver < 2 or ver > 4) return;
-    const count = std.mem.readInt(u32, data[8..12], .big);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    errdefer arena.deinit();
+    var entries = std.StringHashMap(IndexEntry).init(gpa);
+    errdefer entries.deinit();
+    entries.ensureTotalCapacity(count) catch {
+        gpa.free(raw);
+        return null;
+    };
+    const paths = gpa.alloc([]const u8, count) catch {
+        gpa.free(raw);
+        return null;
+    };
+    errdefer gpa.free(paths);
 
     var pos: usize = 12;
-    var prev_name: []u8 = &.{};
-    defer if (prev_name.len > 0) gpa.free(prev_name);
+    var prev_name: []const u8 = "";
+    var parsed_count: usize = 0;
 
     var i: u32 = 0;
-    while (i < count and pos + 62 <= data.len) : (i += 1) {
+    while (i < count and pos + 62 <= raw.len) : (i += 1) {
         const entry_start = pos;
-        const mtime_sec = std.mem.readInt(u32, data[pos + 8 ..][0..4], .big);
-        const file_size = std.mem.readInt(u32, data[pos + 36 ..][0..4], .big);
+        const mtime_sec = std.mem.readInt(u32, raw[pos + 8 ..][0..4], .big);
+        const mode = std.mem.readInt(u32, raw[pos + 24 ..][0..4], .big);
+        const file_size = std.mem.readInt(u32, raw[pos + 36 ..][0..4], .big);
         var oid: Oid = undefined;
-        @memcpy(&oid, data[pos + 40 ..][0..20]);
-        const flags = std.mem.readInt(u16, data[pos + 60 ..][0..2], .big);
+        @memcpy(&oid, raw[pos + 40 ..][0..20]);
+        const flags = std.mem.readInt(u16, raw[pos + 60 ..][0..2], .big);
         pos += 62;
         if (ver >= 3 and (flags & 0x4000) != 0) {
-            if (pos + 2 > data.len) break;
+            if (pos + 2 > raw.len) break;
             pos += 2;
         }
 
-        var name_buf: []u8 = undefined;
+        var name_slice: []const u8 = undefined;
         if (ver == 4) {
-            const strip = readIndexVarint(data, &pos) orelse break;
-            const nul = std.mem.indexOfScalarPos(u8, data, pos, 0) orelse break;
-            const suffix = data[pos..nul];
+            const strip = readIndexVarint(raw, &pos) orelse break;
+            const nul = std.mem.indexOfScalarPos(u8, raw, pos, 0) orelse break;
+            const suffix = raw[pos..nul];
             pos = nul + 1;
             const keep = if (strip <= prev_name.len) prev_name.len - strip else 0;
-            name_buf = gpa.alloc(u8, keep + suffix.len) catch break;
-            if (keep > 0) @memcpy(name_buf[0..keep], prev_name[0..keep]);
-            @memcpy(name_buf[keep..], suffix);
-            if (prev_name.len > 0) gpa.free(prev_name);
-            prev_name = gpa.dupe(u8, name_buf) catch &.{};
+            const buf = arena.allocator().alloc(u8, keep + suffix.len) catch break;
+            if (keep > 0) @memcpy(buf[0..keep], prev_name[0..keep]);
+            @memcpy(buf[keep..], suffix);
+            name_slice = buf;
+            prev_name = buf;
         } else {
-            const nul = std.mem.indexOfScalarPos(u8, data, pos, 0) orelse break;
-            name_buf = gpa.dupe(u8, data[pos..nul]) catch break;
+            const nul = std.mem.indexOfScalarPos(u8, raw, pos, 0) orelse break;
+            name_slice = raw[pos..nul];
             const entry_len = (nul + 1) - entry_start;
             const pad = (8 - (entry_len % 8)) % 8;
             pos = nul + 1 + pad;
         }
 
-        if (!map.contains(name_buf)) {
-            map.put(name_buf, .{ .oid = oid, .mtime_sec = mtime_sec, .size = file_size }) catch gpa.free(name_buf);
-        } else {
-            gpa.free(name_buf);
+        const slot: u32 = @intCast(parsed_count);
+        if (!entries.contains(name_slice)) {
+            entries.putAssumeCapacity(name_slice, .{
+                .oid = oid,
+                .mode = mode,
+                .mtime_sec = mtime_sec,
+                .size = file_size,
+                .slot = slot,
+            });
+            paths[parsed_count] = name_slice;
+            parsed_count += 1;
         }
     }
+
+    var cache_tree_root_oid: ?Oid = null;
+    if (raw.len >= 20) {
+        const ext_limit = raw.len - 20;
+        while (pos + 8 <= ext_limit) {
+            const ext_sig = raw[pos .. pos + 4];
+            const ext_len = std.mem.readInt(u32, raw[pos + 4 ..][0..4], .big);
+            pos += 8;
+            if (pos + ext_len > ext_limit) break;
+            if (std.mem.eql(u8, ext_sig, "TREE")) {
+                const body = raw[pos .. pos + ext_len];
+                if (std.mem.indexOfScalar(u8, body, 0)) |nul| {
+                    if (nul == 0) {
+                        if (std.mem.indexOfScalarPos(u8, body, nul + 1, '\n')) |nl| {
+                            const counts_line = body[nul + 1 .. nl];
+                            const sp = std.mem.indexOfScalar(u8, counts_line, ' ') orelse counts_line.len;
+                            const ec = std.fmt.parseInt(i64, counts_line[0..sp], 10) catch -1;
+                            if (ec >= 0 and nl + 1 + 20 <= body.len) {
+                                var root_oid: Oid = undefined;
+                                @memcpy(&root_oid, body[nl + 1 ..][0..20]);
+                                cache_tree_root_oid = root_oid;
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            pos += ext_len;
+        }
+    }
+
+    const final_paths = gpa.realloc(paths, parsed_count) catch paths[0..parsed_count];
+    return .{
+        .raw = raw,
+        .v4_arena = arena,
+        .entries = entries,
+        .paths = final_paths,
+        .cache_tree_root_oid = cache_tree_root_oid,
+    };
+}
+
+pub fn loadParsedIndex(gpa: std.mem.Allocator, git_dir: []const u8) ?ParsedIndex {
+    const idx_path = joinPath(gpa, git_dir, "index") catch return null;
+    defer gpa.free(idx_path);
+    const data = readFileAlloc(gpa, idx_path, 64 * 1024 * 1024) orelse return null;
+    return parseIndexBytes(gpa, data);
+}
+
+pub fn indexMatchesHeadTree(idx: *const ParsedIndex, head_tree_oid: ?Oid) bool {
+    const root_oid = idx.cache_tree_root_oid orelse return false;
+    const head_oid = head_tree_oid orelse return false;
+    return std.mem.eql(u8, &root_oid, &head_oid);
 }
 
 fn loadTreeRecursive(
@@ -1410,8 +1624,8 @@ fn loadTreeRecursive(
         if (std.mem.eql(u8, mode, "40000") or std.mem.eql(u8, mode, "040000")) {
             loadTreeRecursive(gpa, store, oid, rel, out);
             gpa.free(rel);
-        } else if (std.mem.eql(u8, mode, "160000")) {
-            gpa.free(rel); // submodule gitlink
+        } else if (std.mem.eql(u8, mode, "160000") or std.mem.eql(u8, mode, "120000")) {
+            gpa.free(rel); // submodule gitlink or symlink
         } else {
             if (!out.contains(rel)) {
                 out.put(rel, oid) catch gpa.free(rel);
@@ -1423,7 +1637,7 @@ fn loadTreeRecursive(
 }
 
 pub fn isBinaryBytes(data: []const u8) bool {
-    const check_len = @min(data.len, 8192);
+    const check_len = @min(data.len, 1024);
     return std.mem.indexOfScalar(u8, data[0..check_len], 0) != null;
 }
 
@@ -1546,6 +1760,60 @@ pub fn myersLineDiff(gpa: std.mem.Allocator, old_bytes: []const u8, new_bytes: [
     return .{ .added = added, .removed = removed };
 }
 
+pub fn computePendingFromScan(
+    gpa: std.mem.Allocator,
+    paths: *const RepoPaths,
+    store: *ObjectStore,
+    idx: *const ParsedIndex,
+    seen_slots: []const u8,
+    dirty_paths: []const []const u8,
+    untracked_added: usize,
+) DiffCounts {
+    var totals = DiffCounts{ .added = untracked_added, .removed = 0 };
+
+    for (dirty_paths) |rel| {
+        const entry = idx.entries.get(rel) orelse continue;
+        if ((entry.mode & 0o170000) == 0o120000 or (entry.mode & 0o170000) == 0o160000) continue;
+
+        const full = joinPath(gpa, paths.work_tree, rel) catch continue;
+        defer gpa.free(full);
+
+        const disk = readFileAlloc(gpa, full, 8 * 1024 * 1024) orelse continue;
+        defer gpa.free(disk);
+        if (isBinaryBytes(disk)) continue;
+
+        const obj = store.readObject(entry.oid) orelse continue;
+        defer obj.deinit(gpa);
+        if (obj.kind != .blob or isBinaryBytes(obj.data)) continue;
+
+        if (!std.mem.eql(u8, obj.data, disk)) {
+            const d = myersLineDiff(gpa, obj.data, disk);
+            totals.added += d.added;
+            totals.removed += d.removed;
+        }
+    }
+
+    for (idx.paths, 0..) |rel, slot| {
+        if (slot < seen_slots.len and seen_slots[slot] != 0) continue;
+        const entry = idx.entries.get(rel) orelse continue;
+        if ((entry.mode & 0o170000) == 0o120000 or (entry.mode & 0o170000) == 0o160000) continue;
+
+        const full = joinPath(gpa, paths.work_tree, rel) catch continue;
+        defer gpa.free(full);
+        const st = lstatPath(full);
+        if (!st.exists or !st.is_file) {
+            if (store.readObject(entry.oid)) |obj| {
+                defer obj.deinit(gpa);
+                if (obj.kind == .blob and !isBinaryBytes(obj.data)) {
+                    totals.removed += countRawLines(obj.data);
+                }
+            }
+        }
+    }
+
+    return totals;
+}
+
 pub fn computePendingDiff(
     gpa: std.mem.Allocator,
     paths: *const RepoPaths,
@@ -1574,13 +1842,8 @@ pub fn computePendingDiff(
     }
     loadTreeRecursive(gpa, store, tree_oid, "", &head_files);
 
-    var index_map = std.StringHashMap(IndexEntry).init(gpa);
-    defer {
-        var it = index_map.keyIterator();
-        while (it.next()) |k| gpa.free(k.*);
-        index_map.deinit();
-    }
-    loadIndex(gpa, paths.git_dir, &index_map);
+    var idx_opt = loadParsedIndex(gpa, paths.git_dir);
+    defer if (idx_opt) |*idx| idx.deinit(gpa);
 
     var hit = head_files.iterator();
     while (hit.next()) |kv| {
@@ -1589,7 +1852,7 @@ pub fn computePendingDiff(
         const full = joinPath(gpa, paths.work_tree, rel) catch continue;
         defer gpa.free(full);
 
-        const st = statPath(full);
+        const st = lstatPath(full);
         if (!st.exists or !st.is_file) {
             if (store.readObject(blob_oid)) |obj| {
                 defer obj.deinit(gpa);
@@ -1600,11 +1863,13 @@ pub fn computePendingDiff(
             continue;
         }
 
-        if (index_map.get(rel)) |idx| {
-            const mtime32: u32 = @truncate(@as(u64, @bitCast(st.mtime_sec)));
-            const size32: u32 = @truncate(st.size);
-            if (std.mem.eql(u8, &idx.oid, &blob_oid) and idx.size == size32 and idx.mtime_sec == mtime32) {
-                continue;
+        if (idx_opt) |*idx| {
+            if (idx.entries.get(rel)) |ent| {
+                const mtime32: u32 = @truncate(@as(u64, @bitCast(st.mtime_sec)));
+                const size32: u32 = @truncate(st.size);
+                if (std.mem.eql(u8, &ent.oid, &blob_oid) and ent.size == size32 and ent.mtime_sec == mtime32) {
+                    continue;
+                }
             }
         }
 
@@ -1660,4 +1925,46 @@ test "applyDelta reconstructs patched output" {
 test "compareVersionTags orders semver numerically" {
     try std.testing.expectEqual(std.math.Order.gt, compareVersionTags("v2.10.0", "v2.2.0"));
     try std.testing.expectEqual(std.math.Order.lt, compareVersionTags("v1.9.0", "v1.10.0"));
+}
+
+test "parseIndexBytes parses v2 entries and TREE cache-tree extension" {
+    const gpa = std.testing.allocator;
+    // Build a minimal DIRC v2 index with 1 entry ("a.txt") + TREE extension + 20-byte trailer
+    var buf: std.ArrayList(u8) = .empty;
+    try buf.appendSlice(gpa, "DIRC");
+    try buf.appendSlice(gpa, &[_]u8{ 0, 0, 0, 2 }); // ver 2
+    try buf.appendSlice(gpa, &[_]u8{ 0, 0, 0, 1 }); // count 1
+
+    const entry_start = buf.items.len;
+    try buf.appendNTimes(gpa, 0, 62);
+    // set mode = 0o100644 (0x81a4) at +24, size = 42 at +36, oid[0]=0xab at +40
+    std.mem.writeInt(u32, buf.items[entry_start + 24 ..][0..4], 0o100644, .big);
+    std.mem.writeInt(u32, buf.items[entry_start + 36 ..][0..4], 42, .big);
+    buf.items[entry_start + 40] = 0xab;
+    try buf.appendSlice(gpa, "a.txt\x00");
+    const entry_len = buf.items.len - entry_start;
+    const pad = (8 - (entry_len % 8)) % 8;
+    try buf.appendNTimes(gpa, 0, pad);
+
+    // TREE extension: "\x001 0\n" + 20-byte root oid (filled with 0xcd)
+    const tree_body_len: u32 = 1 + 4 + 20;
+    try buf.appendSlice(gpa, "TREE");
+    var len_bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &len_bytes, tree_body_len, .big);
+    try buf.appendSlice(gpa, &len_bytes);
+    try buf.appendSlice(gpa, "\x001 0\n");
+    try buf.appendNTimes(gpa, 0xcd, 20);
+    // 20-byte index checksum trailer
+    try buf.appendNTimes(gpa, 0, 20);
+
+    const raw = try buf.toOwnedSlice(gpa);
+    var parsed = parseIndexBytes(gpa, raw).?;
+    defer parsed.deinit(gpa);
+
+    try std.testing.expectEqual(@as(usize, 1), parsed.paths.len);
+    const e = parsed.entries.get("a.txt").?;
+    try std.testing.expectEqual(@as(u32, 42), e.size);
+    try std.testing.expectEqual(@as(u8, 0xab), e.oid[0]);
+    try std.testing.expect(parsed.cache_tree_root_oid != null);
+    try std.testing.expectEqual(@as(u8, 0xcd), parsed.cache_tree_root_oid.?[0]);
 }

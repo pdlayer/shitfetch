@@ -5,6 +5,7 @@ const util = @import("util.zig");
 const detect_git = @import("detect_git.zig");
 const git_scan = @import("git_scan.zig");
 const git_store = @import("git_store.zig");
+const uwu = @import("uwu.zig");
 
 fn formatValue(out: []u8, value: []const u8, value_color: []const u8) void {
     if (out.len == 0) return;
@@ -418,6 +419,7 @@ pub fn buildInfoLines(
         addLine(lines, &count, entry_key_color, entry_separator, effective_value_color, key, moduleValue(entry.module, data), fmt, settings.show_perf, perf_ms);
     }
 
+    if (settings.uwu) uwu.applyToInfoLines(lines[0..count]);
     return count;
 }
 
@@ -875,6 +877,7 @@ pub fn buildGitInfoLines(
             },
         }
     }
+    if (settings.uwu) uwu.applyToInfoLines(lines[0..count]);
     return count;
 }
 
@@ -984,7 +987,13 @@ pub fn renderWithHeader(
     else
         "38;5;244";
 
-    const raw_dash_len = if (header.right.len > 0) header.left.len + 1 + header.right.len else header.left.len;
+    var left_buf: [128]u8 = undefined;
+    var right_buf: [128]u8 = undefined;
+    const hdr_left = if (settings.uwu) uwu.transform(header.left, &left_buf) else header.left;
+    const hdr_right = if (settings.uwu) uwu.transform(header.right, &right_buf) else header.right;
+    const hdr_kao = if (settings.uwu) uwu.kaomoji(hdr_left.len) else "";
+
+    const raw_dash_len = (if (hdr_right.len > 0) hdr_left.len + 1 + hdr_right.len else hdr_left.len) + hdr_kao.len;
     const dash_len = @min(raw_dash_len, 255);
     var dash: [256]u8 = undefined;
     @memset(dash[0..dash_len], '-');
@@ -1005,22 +1014,24 @@ pub fn renderWithHeader(
             const pad = if (max_logo > logo_lines[logo_row].visible_len) max_logo - logo_lines[logo_row].visible_len else 0;
             out.writeSpaces(pad + 2);
             if (i == 0) {
-                if (header.right.len > 0) {
-                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, header.left, header.right });
+                if (hdr_right.len > 0) {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, hdr_left, hdr_right });
                 } else {
-                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, header.left });
+                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, hdr_left });
                 }
+                if (hdr_kao.len > 0) out.print("\x1b[38;5;213m{s}\x1b[0m", .{hdr_kao});
             } else {
                 out.print("\x1b[{s}m{s}\x1b[0m", .{ effective_border_color, dash_s });
             }
         } else if (settings.show_header and !has_logo and i < header_rows and (settings.template != .mini or i == 0)) {
             if (logo_lines.len > 0) out.writeSpaces(max_logo + 2);
             if (i == 0) {
-                if (header.right.len > 0) {
-                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, header.left, header.right });
+                if (hdr_right.len > 0) {
+                    out.print("\x1b[1;{s}m{s}\x1b[0m@{s}", .{ effective_header_color, hdr_left, hdr_right });
                 } else {
-                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, header.left });
+                    out.print("\x1b[1;{s}m{s}\x1b[0m", .{ effective_header_color, hdr_left });
                 }
+                if (hdr_kao.len > 0) out.print("\x1b[38;5;213m{s}\x1b[0m", .{hdr_kao});
             } else {
                 out.print("\x1b[{s}m{s}\x1b[0m", .{ effective_border_color, dash_s });
             }

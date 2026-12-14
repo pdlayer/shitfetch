@@ -70,6 +70,10 @@ shitfetch --spin
 shitfetch --spin=y --spin-shade=braille --spin-speed=1.5
 shitfetch --obj model.obj
 shitfetch --obj model.obj --spin
+shitfetch --fire
+shitfetch -g --qr
+shitfetch --qr=https://ziglang.org --spin
+shitfetch --uwu
 ```
 
 ## Configuration

@@ -105,9 +105,21 @@ pub fn collectGitData(gpa: std.mem.Allocator, settings: *const types.Settings) !
         t_commits_ms = util.nowMs() - t_c0;
     }
 
+    var parsed_idx: ?git_store.ParsedIndex = null;
+    defer if (parsed_idx) |*idx| idx.deinit(gpa);
+    var use_fast_index = false;
+    if (need_pending and paths_opt != null and repo_res != null) {
+        parsed_idx = git_store.loadParsedIndex(gpa, paths_opt.?.git_dir);
+        if (parsed_idx) |*idx| {
+            use_fast_index = git_store.indexMatchesHeadTree(idx, repo_res.?.head_tree_oid);
+        }
+    }
+
     const t_scan0 = util.nowMs();
     const common_dir_slice: ?[]const u8 = if (paths_opt) |*p| p.common_dir else null;
-    var scan_res = try git_scan.scanRepo(gpa, abs_root, common_dir_slice);
+    const fast_idx_ptr: ?*const git_store.ParsedIndex = if (use_fast_index) &parsed_idx.? else null;
+    const need_rels = need_pending and paths_opt != null and !use_fast_index;
+    var scan_res = try git_scan.scanRepoEx(gpa, abs_root, common_dir_slice, fast_idx_ptr, need_rels);
     errdefer scan_res.deinit(gpa);
     const t_scan_ms = util.nowMs() - t_scan0;
 
@@ -115,10 +127,25 @@ pub fn collectGitData(gpa: std.mem.Allocator, settings: *const types.Settings) !
     var t_pending_ms: f64 = 0;
     if (need_pending and paths_opt != null and store_opt != null and repo_res != null) {
         const t_p0 = util.nowMs();
-        const rels = try gpa.alloc([]const u8, scan_res.rel_paths.len);
-        defer gpa.free(rels);
-        for (scan_res.rel_paths, 0..) |rp, i| rels[i] = rp;
-        pending_res = git_store.computePendingDiff(gpa, &paths_opt.?, &store_opt.?, repo_res.?.head_tree_oid, rels);
+        if (use_fast_index) {
+            const dirty = try gpa.alloc([]const u8, scan_res.dirty_paths.len);
+            defer gpa.free(dirty);
+            for (scan_res.dirty_paths, 0..) |dp, i| dirty[i] = dp;
+            pending_res = git_store.computePendingFromScan(
+                gpa,
+                &paths_opt.?,
+                &store_opt.?,
+                &parsed_idx.?,
+                scan_res.seen_slots,
+                dirty,
+                scan_res.untracked_added,
+            );
+        } else {
+            const rels = try gpa.alloc([]const u8, scan_res.rel_paths.len);
+            defer gpa.free(rels);
+            for (scan_res.rel_paths, 0..) |rp, i| rels[i] = rp;
+            pending_res = git_store.computePendingDiff(gpa, &paths_opt.?, &store_opt.?, repo_res.?.head_tree_oid, rels);
+        }
         t_pending_ms = util.nowMs() - t_p0;
     }
 

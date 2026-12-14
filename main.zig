@@ -8,6 +8,8 @@ const render_mod = @import("render.zig");
 const detect = @import("detect.zig");
 const detect_git = @import("detect_git.zig");
 const spin = @import("spin.zig");
+const qr = @import("qr.zig");
+const fire = @import("fire.zig");
 
 const help_str =
     \\shitfetch - fast, minimal system fetch
@@ -26,6 +28,9 @@ const help_str =
     \\  -c, --config PATH load config file
     \\      --no-config   skip automatic config loading
     \\      --perf        show per-module execution time in milliseconds
+    \\      --fire        animate PSX DOOM fire burning the logo
+    \\      --qr[=TEXT]   render a QR code as the logo (defaults to repo URL or host)
+    \\      --uwu         uwu-ify the info text
     \\
     \\spin options:
     \\      --spin[=AXIS] animate the logo as spinning 2.5D relief (x, y, xy or z)
@@ -307,6 +312,10 @@ pub fn main(init: std.process.Init) u8 {
     var explicit_config = false;
     var load_config = true;
     var perf_set = false;
+    var uwu_set = false;
+    var fire_set = false;
+    var qr_set = false;
+    var qr_text: ?[]const u8 = null;
     var git_mode = false;
     var git_path: ?[]const u8 = null;
 
@@ -442,6 +451,28 @@ pub fn main(init: std.process.Init) u8 {
             perf_set = true;
             continue;
         }
+        if (std.mem.eql(u8, arg, "--uwu")) {
+            uwu_set = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--fire")) {
+            fire_set = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--qr")) {
+            qr_set = true;
+            if (i + 1 < args_list.len and args_list[i + 1].len > 0 and args_list[i + 1][0] != '-') {
+                i += 1;
+                qr_text = args_list[i];
+            }
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "--qr=")) {
+            qr_set = true;
+            const val = arg[5..];
+            if (val.len > 0) qr_text = val;
+            continue;
+        }
         if (std.mem.startsWith(u8, arg, "--spin")) {
             switch (parseSpinArg(args_list, &i, &spin_cli, &spin_set)) {
                 .err => return 1,
@@ -493,6 +524,10 @@ pub fn main(init: std.process.Init) u8 {
         settings.show_logo = !std.mem.eql(u8, l, "none");
     }
     if (perf_set) settings.show_perf = true;
+    if (uwu_set) settings.uwu = true;
+    if (fire_set) settings.fire = true;
+    if (qr_set) settings.qr_enabled = true;
+    if (qr_text) |qt| types.copyZ(&settings.qr_text, qt);
     if (spin_set.enabled) settings.spin.enabled = spin_cli.enabled;
     if (spin_set.axis) settings.spin.axis = spin_cli.axis;
     if (spin_set.light) settings.spin.light = spin_cli.light;
@@ -518,8 +553,20 @@ pub fn main(init: std.process.Init) u8 {
         logo.logoMainColorEx(gpa, settings, git_data.primaryLangKey(), &key_color_buf, .lang);
         const key_color = types.cstrSlice(&key_color_buf);
 
-        if (settings.spin.enabled and settings.show_logo) {
-            if (spin.spinRunGit(gpa, settings, git_data, key_color) and settings.spin.obj_path[0] != 0) {
+        var qr_payload_buf: [512]u8 = undefined;
+        var qr_matrix = qr.Matrix{};
+        if (settings.qr_enabled and settings.show_logo) {
+            const payload = qr.resolvePayload(settings, null, git_data, &qr_payload_buf);
+            if (!qr.encode(payload, &qr_matrix)) {
+                writeErr("shitfetch: qr: text too long (max 271 bytes)\n");
+                return 1;
+            }
+        }
+
+        if (settings.fire and settings.show_logo) {
+            if (fire.runGit(gpa, settings, git_data, key_color)) return 0;
+        } else if (settings.spin.enabled and settings.show_logo) {
+            if (spin.spinRunGit(gpa, settings, git_data, key_color) and (settings.spin.obj_path[0] != 0 or settings.qr_enabled)) {
                 return 0;
             }
         }
@@ -538,7 +585,14 @@ pub fn main(init: std.process.Init) u8 {
         const info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info_lines);
         var logo_count: usize = 0;
 
-        if (settings.show_logo and settings.spin.obj_path[0] != 0) {
+        if (settings.show_logo and settings.fire) {
+            const total_rows = info_count +
+                (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
+                (if (settings.show_ansi) @as(usize, 3) else 0);
+            logo_count = fire.renderStaticLogoLines(gpa, settings, git_data.primaryLangKey(), .lang, null, git_data, total_rows, logo_lines);
+        } else if (settings.show_logo and settings.qr_enabled) {
+            logo_count = qr.renderLogoLines(&qr_matrix, key_color, logo_lines);
+        } else if (settings.show_logo and settings.spin.obj_path[0] != 0) {
             var obj_err: [256]u8 = @splat(0);
             const total_rows = info_count +
                 (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
@@ -571,8 +625,20 @@ pub fn main(init: std.process.Init) u8 {
     logo.logoMainColor(gpa, settings, types.cstrSlice(&data.os_id), &key_color_buf);
     const key_color = types.cstrSlice(&key_color_buf);
 
-    if (settings.spin.enabled and settings.show_logo) {
-        if (spin.spinRun(gpa, settings, data, key_color) and settings.spin.obj_path[0] != 0) {
+    var qr_payload_buf: [512]u8 = undefined;
+    var qr_matrix = qr.Matrix{};
+    if (settings.qr_enabled and settings.show_logo) {
+        const payload = qr.resolvePayload(settings, data, null, &qr_payload_buf);
+        if (!qr.encode(payload, &qr_matrix)) {
+            writeErr("shitfetch: qr: text too long (max 271 bytes)\n");
+            return 1;
+        }
+    }
+
+    if (settings.fire and settings.show_logo) {
+        if (fire.run(gpa, settings, data, key_color)) return 0;
+    } else if (settings.spin.enabled and settings.show_logo) {
+        if (spin.spinRun(gpa, settings, data, key_color) and (settings.spin.obj_path[0] != 0 or settings.qr_enabled)) {
             return 0;
         }
     }
@@ -591,7 +657,14 @@ pub fn main(init: std.process.Init) u8 {
     const info_count = render_mod.buildInfoLines(settings, key_color, data, info_lines);
     var logo_count: usize = 0;
 
-    if (settings.show_logo and settings.spin.obj_path[0] != 0) {
+    if (settings.show_logo and settings.fire) {
+        const total_rows = info_count +
+            (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
+            (if (settings.show_ansi) @as(usize, 3) else 0);
+        logo_count = fire.renderStaticLogoLines(gpa, settings, types.cstrSlice(&data.os_id), .system, data, null, total_rows, logo_lines);
+    } else if (settings.show_logo and settings.qr_enabled) {
+        logo_count = qr.renderLogoLines(&qr_matrix, key_color, logo_lines);
+    } else if (settings.show_logo and settings.spin.obj_path[0] != 0) {
         var obj_err: [256]u8 = @splat(0);
         const total_rows = info_count +
             (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
@@ -632,4 +705,7 @@ test {
     _ = @import("detect_git.zig");
     _ = @import("obj.zig");
     _ = @import("spin.zig");
+    _ = @import("uwu.zig");
+    _ = @import("qr.zig");
+    _ = @import("fire.zig");
 }

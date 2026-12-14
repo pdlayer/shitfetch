@@ -86,8 +86,6 @@ fn isNoiseDep(s: []const u8) bool {
     return false;
 }
 
-// ---------------- Extractors ----------------
-
 fn extractBuildZigZon(gpa: std.mem.Allocator, content: []const u8, deps: *std.ArrayList([]u8)) void {
     const dep_pos = std.mem.indexOf(u8, content, ".dependencies") orelse return;
     const brace = std.mem.indexOfScalarPos(u8, content, dep_pos, '{') orelse return;
@@ -409,7 +407,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
         ci_cd.deinit(gpa);
     }
 
-    // CI/CD
     if (subExists(gpa, root_path, ".github/workflows")) appendUnique(gpa, &ci_cd, "GitHub Actions");
     if (hasEntry(entries, ".gitlab-ci.yml")) appendUnique(gpa, &ci_cd, "GitLab CI");
     if (hasEntry(entries, "Jenkinsfile") or hasEntry(entries, "jenkins")) appendUnique(gpa, &ci_cd, "Jenkins");
@@ -423,7 +420,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
     if (subExists(gpa, root_path, ".forgejo/workflows")) appendUnique(gpa, &ci_cd, "Forgejo Actions");
     if (subExists(gpa, root_path, ".gitea/workflows")) appendUnique(gpa, &ci_cd, "Gitea Actions");
 
-    // Docker
     const containerized = hasEntry(entries, "Dockerfile") or
         hasEntry(entries, "Containerfile") or
         hasEntry(entries, "docker-compose.yml") or
@@ -431,7 +427,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
         hasEntry(entries, "compose.yml") or
         hasEntry(entries, "compose.yaml");
 
-    // Build / package managers
     if (hasEntry(entries, "build.zig") or hasEntry(entries, "build.zig.zon")) appendUnique(gpa, &build_tools, "zig");
     if (hasEntry(entries, "Cargo.toml")) appendUnique(gpa, &build_tools, "cargo");
     if (hasEntry(entries, "bun.lock") or hasEntry(entries, "bun.lockb")) {
@@ -465,7 +460,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
     if (hasEntry(entries, "pubspec.yaml")) appendUnique(gpa, &build_tools, "pub");
     if (hasExt(entries, ".csproj") or hasExt(entries, ".fsproj") or hasExt(entries, ".sln")) appendUnique(gpa, &build_tools, "dotnet");
 
-    // Python env
     var python_env: ?[]u8 = null;
     if (hasEntry(entries, "uv.lock")) {
         python_env = try gpa.dupe(u8, "uv");
@@ -482,7 +476,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
     }
     errdefer if (python_env) |p| gpa.free(p);
 
-    // Dependencies
     if (hasEntry(entries, "build.zig.zon")) {
         const p = try git_store.joinPath(gpa, root_path, "build.zig.zon");
         defer gpa.free(p);
@@ -585,7 +578,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
         }
     }
 
-    // Filter noise & sort
     var filtered: std.ArrayList([]u8) = .empty;
     errdefer {
         for (filtered.items) |s| gpa.free(s);
@@ -610,7 +602,6 @@ pub fn detectFeatures(gpa: std.mem.Allocator, root_path: []const u8, max_deps: u
     for (filtered.items[keep..]) |s| gpa.free(s);
     filtered.shrinkAndFree(gpa, keep);
 
-    // License
     var license: ?[]u8 = null;
     for (entries) |e| {
         if (!e.is_file) continue;

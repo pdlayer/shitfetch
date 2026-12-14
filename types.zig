@@ -208,6 +208,10 @@ pub const Settings = extern struct {
     ascii_dir: [max_path]u8,
     spin: SpinSettings,
     git: GitSettings,
+    uwu: bool,
+    fire: bool,
+    qr_enabled: bool,
+    qr_text: [272]u8,
 };
 
 pub const InfoLine = extern struct {
@@ -215,7 +219,7 @@ pub const InfoLine = extern struct {
 };
 
 pub const LogoLine = extern struct {
-    text: [max_line * 3]u8,
+    text: [max_line * 4]u8,
     visible_len: usize,
 };
 
@@ -381,6 +385,10 @@ pub fn initSettings(settings: *Settings, ascii_dir: []const u8) void {
     settings.git.loc_breakdown = true;
     settings.git.loc_breakdown_set = false;
     settings.git.modules_custom = false;
+    settings.uwu = false;
+    settings.fire = false;
+    settings.qr_enabled = false;
+    settings.qr_text = @splat(0);
     applyTemplate(settings, .default);
     applyGitTemplate(settings, .default);
 }

@@ -92,6 +92,20 @@ Ignore the user configuration file and use built-in defaults.
 .B \-\-perf
 Append per-module detection times in milliseconds (e.g.,
 .BR [0.12ms] ).
+.TP
+.B \-\-fire
+Animate PSX DOOM fire burning the active logo (or QR code) in truecolor half-blocks.
+.TP
+.BI "\-\-qr" "[=TEXT]"
+Render a pure-Zig QR code as the logo (defaults to the repository URL in
+.B \-g
+mode, or user@host in system mode). Combines with
+.B \-\-spin
+and
+.BR \-\-fire .
+.TP
+.B \-\-uwu
+Transform rendered info text into uwu-speak while preserving ANSI colors and URLs.
 Timings >= 10ms are highlighted in yellow; >= 50ms in red.
 .SH SPIN OPTIONS
 .TP

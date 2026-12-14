@@ -12,6 +12,9 @@ _shitfetch() {
 		'(-c --config)'{-c,--config}'[load config file]:config file:_files' \
 		'--no-config[skip automatic config loading]' \
 		'--perf[show per-module execution time in milliseconds]' \
+		'--fire[animate PSX DOOM fire burning the logo]' \
+		'--qr[render a QR code as the logo]::text:' \
+		'--uwu[uwu-ify the info text]' \
 		'--spin[animate the logo as spinning 2.5D relief]::axis:(x y xy z)' \
 		'--spin-speed[rotation radians per second]:speed:' \
 		'--spin-size[projection scale]:size:' \

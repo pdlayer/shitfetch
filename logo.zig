@@ -407,6 +407,16 @@ pub fn loadLogoGridEx(
     return true;
 }
 
+pub fn allocLogoGrid(rows: usize, cols: usize, out: *types.LogoGrid) bool {
+    out.* = std.mem.zeroes(types.LogoGrid);
+    if (rows == 0 or cols == 0) return false;
+    const mem = c.calloc(rows * cols, @sizeOf(types.LogoCell)) orelse return false;
+    out.cells = @ptrCast(@alignCast(mem));
+    out.rows = rows;
+    out.cols = cols;
+    return true;
+}
+
 pub fn freeLogoGrid(grid: *types.LogoGrid) void {
     if (grid.cells) |ptr| c.free(ptr);
     grid.cells = null;

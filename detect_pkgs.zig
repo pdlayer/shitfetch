@@ -922,11 +922,24 @@ fn detectHomebrew(home: []const u8) bool {
         util.fileExists("/usr/local/opt");
 }
 
-fn countRpmDefault() i32 {
-    return detect_rpm.countRpm(std.heap.c_allocator) orelse -1;
+fn countRpmCached(db_path: []const u8) i32 {
+    const meta = statMeta(db_path) orelse return detect_rpm.countRpmDbFile(std.heap.c_allocator, db_path) orelse -1;
+    if (pkgCacheLookup(db_path, meta)) |cached| return cached;
+    const n = detect_rpm.countRpmDbFile(std.heap.c_allocator, db_path) orelse return -1;
+    if (meta.is_reg) pkgCacheStore(db_path, meta, n);
+    return n;
 }
+
+fn countRpmDefault() i32 {
+    var db_buf: [types.max_path]u8 = undefined;
+    const db_path = detect_rpm.locateDefaultRpmDb(&db_buf) orelse return -1;
+    return countRpmCached(db_path);
+}
+
 fn countRpmDirPath(path: []const u8) i32 {
-    return detect_rpm.countRpmDir(std.heap.c_allocator, path) orelse -1;
+    var db_buf: [types.max_path]u8 = undefined;
+    const db_path = detect_rpm.locateRpmDb(path, &db_buf) orelse return -1;
+    return countRpmCached(db_path);
 }
 fn countPacman() i32 {
     return countNonhiddenDirEntries("/var/lib/pacman/local");
