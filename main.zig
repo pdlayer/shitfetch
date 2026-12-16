@@ -279,11 +279,10 @@ fn parseSpinArg(args: []const []const u8, idx: *usize, spin_cli: *types.SpinSett
 pub fn main(init: std.process.Init) u8 {
     const gpa = init.gpa;
 
-    const args_slice = init.minimal.args.toSlice(gpa) catch {
+    const args_slice = init.minimal.args.toSlice(init.arena.allocator()) catch {
         writeErr("shitfetch: out of memory\n");
         return 1;
     };
-    defer gpa.free(args_slice);
 
     var args_list = gpa.alloc([]const u8, args_slice.len) catch {
         writeErr("shitfetch: out of memory\n");

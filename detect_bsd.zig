@@ -7,7 +7,6 @@ const detect_gpu = @import("detect_gpu.zig");
 
 const c = if (util.is_bsd) struct {
     extern "c" fn gethostname(name: [*]u8, len: usize) c_int;
-    extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
@@ -24,11 +23,7 @@ fn sysctlBytes(mib: []const c_int, dst: []u8) ?usize {
     return @min(len, dst.len);
 }
 
-fn sysctlStr(mib: []const c_int, dst: []u8) bool {
-    if (dst.len == 0) return false;
-    dst[0] = 0;
-    const n = sysctlBytes(mib, dst[0 .. dst.len - 1]) orelse return false;
-    dst[n] = 0;
+fn trimInPlaceZ(dst: []u8) bool {
     const trimmed = std.mem.trim(u8, types.cstrSlice(dst), " \t\r\n");
     if (trimmed.len == 0) {
         dst[0] = 0;
@@ -36,6 +31,14 @@ fn sysctlStr(mib: []const c_int, dst: []u8) bool {
     }
     types.copyZ(dst, trimmed);
     return true;
+}
+
+fn sysctlStr(mib: []const c_int, dst: []u8) bool {
+    if (dst.len == 0) return false;
+    dst[0] = 0;
+    const n = sysctlBytes(mib, dst[0 .. dst.len - 1]) orelse return false;
+    dst[n] = 0;
+    return trimInPlaceZ(dst);
 }
 
 fn sysctlByNameBytes(name: [*:0]const u8, dst: []u8) ?usize {
@@ -51,13 +54,7 @@ fn sysctlByNameStr(name: [*:0]const u8, dst: []u8) bool {
     dst[0] = 0;
     const n = sysctlByNameBytes(name, dst[0 .. dst.len - 1]) orelse return false;
     dst[n] = 0;
-    const trimmed = std.mem.trim(u8, types.cstrSlice(dst), " \t\r\n");
-    if (trimmed.len == 0) {
-        dst[0] = 0;
-        return false;
-    }
-    types.copyZ(dst, trimmed);
-    return true;
+    return trimInPlaceZ(dst);
 }
 
 fn sysctlByNameU32(name: [*:0]const u8) ?u32 {
@@ -90,13 +87,7 @@ fn kenvGet(name: [*:0]const u8, dst: []u8) bool {
         return false;
     }
     dst[dst.len - 1] = 0;
-    const trimmed = std.mem.trim(u8, types.cstrSlice(dst), " \t\r\n");
-    if (trimmed.len == 0) {
-        dst[0] = 0;
-        return false;
-    }
-    types.copyZ(dst, trimmed);
-    return true;
+    return trimInPlaceZ(dst);
 }
 
 fn readOsReleaseBasic(id: []u8, pretty: []u8) void {
@@ -184,13 +175,13 @@ pub fn uptimeSeconds() i64 {
     if (sysctlBytes(&mib, std.mem.asBytes(&boot))) |n| {
         if (n >= @sizeOf(i64) and boot.tv_sec > 0) {
             var now_ts: std.c.timespec = undefined;
-            if (c.clock_gettime(util.CLOCK_REALTIME, &now_ts) == 0 and now_ts.sec > boot.tv_sec) {
+            if (util.posix.clock_gettime(util.CLOCK_REALTIME, &now_ts) == 0 and now_ts.sec > boot.tv_sec) {
                 return @intCast(now_ts.sec - boot.tv_sec);
             }
         }
     }
     var ts: std.c.timespec = undefined;
-    if (c.clock_gettime(util.CLOCK_MONOTONIC, &ts) == 0 and ts.sec > 0) {
+    if (util.posix.clock_gettime(util.CLOCK_MONOTONIC, &ts) == 0 and ts.sec > 0) {
         return @intCast(ts.sec);
     }
     return 0;

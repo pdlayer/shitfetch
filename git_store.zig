@@ -70,11 +70,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
     extern "c" fn realpath(file_name: [*:0]const u8, resolved_name: [*]u8) ?[*]u8;
-    extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
-    extern "c" fn closedir(dirp: *std.c.DIR) c_int;
-    extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
-    extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
-    extern "c" fn lstat(path: [*:0]const u8, buf: *std.c.Stat) c_int;
 };
 
 pub const StatInfo = struct {
@@ -100,7 +95,7 @@ pub fn nowUnixSeconds() i64 {
         return @intCast(unix_ticks / 10000000);
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(util.CLOCK_REALTIME, &ts) != 0) return 0;
+        if (util.posix.clock_gettime(util.CLOCK_REALTIME, &ts) != 0) return 0;
         return @intCast(ts.sec);
     }
 }
@@ -148,7 +143,7 @@ pub fn lstatPath(path: []const u8) StatInfo {
         };
     } else {
         var st: std.c.Stat = undefined;
-        if (c.lstat(zpath, &st) != 0) return .{};
+        if (util.posix.lstat(zpath, &st) != 0) return .{};
         const fmt: u32 = @as(u32, @intCast(st.mode)) & 0o170000;
         return .{
             .exists = true,
@@ -266,7 +261,7 @@ pub fn statPath(path: []const u8) StatInfo {
         };
     } else {
         var st: std.c.Stat = undefined;
-        if (std.c.stat(zpath, &st) != 0) return .{};
+        if (util.posix.stat(zpath, &st) != 0) return .{};
         const fmt: u32 = @as(u32, @intCast(st.mode)) & 0o170000;
         return .{
             .exists = true,
@@ -370,10 +365,10 @@ pub fn listDir(gpa: std.mem.Allocator, dir_path: []const u8) []DirEntry {
         var zbuf: [types.max_path]u8 = undefined;
         @memcpy(zbuf[0..dir_path.len], dir_path);
         zbuf[dir_path.len] = 0;
-        const dir = c.opendir(zbuf[0..dir_path.len :0]) orelse return &.{};
-        defer _ = c.closedir(dir);
+        const dir = util.posix.opendir(zbuf[0..dir_path.len :0]) orelse return &.{};
+        defer _ = util.posix.closedir(dir);
 
-        while (c.readdir(dir)) |ent| {
+        while (util.posix.readdir(dir)) |ent| {
             if (ent.type == c.DT_LNK) continue;
             const name = std.mem.sliceTo(&ent.name, 0);
             if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) continue;

@@ -270,10 +270,21 @@ pub fn cstrSlice(buf: []const u8) []const u8 {
 }
 
 /// Copies `src` into fixed-size NUL-terminated buffer `dst`, truncating safely.
+/// Handles overlapping `dst` and `src` slices.
 pub fn copyZ(dst: []u8, src: []const u8) void {
     if (dst.len == 0) return;
     const n = @min(src.len, dst.len - 1);
-    if (n > 0) @memcpy(dst[0..n], src[0..n]);
+    if (n > 0) {
+        const d0 = @intFromPtr(dst.ptr);
+        const s0 = @intFromPtr(src.ptr);
+        if (d0 + n <= s0 or s0 + n <= d0) {
+            @memcpy(dst[0..n], src[0..n]);
+        } else if (d0 < s0) {
+            std.mem.copyForwards(u8, dst[0..n], src[0..n]);
+        } else if (d0 > s0) {
+            std.mem.copyBackwards(u8, dst[0..n], src[0..n]);
+        }
+    }
     dst[n] = 0;
 }
 
@@ -391,4 +402,18 @@ pub fn initSettings(settings: *Settings, ascii_dir: []const u8) void {
     settings.qr_text = @splat(0);
     applyTemplate(settings, .default);
     applyGitTemplate(settings, .default);
+}
+
+test "copyZ handles identical and overlapping slices" {
+    var buf: [32]u8 = @splat(0);
+    copyZ(&buf, "  hello world  ");
+    const trimmed = std.mem.trim(u8, cstrSlice(&buf), " ");
+    copyZ(&buf, trimmed);
+    try std.testing.expectEqualStrings("hello world", cstrSlice(&buf));
+
+    copyZ(&buf, cstrSlice(&buf));
+    try std.testing.expectEqualStrings("hello world", cstrSlice(&buf));
+
+    copyZ(buf[2..], cstrSlice(buf[0..5]));
+    try std.testing.expectEqualStrings("hello", cstrSlice(buf[2..]));
 }

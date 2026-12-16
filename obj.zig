@@ -95,7 +95,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn write(fd: c_int, buf: [*]const u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
     extern "c" fn mkdir(path: [*:0]const u8, mode: u32) c_int;
-    extern "c" fn rename(old: [*:0]const u8, new: [*:0]const u8) c_int;
     extern "c" fn unlink(path: [*:0]const u8) c_int;
     extern "c" fn getpid() i32;
     extern "c" fn mmap(addr: ?*anyopaque, length: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) ?*anyopaque;
@@ -517,7 +516,7 @@ fn saveToCache(obj_path: []const u8, src_mtime: i64, src_size: u64, mesh: *const
     }
     _ = c.close(fd);
     if (ok) {
-        if (c.rename(ztmp, file_buf[0..paths.file.len :0]) != 0) _ = c.unlink(ztmp);
+        if (util.posix.rename(ztmp, file_buf[0..paths.file.len :0]) != 0) _ = c.unlink(ztmp);
     } else {
         _ = c.unlink(ztmp);
     }

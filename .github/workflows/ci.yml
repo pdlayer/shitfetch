@@ -120,6 +120,7 @@ jobs:
   freebsd:
     needs: fmt-and-check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -151,6 +152,7 @@ jobs:
   netbsd:
     needs: fmt-and-check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -182,6 +184,7 @@ jobs:
   openbsd:
     needs: fmt-and-check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -214,6 +217,7 @@ jobs:
     needs: fmt-and-check
     continue-on-error: true
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 

@@ -71,8 +71,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn write(fd: c_int, buf: [*]const u8, count: usize) isize;
     extern "c" fn fflush(stream: ?*std.c.FILE) c_int;
     extern "c" fn atexit(func: *const fn () callconv(.c) void) c_int;
-    extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
-    extern "c" fn nanosleep(req: *const std.c.timespec, rem: ?*std.c.timespec) c_int;
     extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
 };
 
@@ -533,7 +531,7 @@ pub fn nowSeconds() f64 {
         return @as(f64, @floatFromInt(c.GetTickCount64())) / 1000.0;
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(util.CLOCK_MONOTONIC, &ts) != 0) return 0.0;
+        if (util.posix.clock_gettime(util.CLOCK_MONOTONIC, &ts) != 0) return 0.0;
         return @as(f64, @floatFromInt(ts.sec)) + @as(f64, @floatFromInt(ts.nsec)) / 1e9;
     }
 }
@@ -553,7 +551,7 @@ pub fn sleepSeconds(s: f64) void {
             nsec = 0;
         }
         ts.nsec = @intCast(nsec);
-        _ = c.nanosleep(&ts, null);
+        _ = util.posix.nanosleep(&ts, null);
     }
 }
 

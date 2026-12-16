@@ -159,14 +159,10 @@ const c = if (builtin.os.tag == .windows) struct {
     };
 
     extern "c" fn getenv(name: [*:0]const u8) ?[*:0]const u8;
-    extern "c" fn setlocale(category: c_int, locale: ?[*:0]const u8) ?[*:0]const u8;
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fgets(s: [*]u8, size: c_int, stream: *std.c.FILE) ?[*]u8;
     extern "c" fn fread(ptr: [*]u8, size: usize, nmemb: usize, stream: *std.c.FILE) usize;
-    extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
-    extern "c" fn closedir(dirp: *std.c.DIR) c_int;
-    extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
@@ -174,7 +170,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn getuid() u32;
     extern "c" fn getppid() i32;
     extern "c" fn gethostname(name: [*]u8, len: usize) c_int;
-    extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     extern "c" fn getifaddrs(ifap: *?*IfAddrs) c_int;
     extern "c" fn freeifaddrs(ifa: *IfAddrs) void;
 };
@@ -381,8 +376,8 @@ fn detectUptime(out: []u8) void {
     }
     var sec: i64 = 0;
     var ts: std.c.timespec = undefined;
-    if (builtin.os.tag == .linux and c.clock_gettime(7, &ts) == 0) sec = ts.sec;
-    if (sec <= 0 and c.clock_gettime(util.CLOCK_MONOTONIC, &ts) == 0) sec = ts.sec;
+    if (builtin.os.tag == .linux and util.posix.clock_gettime(7, &ts) == 0) sec = ts.sec;
+    if (sec <= 0 and util.posix.clock_gettime(util.CLOCK_MONOTONIC, &ts) == 0) sec = ts.sec;
     if (sec <= 0) {
         var buf: [64]u8 = @splat(0);
         util.readFirstLine("/proc/uptime", &buf);
@@ -648,10 +643,10 @@ fn detectDewm(out: []u8) void {
         }
     }
 
-    if (c.opendir("/proc")) |dir| {
-        defer _ = c.closedir(dir);
+    if (util.posix.opendir("/proc")) |dir| {
+        defer _ = util.posix.closedir(dir);
         const uid = c.getuid();
-        while (c.readdir(dir)) |ent| {
+        while (util.posix.readdir(dir)) |ent| {
             const ename = types.cstrSlice(&ent.name);
             if (ent.type != c.DT_DIR or ename.len == 0 or ename[0] < '0' or ename[0] > '9') continue;
             var pbuf: [types.max_path]u8 = undefined;
@@ -1335,7 +1330,7 @@ fn detectLocale(out: []u8) void {
     const val = getenvSlice("LC_ALL") orelse
         getenvSlice("LC_CTYPE") orelse
         getenvSlice("LANG") orelse
-        (if (c.setlocale(c.LC_CTYPE, null)) |p| std.mem.span(p) else "C");
+        (if (util.posix.setlocale(c.LC_CTYPE, null)) |p| std.mem.span(p) else "C");
     types.copyZ(out, if (val.len == 0) "C" else val);
 }
 

@@ -24,9 +24,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fgets(s: [*]u8, size: c_int, stream: *std.c.FILE) ?[*]u8;
-    extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
-    extern "c" fn closedir(dirp: *std.c.DIR) c_int;
-    extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
@@ -240,9 +237,9 @@ pub fn detectGpu(data: *types.Data) void {
     }
 
     var gpu_count: usize = 0;
-    if (c.opendir("/sys/class/drm")) |dir| {
-        defer _ = c.closedir(dir);
-        while (c.readdir(dir)) |ent| {
+    if (util.posix.opendir("/sys/class/drm")) |dir| {
+        defer _ = util.posix.closedir(dir);
+        while (util.posix.readdir(dir)) |ent| {
             const name = types.cstrSlice(&ent.name);
             if (!std.mem.startsWith(u8, name, "card") or std.mem.indexOfScalar(u8, name, '-') != null)
                 continue;

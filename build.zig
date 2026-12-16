@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
     b.step("check", "Check if shitfetch compiles").dependOn(&check_exe.step);
 
     const obj_module = createModule(b, target, optimize, build_options);
+    obj_module.stack_check = false;
     const obj = b.addObject(.{
         .name = "shitfetch",
         .root_module = obj_module,

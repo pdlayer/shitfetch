@@ -32,9 +32,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fgets(s: [*]u8, size: c_int, stream: *std.c.FILE) ?[*]u8;
     extern "c" fn fread(ptr: [*]u8, size: usize, nmemb: usize, stream: *std.c.FILE) usize;
-    extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
-    extern "c" fn closedir(dirp: *std.c.DIR) c_int;
-    extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn write(fd: c_int, buf: [*]const u8, count: usize) isize;
@@ -304,10 +301,10 @@ fn countNonhiddenDirEntries(path: []const u8) i32 {
     if (!util.fileExists(path)) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         if (ent.name[0] == '.') continue;
         count += 1;
     }
@@ -375,11 +372,11 @@ fn countDpkgStatus() i32 {
     const primary = countDpkgStatusFile("/var/lib/dpkg/status");
     if (primary > 0 or !util.fileExists("/bedrock/etc/bedrock-release")) return primary;
     if (builtin.os.tag == .windows) return primary;
-    const dir = c.opendir("/bedrock/strata") orelse return primary;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir("/bedrock/strata") orelse return primary;
+    defer _ = util.posix.closedir(dir);
     var total: i32 = 0;
     var any = false;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const name = types.cstrSlice(&ent.name);
         if (name.len == 0 or name[0] == '.') continue;
         var pbuf: [types.max_path]u8 = undefined;
@@ -477,10 +474,10 @@ fn countXbpsDbPath(path: []const u8) i32 {
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         if (std.mem.endsWith(u8, types.cstrSlice(&ent.name), ".plist")) count += 1;
     }
     return count;
@@ -490,17 +487,17 @@ fn countTwoLevelDirs(path: []const u8, require_dir: bool, require_file: ?[]const
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const cats = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(cats);
+    const cats = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(cats);
     var count: i32 = 0;
-    while (c.readdir(cats)) |cat| {
+    while (util.posix.readdir(cats)) |cat| {
         const cname = types.cstrSlice(&cat.name);
         if (cname.len == 0 or cname[0] == '.') continue;
         var cat_buf: [types.max_path]u8 = undefined;
         const cp = types.bufPrintZ(&cat_buf, "{s}/{s}", .{ path, cname });
-        const pkgs = c.opendir(cat_buf[0..cp.len :0]) orelse continue;
-        defer _ = c.closedir(pkgs);
-        while (c.readdir(pkgs)) |pkg| {
+        const pkgs = util.posix.opendir(cat_buf[0..cp.len :0]) orelse continue;
+        defer _ = util.posix.closedir(pkgs);
+        while (util.posix.readdir(pkgs)) |pkg| {
             const pname = types.cstrSlice(&pkg.name);
             if (pname.len == 0 or pname[0] == '.') continue;
             if (require_dir or require_file != null) {
@@ -558,10 +555,10 @@ fn countPisiPath(path: []const u8) i32 {
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const name = types.cstrSlice(&ent.name);
         if (name.len == 0 or name[0] == '.') continue;
         var pbuf: [types.max_path]u8 = undefined;
@@ -575,10 +572,10 @@ fn countPkgsrcPath(path: []const u8) i32 {
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const name = types.cstrSlice(&ent.name);
         if (name.len == 0 or name[0] == '.') continue;
         var pbuf: [types.max_path]u8 = undefined;
@@ -608,10 +605,10 @@ fn countGoboProgramsPath(path: []const u8) i32 {
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const name = types.cstrSlice(&ent.name);
         if (name.len == 0 or name[0] == '.') continue;
         var pbuf: [types.max_path]u8 = undefined;
@@ -681,10 +678,10 @@ fn countSwupdPath(path: []const u8) i32 {
     if (builtin.os.tag == .windows) return -1;
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const dir = c.opendir(zpath) orelse return -1;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir(zpath) orelse return -1;
+    defer _ = util.posix.closedir(dir);
     var count: i32 = 0;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const name = types.cstrSlice(&ent.name);
         if (name.len == 0 or name[0] == '.') continue;
         if (std.mem.endsWith(u8, name, ".version")) continue;
@@ -856,19 +853,19 @@ fn countFlatpakUser() i32 {
 fn countSnap() i32 {
     if (builtin.os.tag == .windows) return -1;
     var varlib: i32 = -1;
-    if (c.opendir("/var/lib/snapd/snaps")) |dir| {
-        defer _ = c.closedir(dir);
+    if (util.posix.opendir("/var/lib/snapd/snaps")) |dir| {
+        defer _ = util.posix.closedir(dir);
         varlib = 0;
-        while (c.readdir(dir)) |ent| {
+        while (util.posix.readdir(dir)) |ent| {
             if (std.mem.endsWith(u8, types.cstrSlice(&ent.name), ".snap")) varlib += 1;
         }
     }
     if (varlib > 0) return varlib;
 
-    if (c.opendir("/snap")) |dir| {
-        defer _ = c.closedir(dir);
+    if (util.posix.opendir("/snap")) |dir| {
+        defer _ = util.posix.closedir(dir);
         var cores: i32 = 0;
-        while (c.readdir(dir)) |ent| {
+        while (util.posix.readdir(dir)) |ent| {
             const name = types.cstrSlice(&ent.name);
             if (name.len == 0 or name[0] == '.' or std.mem.eql(u8, name, "bin")) continue;
             var is_dir = ent.type == c.DT_DIR;
@@ -1082,11 +1079,11 @@ const bedrock_specs = [_]PackageSpec{
 
 fn collectBedrockPackages(packages: []u8) bool {
     if (builtin.os.tag == .windows) return false;
-    const dir = c.opendir("/bedrock/strata") orelse return false;
-    defer _ = c.closedir(dir);
+    const dir = util.posix.opendir("/bedrock/strata") orelse return false;
+    defer _ = util.posix.closedir(dir);
     var totals: [bedrock_specs.len]i32 = @splat(0);
     var any = false;
-    while (c.readdir(dir)) |ent| {
+    while (util.posix.readdir(dir)) |ent| {
         const stratum = types.cstrSlice(&ent.name);
         if (stratum.len == 0 or stratum[0] == '.') continue;
         if (std.mem.eql(u8, stratum, "bedrock") or std.mem.eql(u8, stratum, "init") or

@@ -15,6 +15,53 @@ pub const O_CLOEXEC: c_int = if (builtin.os.tag == .windows) 0 else @bitCast(@as
 pub const CLOCK_REALTIME: c_int = if (builtin.os.tag == .windows) 0 else @intCast(@backingInt(std.c.CLOCK.REALTIME));
 pub const CLOCK_MONOTONIC: c_int = if (builtin.os.tag == .windows) 0 else @intCast(@backingInt(std.c.CLOCK.MONOTONIC));
 
+pub const posix = if (builtin.os.tag == .windows) struct {} else struct {
+    pub const passwd = extern struct {
+        pw_name: ?[*:0]const u8,
+        pw_passwd: ?[*:0]const u8,
+        pw_uid: u32,
+        pw_gid: u32,
+        pw_gecos: ?[*:0]const u8,
+        pw_dir: ?[*:0]const u8,
+        pw_shell: ?[*:0]const u8,
+    };
+
+    const raw = if (builtin.os.tag == .netbsd) struct {
+        extern "c" fn __stat50(path: [*:0]const u8, buf: *std.c.Stat) c_int;
+        extern "c" fn __lstat50(path: [*:0]const u8, buf: *std.c.Stat) c_int;
+        extern "c" fn __opendir30(name: [*:0]const u8) ?*std.c.DIR;
+        extern "c" fn __readdir30(dirp: *std.c.DIR) ?*std.c.dirent;
+        extern "c" fn closedir(dirp: *std.c.DIR) c_int;
+        extern "c" fn __clock_gettime50(clk_id: c_int, tp: *std.c.timespec) c_int;
+        extern "c" fn __nanosleep50(req: *const std.c.timespec, rem: ?*std.c.timespec) c_int;
+        extern "c" fn __getpwuid50(uid: u32) ?*passwd;
+        extern "c" fn __setlocale50(category: c_int, locale: ?[*:0]const u8) ?[*:0]const u8;
+        extern "c" fn __posix_rename(old: [*:0]const u8, new: [*:0]const u8) c_int;
+    } else struct {
+        const __stat50 = std.c.stat;
+        extern "c" fn lstat(path: [*:0]const u8, buf: *std.c.Stat) c_int;
+        extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
+        extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
+        extern "c" fn closedir(dirp: *std.c.DIR) c_int;
+        extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
+        extern "c" fn nanosleep(req: *const std.c.timespec, rem: ?*std.c.timespec) c_int;
+        extern "c" fn getpwuid(uid: u32) ?*passwd;
+        extern "c" fn setlocale(category: c_int, locale: ?[*:0]const u8) ?[*:0]const u8;
+        extern "c" fn rename(old: [*:0]const u8, new: [*:0]const u8) c_int;
+    };
+
+    pub const stat = raw.__stat50;
+    pub const lstat = if (builtin.os.tag == .netbsd) raw.__lstat50 else raw.lstat;
+    pub const opendir = if (builtin.os.tag == .netbsd) raw.__opendir30 else raw.opendir;
+    pub const readdir = if (builtin.os.tag == .netbsd) raw.__readdir30 else raw.readdir;
+    pub const closedir = raw.closedir;
+    pub const clock_gettime = if (builtin.os.tag == .netbsd) raw.__clock_gettime50 else raw.clock_gettime;
+    pub const nanosleep = if (builtin.os.tag == .netbsd) raw.__nanosleep50 else raw.nanosleep;
+    pub const getpwuid = if (builtin.os.tag == .netbsd) raw.__getpwuid50 else raw.getpwuid;
+    pub const setlocale = if (builtin.os.tag == .netbsd) raw.__setlocale50 else raw.setlocale;
+    pub const rename = if (builtin.os.tag == .netbsd) raw.__posix_rename else raw.rename;
+};
+
 const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn getenv(name: [*:0]const u8) ?[*:0]const u8;
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
@@ -28,15 +75,6 @@ const c = if (builtin.os.tag == .windows) struct {
     const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFFFFFF;
     const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 } else struct {
-    pub const passwd = extern struct {
-        pw_name: ?[*:0]const u8,
-        pw_passwd: ?[*:0]const u8,
-        pw_uid: u32,
-        pw_gid: u32,
-        pw_gecos: ?[*:0]const u8,
-        pw_dir: ?[*:0]const u8,
-        pw_shell: ?[*:0]const u8,
-    };
     extern "c" fn getenv(name: [*:0]const u8) ?[*:0]const u8;
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
@@ -49,10 +87,8 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn write(fd: c_int, buf: [*]const u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
     extern "c" fn geteuid() u32;
-    extern "c" fn getpwuid(uid: u32) ?*passwd;
     extern "c" fn gethostname(name: [*]u8, len: usize) c_int;
     extern "c" fn access(path: [*:0]const u8, mode: c_int) c_int;
-    extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     const X_OK: c_int = 1;
 };
 
@@ -76,7 +112,7 @@ pub fn identity(user_out: []u8, host_out: []u8) void {
     } else {
         var user: []const u8 = getenvSlice("USER") orelse getenvSlice("LOGNAME") orelse "";
         if (user.len == 0) {
-            if (c.getpwuid(c.geteuid())) |pw| {
+            if (posix.getpwuid(c.geteuid())) |pw| {
                 if (pw.pw_name) |name_ptr| {
                     const name = std.mem.span(name_ptr);
                     if (name.len > 0) user = name;
@@ -116,7 +152,7 @@ pub fn fileExists(path: []const u8) bool {
         return std.os.linux.errno(std.os.linux.statx(std.os.linux.AT.FDCWD, zpath, 0, .{ .TYPE = true }, &stx)) == .SUCCESS;
     } else {
         var st: std.c.Stat = undefined;
-        return std.c.stat(zpath, &st) == 0;
+        return posix.stat(zpath, &st) == 0;
     }
 }
 
@@ -141,7 +177,7 @@ fn isRegularExecutable(path: []const u8) bool {
         return c.access(zpath, c.X_OK) == 0;
     } else {
         var st: std.c.Stat = undefined;
-        if (std.c.stat(zpath, &st) != 0) return false;
+        if (posix.stat(zpath, &st) != 0) return false;
         const S_IFMT: u32 = 0o170000;
         const S_IFREG: u32 = 0o100000;
         if ((@as(u32, @intCast(st.mode)) & S_IFMT) != S_IFREG) return false;
@@ -231,7 +267,7 @@ pub fn nowMs() f64 {
         return (@as(f64, @floatFromInt(now)) * 1000.0) / @as(f64, @floatFromInt(S.freq));
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
+        if (posix.clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
         return @as(f64, @floatFromInt(ts.sec)) * 1000.0 + @as(f64, @floatFromInt(ts.nsec)) / 1e6;
     }
 }

@@ -183,9 +183,6 @@ const win = if (builtin.os.tag == .windows) struct {
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
     extern "c" fn fgets(s: [*]u8, size: c_int, stream: *std.c.FILE) ?[*]u8;
-    extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
-    extern "c" fn closedir(dirp: *std.c.DIR) c_int;
-    extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn close(fd: c_int) c_int;
     extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
@@ -279,11 +276,11 @@ fn parseTwoInts(s: []const u8, sep: u8) ?struct { a: i32, b: i32 } {
 }
 
 fn detectDisplaySysfs(id: []u8, out: []u8) void {
-    const drmdir = win.opendir("/sys/class/drm") orelse return;
-    defer _ = win.closedir(drmdir);
+    const drmdir = util.posix.opendir("/sys/class/drm") orelse return;
+    defer _ = util.posix.closedir(drmdir);
 
     while (out[0] == 0) {
-        const ent = win.readdir(drmdir) orelse break;
+        const ent = util.posix.readdir(drmdir) orelse break;
         const name = types.cstrSlice(&ent.name);
         if (!std.mem.startsWith(u8, name, "card")) continue;
 
