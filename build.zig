@@ -42,6 +42,14 @@ pub fn build(b: *std.Build) void {
         .root_module = check_module,
     });
     b.step("check", "Check if shitfetch compiles").dependOn(&check_exe.step);
+
+    const obj_module = createModule(b, target, optimize, build_options);
+    const obj = b.addObject(.{
+        .name = "shitfetch",
+        .root_module = obj_module,
+    });
+    const install_obj = b.addInstallFileWithDir(obj.getEmittedBin(), .lib, "shitfetch.o");
+    b.step("obj", "Build object file without linking").dependOn(&install_obj.step);
 }
 
 fn createModule(

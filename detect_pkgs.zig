@@ -42,11 +42,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn mkdir(path: [*:0]const u8, mode: u32) c_int;
     extern "c" fn mmap(addr: ?*anyopaque, length: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) ?*anyopaque;
     extern "c" fn munmap(addr: *anyopaque, length: usize) c_int;
-    const O_RDONLY: c_int = 0;
-    const O_WRONLY: c_int = 1;
-    const O_CREAT: c_int = 0o100;
-    const O_TRUNC: c_int = 0o1000;
-    const O_CLOEXEC: c_int = 0o2000000;
     const PROT_READ: c_int = 1;
     const MAP_PRIVATE: c_int = 2;
     const DT_DIR: u8 = 4;
@@ -214,7 +209,7 @@ fn pkgCacheLoad() void {
     var dir_buf: [types.max_path]u8 = undefined;
     var file_buf: [types.max_path]u8 = undefined;
     const paths = pkgCachePaths(&dir_buf, &file_buf) orelse return;
-    const fd = c.open(file_buf[0..paths.file.len :0], c.O_RDONLY | c.O_CLOEXEC);
+    const fd = c.open(file_buf[0..paths.file.len :0], util.O_RDONLY | util.O_CLOEXEC);
     if (fd < 0) return;
     defer _ = c.close(fd);
 
@@ -244,7 +239,7 @@ fn pkgCacheSave() void {
         }
     }
     _ = c.mkdir(dir_buf[0..paths.dir.len :0], 0o755);
-    const fd = c.open(file_buf[0..paths.file.len :0], c.O_WRONLY | c.O_CREAT | c.O_TRUNC | c.O_CLOEXEC, @as(u32, 0o644));
+    const fd = c.open(file_buf[0..paths.file.len :0], util.O_WRONLY | util.O_CREAT | util.O_TRUNC | util.O_CLOEXEC, @as(u32, 0o644));
     if (fd < 0) return;
     defer _ = c.close(fd);
     const bytes = std.mem.asBytes(&g_pkg_cache);
@@ -343,7 +338,7 @@ fn countDpkgStatusFile(path: []const u8) i32 {
 
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const fd = c.open(zpath, c.O_RDONLY | c.O_CLOEXEC);
+    const fd = c.open(zpath, util.O_RDONLY | util.O_CLOEXEC);
     if (fd < 0) return -1;
     defer _ = c.close(fd);
 
@@ -429,7 +424,7 @@ fn countApkInstalledPath(path: []const u8) i32 {
 
     var zbuf: [types.max_path]u8 = undefined;
     const zpath = toZ(path, &zbuf) orelse return -1;
-    const fd = c.open(zpath, c.O_RDONLY | c.O_CLOEXEC);
+    const fd = c.open(zpath, util.O_RDONLY | util.O_CLOEXEC);
     if (fd < 0) return -1;
     defer _ = c.close(fd);
 
@@ -1155,6 +1150,37 @@ pub fn detectPackages(os_id: []const u8, packages: []u8) void {
 
     pkgCacheLoad();
     defer pkgCacheSave();
+
+    if (comptime util.is_bsd) {
+        switch (builtin.os.tag) {
+            .freebsd, .dragonfly => {
+                const db_path = "/var/db/pkg/local.sqlite";
+                var cnt: i32 = -1;
+                if (statMeta(db_path)) |meta| {
+                    if (meta.is_reg) {
+                        if (pkgCacheLookup(db_path, meta)) |cached| {
+                            cnt = cached;
+                        } else if (detect_rpm.countSqliteTable(std.heap.c_allocator, db_path, "packages")) |n| {
+                            pkgCacheStore(db_path, meta, n);
+                            cnt = n;
+                        }
+                    }
+                }
+                if (appendPkgCount(packages, "pkg", cnt)) has_any = true;
+            },
+            .openbsd => {
+                if (appendPkgCount(packages, "pkg", countNonhiddenDirEntries("/var/db/pkg"))) has_any = true;
+            },
+            .netbsd => {
+                var n = countPkgsrcPath("/usr/pkg/pkgdb");
+                if (n <= 0) n = countPkgsrcPath("/var/db/pkg");
+                if (appendPkgCount(packages, "pkgsrc", n)) has_any = true;
+            },
+            else => {},
+        }
+        if (!has_any) types.copyZ(packages, "unknown");
+        return;
+    }
 
     if (getenvSlice("PREFIX")) |prefix| {
         if (std.mem.indexOf(u8, prefix, "com.termux") != null) {

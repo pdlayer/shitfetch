@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
 const util = @import("util.zig");
+const detect_bsd = @import("detect_bsd.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const DRIVE_FIXED: u32 = 3;
@@ -46,7 +47,7 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn fgetc(stream: *std.c.FILE) c_int;
 };
 
-fn mountSelected(settings: *const types.Settings, mountpoint: []const u8) bool {
+pub fn mountSelected(settings: *const types.Settings, mountpoint: []const u8) bool {
     if (settings.disk_mount_filter_count == 0) {
         if (settings.disk_all) return true;
         return std.mem.eql(u8, mountpoint, if (builtin.os.tag == .windows) "C:\\" else "/");
@@ -97,7 +98,7 @@ fn isPseudoFs(fs: []const u8) bool {
     return false;
 }
 
-fn isIgnoredMount(mountpoint: []const u8) bool {
+pub fn isIgnoredMount(mountpoint: []const u8) bool {
     const ignored = [_][]const u8{ "/boot", "/boot/efi", "/efi", "/snap" };
     const android_ignored = [_][]const u8{
         "/apex",        "/bootstrap-apex", "/metadata",    "/system",
@@ -164,6 +165,11 @@ pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {
             data.disk_count = 1;
         }
         types.copyZ(&data.disk, types.cstrSlice(&data.disk_values[0]));
+        return;
+    }
+
+    if (comptime util.is_bsd) {
+        detect_bsd.detectDisks(settings, data);
         return;
     }
 

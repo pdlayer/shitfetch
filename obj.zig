@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
+const util = @import("util.zig");
 
 pub const max_colors: usize = 254;
 const target_extent: f32 = 12.0;
@@ -107,11 +108,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn realloc(ptr: ?*anyopaque, size: usize) ?*anyopaque;
     extern "c" fn calloc(nmemb: usize, size: usize) ?*anyopaque;
     extern "c" fn free(ptr: ?*anyopaque) void;
-    const O_RDONLY: c_int = 0;
-    const O_WRONLY: c_int = 1;
-    const O_CREAT: c_int = 0o100;
-    const O_TRUNC: c_int = 0o1000;
-    const O_CLOEXEC: c_int = 0o2000000;
     const PROT_READ: c_int = 1;
     const MAP_PRIVATE: c_int = 2;
     const RTLD_LAZY: c_int = 1;
@@ -306,7 +302,7 @@ fn readWholeFile(gpa: std.mem.Allocator, path: []const u8, max_bytes: usize) ?[]
                 return null;
             if ((stx.mode & 0o170000) != 0o100000 or stx.size == 0 or stx.size > max_bytes) return null;
         }
-        const fd = c.open(zpath, c.O_RDONLY | c.O_CLOEXEC);
+        const fd = c.open(zpath, util.O_RDONLY | util.O_CLOEXEC);
         if (fd < 0) return null;
         defer _ = c.close(fd);
         const len: usize = @intCast(stx.size);
@@ -364,7 +360,7 @@ fn loadFromCache(obj_path: []const u8, src_mtime: i64, src_size: u64, out: *Mesh
         return false;
     if ((stx.mode & 0o170000) != 0o100000 or stx.size < @sizeOf(CacheHdr) or stx.size > max_cache_bytes) return false;
 
-    const fd = c.open(zfile, c.O_RDONLY | c.O_CLOEXEC);
+    const fd = c.open(zfile, util.O_RDONLY | util.O_CLOEXEC);
     if (fd < 0) return false;
     const len: usize = @intCast(stx.size);
     const raw = c.mmap(null, len, c.PROT_READ, c.MAP_PRIVATE, fd, 0);
@@ -476,7 +472,7 @@ fn saveToCache(obj_path: []const u8, src_mtime: i64, src_size: u64, mesh: *const
     _ = c.mkdir(dir_buf[0..paths.dir.len :0], 0o755);
 
     const ztmp: [*:0]const u8 = tmp_buf[0..tmp.len :0];
-    const fd = c.open(ztmp, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | c.O_CLOEXEC, @as(u32, 0o644));
+    const fd = c.open(ztmp, util.O_WRONLY | util.O_CREAT | util.O_TRUNC | util.O_CLOEXEC, @as(u32, 0o644));
     if (fd < 0) return;
 
     var hdr = std.mem.zeroes(CacheHdr);

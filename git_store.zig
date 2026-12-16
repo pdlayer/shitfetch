@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
+const util = @import("util.zig");
 
 const max_object_size = 64 * 1024 * 1024;
 const max_delta_depth = 64;
@@ -56,12 +57,9 @@ const c = if (builtin.os.tag == .windows) struct {
 } else struct {
     const SEEK_SET: c_int = 0;
     const SEEK_END: c_int = 2;
-    const CLOCK_REALTIME: c_int = 0;
     const DT_DIR: u8 = 4;
     const DT_REG: u8 = 8;
     const DT_LNK: u8 = 10;
-    const O_RDONLY: c_int = 0;
-    const O_CLOEXEC: c_int = 0o2000000;
 
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
     extern "c" fn fclose(stream: *std.c.FILE) c_int;
@@ -102,7 +100,7 @@ pub fn nowUnixSeconds() i64 {
         return @intCast(unix_ticks / 10000000);
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(c.CLOCK_REALTIME, &ts) != 0) return 0;
+        if (c.clock_gettime(util.CLOCK_REALTIME, &ts) != 0) return 0;
         return @intCast(ts.sec);
     }
 }
@@ -189,7 +187,7 @@ pub fn readFileIntoBuf(gpa: std.mem.Allocator, path: []const u8, buf: *std.Array
         buf.items.len = n;
         return .{ .slice = buf.items, .size = st.size, .mtime_sec = st.mtime_sec };
     } else {
-        const fd = c.open(zpath, c.O_RDONLY | c.O_CLOEXEC);
+        const fd = c.open(zpath, util.O_RDONLY | util.O_CLOEXEC);
         if (fd < 0) return null;
         defer _ = c.close(fd);
 
@@ -844,7 +842,7 @@ pub const ObjectStore = struct {
         switch (obj_type) {
             1, 2, 3, 4 => {
                 const inflated = self.inflateZlib(stream_slice, max_object_size) orelse return null;
-                return .{ .kind = @enumFromInt(obj_type), .data = inflated };
+                return .{ .kind = @fromBackingInt(@intCast(obj_type)), .data = inflated };
             },
             6 => { // OBJ_OFS_DELTA
                 var dpos: usize = 0;
@@ -1915,7 +1913,11 @@ test "applyDelta reconstructs patched output" {
     const delta = [_]u8{
         12, 14,
         0x80 | 0x10, 6, // copy offset=0, size=6
-        8, 'z', 'i', 'g', 'l', 'a', 'n', 'g', '\n',
+        8,           'z',
+        'i',         'g',
+        'l',         'a',
+        'n',         'g',
+        '\n',
     };
     const out = applyDelta(std.testing.allocator, base, &delta).?;
     defer std.testing.allocator.free(out);

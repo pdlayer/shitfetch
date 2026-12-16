@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
 const util = @import("util.zig");
+const detect_bsd = @import("detect_bsd.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const DISPLAY_DEVICE_MIRRORING_DRIVER: u32 = 0x00000008;
@@ -29,8 +30,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
-    const O_RDONLY: c_int = 0;
-    const O_CLOEXEC: c_int = 0o2000000;
 };
 
 fn findPciIdsPath() ?[:0]const u8 {
@@ -38,6 +37,7 @@ fn findPciIdsPath() ?[:0]const u8 {
         "/usr/share/hwdata/pci.ids",
         "/usr/share/misc/pci.ids",
         "/usr/share/pci.ids",
+        "/usr/local/share/pciids/pci.ids",
     };
     for (paths) |p| {
         if (util.fileExists(p)) return p;
@@ -45,7 +45,7 @@ fn findPciIdsPath() ?[:0]const u8 {
     return null;
 }
 
-fn formatPciGpuName(vendor: []const u8, device_name: []const u8, out: []u8) void {
+pub fn formatPciGpuName(vendor: []const u8, device_name: []const u8, out: []u8) void {
     if (out.len == 0) return;
     out[0] = 0;
     if (device_name.len == 0) {
@@ -88,7 +88,7 @@ fn stripHexPrefixLower(src: []const u8, buf: []u8) []const u8 {
     return buf[0..n];
 }
 
-fn lookupPciDeviceName(
+pub fn lookupPciDeviceName(
     vendor_id: []const u8,
     device_id: []const u8,
     subsystem_vendor_id: []const u8,
@@ -188,6 +188,11 @@ pub fn detectGpu(data: *types.Data) void {
         return;
     }
 
+    if (comptime util.is_bsd) {
+        detect_bsd.detectGpu(data);
+        return;
+    }
+
     if (util.isAndroid()) {
         var gpu_model: [256]u8 = @splat(0);
         util.readFirstLine("/sys/class/kgsl/kgsl-3d0/gpu_model", &gpu_model);
@@ -251,7 +256,7 @@ pub fn detectGpu(data: *types.Data) void {
 
             var path_buf: [256]u8 = undefined;
             const uevent_path = types.bufPrintZ(&path_buf, "/sys/class/drm/{s}/device/uevent", .{name[0..@min(name.len, 120)]});
-            const ufd = c.open(path_buf[0..uevent_path.len :0], c.O_RDONLY | c.O_CLOEXEC);
+            const ufd = c.open(path_buf[0..uevent_path.len :0], util.O_RDONLY | util.O_CLOEXEC);
             if (ufd >= 0) {
                 var ubuf: [1024]u8 = undefined;
                 const un = c.read(ufd, &ubuf, ubuf.len - 1);

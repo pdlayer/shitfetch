@@ -58,7 +58,6 @@ const c = if (builtin.os.tag == .windows) struct {
 } else struct {
     const STDIN_FILENO: c_int = 0;
     const STDOUT_FILENO: c_int = 1;
-    const CLOCK_MONOTONIC: c_int = 1;
 
     const Winsize = extern struct {
         ws_row: u16,
@@ -74,6 +73,7 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn atexit(func: *const fn () callconv(.c) void) c_int;
     extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     extern "c" fn nanosleep(req: *const std.c.timespec, rem: ?*std.c.timespec) c_int;
+    extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
 };
 
 const SpinPoint = struct {
@@ -166,11 +166,11 @@ var g_block_rows: i32 = 0;
 
 var g_saved_in_mode: u32 = 0;
 var g_saved_out_mode: u32 = 0;
-var g_saved_termios: if (builtin.os.tag == .linux) std.os.linux.termios else u8 = undefined;
-var g_prev_sigint: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
-var g_prev_sigterm: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
-var g_prev_sighup: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
-var g_prev_sigwinch: if (builtin.os.tag == .linux) std.os.linux.Sigaction else u8 = undefined;
+var g_saved_termios: if (builtin.os.tag == .windows) u8 else std.c.termios = undefined;
+var g_prev_sigint: if (builtin.os.tag == .windows) u8 else std.c.Sigaction = undefined;
+var g_prev_sigterm: if (builtin.os.tag == .windows) u8 else std.c.Sigaction = undefined;
+var g_prev_sighup: if (builtin.os.tag == .windows) u8 else std.c.Sigaction = undefined;
+var g_prev_sigwinch: if (builtin.os.tag == .windows) u8 else std.c.Sigaction = undefined;
 var g_signals_installed: bool = false;
 
 pub fn resetLoopState() void {
@@ -411,7 +411,7 @@ pub fn blockErase() void {
     if (s.len > 0) emit(s);
 }
 
-const SigArg = if (builtin.os.tag == .linux) std.os.linux.SIG else c_int;
+const SigArg = if (builtin.os.tag == .windows) c_int else std.c.SIG;
 
 fn onStop(_: SigArg) callconv(.c) void {
     g_stop.store(1, .release);
@@ -435,13 +435,13 @@ pub fn termLeave() callconv(.c) void {
     if (builtin.os.tag == .windows) {
         _ = c.SetConsoleMode(c.GetStdHandle(c.STD_INPUT_HANDLE), g_saved_in_mode);
         _ = c.SetConsoleMode(c.GetStdHandle(c.STD_OUTPUT_HANDLE), g_saved_out_mode);
-    } else if (builtin.os.tag == .linux) {
-        _ = std.os.linux.ioctl(c.STDIN_FILENO, std.os.linux.T.CSETSF, @intFromPtr(&g_saved_termios));
+    } else {
+        _ = std.c.tcsetattr(c.STDIN_FILENO, std.c.TCSA.FLUSH, &g_saved_termios);
         if (g_signals_installed) {
-            _ = std.os.linux.sigaction(std.os.linux.SIG.INT, &g_prev_sigint, null);
-            _ = std.os.linux.sigaction(std.os.linux.SIG.TERM, &g_prev_sigterm, null);
-            _ = std.os.linux.sigaction(std.os.linux.SIG.HUP, &g_prev_sighup, null);
-            _ = std.os.linux.sigaction(std.os.linux.SIG.WINCH, &g_prev_sigwinch, null);
+            _ = std.c.sigaction(std.c.SIG.INT, &g_prev_sigint, null);
+            _ = std.c.sigaction(std.c.SIG.TERM, &g_prev_sigterm, null);
+            _ = std.c.sigaction(std.c.SIG.HUP, &g_prev_sighup, null);
+            _ = std.c.sigaction(std.c.SIG.WINCH, &g_prev_sigwinch, null);
             g_signals_installed = false;
         }
     }
@@ -451,14 +451,14 @@ fn installSignals() void {
     if (builtin.os.tag == .windows) {
         _ = c.signal(c.SIGINT, onStop);
         _ = c.signal(c.SIGTERM, onStop);
-    } else if (builtin.os.tag == .linux) {
-        var sa = std.mem.zeroes(std.os.linux.Sigaction);
+    } else {
+        var sa = std.mem.zeroes(std.c.Sigaction);
         sa.handler = .{ .handler = onStop };
-        _ = std.os.linux.sigaction(std.os.linux.SIG.INT, &sa, &g_prev_sigint);
-        _ = std.os.linux.sigaction(std.os.linux.SIG.TERM, &sa, &g_prev_sigterm);
-        _ = std.os.linux.sigaction(std.os.linux.SIG.HUP, &sa, &g_prev_sighup);
+        _ = std.c.sigaction(std.c.SIG.INT, &sa, &g_prev_sigint);
+        _ = std.c.sigaction(std.c.SIG.TERM, &sa, &g_prev_sigterm);
+        _ = std.c.sigaction(std.c.SIG.HUP, &sa, &g_prev_sighup);
         sa.handler = .{ .handler = onWinch };
-        _ = std.os.linux.sigaction(std.os.linux.SIG.WINCH, &sa, &g_prev_sigwinch);
+        _ = std.c.sigaction(std.c.SIG.WINCH, &sa, &g_prev_sigwinch);
         g_signals_installed = true;
     }
 }
@@ -475,18 +475,18 @@ pub fn termEnter() bool {
         g_saved_out_mode = out_mode;
         if (c.SetConsoleMode(out_h, out_mode | c.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == 0) return false;
         _ = c.SetConsoleMode(in_h, in_mode & ~(c.ENABLE_ECHO_INPUT | c.ENABLE_LINE_INPUT));
-    } else if (builtin.os.tag == .linux) {
+    } else {
         if (c.isatty(c.STDOUT_FILENO) == 0 or c.isatty(c.STDIN_FILENO) == 0) return false;
-        if (std.os.linux.errno(std.os.linux.ioctl(c.STDIN_FILENO, std.os.linux.T.CGETS, @intFromPtr(&g_saved_termios))) != .SUCCESS)
-            return false;
+        if (std.c.tcgetattr(c.STDIN_FILENO, &g_saved_termios) != 0) return false;
         var raw = g_saved_termios;
         raw.lflag.ECHO = false;
         raw.lflag.ICANON = false;
-        raw.cc[@backingInt(std.os.linux.V.MIN)] = 0;
-        raw.cc[@backingInt(std.os.linux.V.TIME)] = 0;
-        if (std.os.linux.errno(std.os.linux.ioctl(c.STDIN_FILENO, std.os.linux.T.CSETSF, @intFromPtr(&raw))) != .SUCCESS)
-            return false;
-    } else return false;
+        const v_min: usize = if (builtin.os.tag == .dragonfly) 16 else @backingInt(std.c.V.MIN);
+        const v_time: usize = if (builtin.os.tag == .dragonfly) 17 else @backingInt(std.c.V.TIME);
+        raw.cc[v_min] = 0;
+        raw.cc[v_time] = 0;
+        if (std.c.tcsetattr(c.STDIN_FILENO, std.c.TCSA.FLUSH, &raw) != 0) return false;
+    }
 
     g_term_active = true;
     _ = c.atexit(termLeave);
@@ -504,9 +504,10 @@ pub fn termSize() struct { cols: i32, rows: i32 } {
             const rows = @as(i32, csbi.srWindow.Bottom) - @as(i32, csbi.srWindow.Top) + 1;
             if (cols > 0 and rows > 0) return .{ .cols = cols, .rows = rows };
         }
-    } else if (builtin.os.tag == .linux) {
+    } else {
+        const tiocgwinsz: c_ulong = if (builtin.os.tag == .linux) std.os.linux.T.IOCGWINSZ else 0x40087468;
         var ws: c.Winsize = undefined;
-        if (std.os.linux.errno(std.os.linux.ioctl(c.STDOUT_FILENO, std.os.linux.T.IOCGWINSZ, @intFromPtr(&ws))) == .SUCCESS) {
+        if (c.ioctl(c.STDOUT_FILENO, tiocgwinsz, &ws) == 0) {
             if (ws.ws_col > 0 and ws.ws_row > 0) return .{ .cols = ws.ws_col, .rows = ws.ws_row };
         }
     }
@@ -532,7 +533,7 @@ pub fn nowSeconds() f64 {
         return @as(f64, @floatFromInt(c.GetTickCount64())) / 1000.0;
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(c.CLOCK_MONOTONIC, &ts) != 0) return 0.0;
+        if (c.clock_gettime(util.CLOCK_MONOTONIC, &ts) != 0) return 0.0;
         return @as(f64, @floatFromInt(ts.sec)) + @as(f64, @floatFromInt(ts.nsec)) / 1e9;
     }
 }

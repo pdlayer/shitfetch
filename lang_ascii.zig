@@ -13,24 +13,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "33", "33", "33", "33", "33", "33", "33", "33", "33" },
         .chip_rgb = .{ 240, 172, 132 },
         .text =
-            \\$1                                     z
-            \\$1                                  zzz
-            \\$1                             zzzzzz
-            \\$1zzzzzzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzz
-            \\$1zzzzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzz
-            \\$1zzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzz
-            \\$1zzzzz                zzzzzz      zzzzz
-            \\$1zzzzz              zzzzzz        zzzzz
-            \\$1zzzzz            zzzzzz          zzzzz
-            \\$1zzzzz          zzzzzz            zzzzz
-            \\$1zzzzz        zzzzzz              zzzzz
-            \\$1zzzzz      zzzzzz                zzzzz
-            \\$1zzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzz
-            \\$1zzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzzzz
-            \\$1zzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzzzzzz
-            \\$1   zzzzzz
-            \\$1 zzz
-            \\$1z
+        \\$1                                     z
+        \\$1                                  zzz
+        \\$1                             zzzzzz
+        \\$1zzzzzzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzz
+        \\$1zzzzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzz
+        \\$1zzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzz
+        \\$1zzzzz                zzzzzz      zzzzz
+        \\$1zzzzz              zzzzzz        zzzzz
+        \\$1zzzzz            zzzzzz          zzzzz
+        \\$1zzzzz          zzzzzz            zzzzz
+        \\$1zzzzz        zzzzzz              zzzzz
+        \\$1zzzzz      zzzzzz                zzzzz
+        \\$1zzzzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzz
+        \\$1zzzzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzzzz
+        \\$1zzz  zzzzzzzzzzzzzzzzzzzz  zzzzzzzzzzz
+        \\$1   zzzzzz
+        \\$1 zzz
+        \\$1z
         ,
     },
     .{
@@ -38,22 +38,22 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;228;55;23", "38;2;255;255;255", "38;2;228;55;23", "38;2;228;55;23", "38;2;228;55;23", "38;2;228;55;23", "38;2;228;55;23", "38;2;228;55;23", "38;2;228;55;23" },
         .chip_rgb = .{ 234, 105, 81 },
         .text =
-            \\$1                 R RR RR
-            \\$1              R RRRRRRRR R          R
-            \\$1 R RR       R RRRRRRRRRRRRR R      RR
-            \\$1rR RRR    R RRRRRRRRRRRRRRRRR R   RRR R
-            \\$1RRR RR   RRRRRRRRRRRRRRRRRRRRRRR  RRRRR
-            \\$1 RRRRR  RRRRRRRRRRRRRRRRRRRRRRRR  RRRR
-            \\$1  RRR RRRRRRRRRRRRRRRRRRRRRRRRRRRR RR
-            \\$1    R  RRRRRRRRRR$2=  $1RR$2 = $1RRRRRRRRRRR
-            \\$1     RRRRRRRRRRRR$2=  $1RR$2 = $1RRRRRRRRRR
-            \\$1      RRRRRRRRRRR   RR   RRRRRRRRRR
-            \\$1     RR==RRRRRRRRRRRRRRRRRRRRRR===RR
-            \\$1     RR =  ==RRRRRRR  RRRRRR==  = RR
-            \\$1      RR =     ===========     = RR
-            \\$1       RR                        R
-            \\$1        R                       R
-            \\$1         R
+        \\$1                 R RR RR
+        \\$1              R RRRRRRRR R          R
+        \\$1 R RR       R RRRRRRRRRRRRR R      RR
+        \\$1rR RRR    R RRRRRRRRRRRRRRRRR R   RRR R
+        \\$1RRR RR   RRRRRRRRRRRRRRRRRRRRRRR  RRRRR
+        \\$1 RRRRR  RRRRRRRRRRRRRRRRRRRRRRRR  RRRR
+        \\$1  RRR RRRRRRRRRRRRRRRRRRRRRRRRRRRR RR
+        \\$1    R  RRRRRRRRRR$2=  $1RR$2 = $1RRRRRRRRRRR
+        \\$1     RRRRRRRRRRRR$2=  $1RR$2 = $1RRRRRRRRRR
+        \\$1      RRRRRRRRRRR   RR   RRRRRRRRRR
+        \\$1     RR==RRRRRRRRRRRRRRRRRRRRRR===RR
+        \\$1     RR =  ==RRRRRRR  RRRRRR==  = RR
+        \\$1      RR =     ===========     = RR
+        \\$1       RR                        R
+        \\$1        R                       R
+        \\$1         R
         ,
     },
     .{
@@ -61,29 +61,29 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;100;154;210", "38;2;0;66;131", "38;2;0;89;157", "38;2;255;255;255", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210" },
         .chip_rgb = .{ 138, 179, 221 },
         .text =
-            \\$1                 ++++++
-            \\$1              ++++++++++++
-            \\$1          ++++++++++++++++++++
-            \\$1       ++++++++++++++++++++++++++
-            \\$1    ++++++++++++++++++++++++++++++++
-            \\$1 +++++++++++++$4************$1+++++++++++++
-            \\$1+++++++++++$4******************$1++++++++$3;;;
-            \\$1+++++++++$4**********************$1++$3;;;;;;;
-            \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
-            \\$1+++++++$4********$1++++++++++$4**$3;;;;;;;;;;;;;
-            \\$1+++++++$4*******$1+++++++++$3;;;;;;;;;;;;;;;;;
-            \\$1+++++++$4******$1+++++++$3;;;;;;;;;;;;;;;;;;;;
-            \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;;;;;;;;;;;;
-            \\$1+++++++$4********$2::::::::::$4**$3;;;;;;;;;;;;;
-            \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
-            \\$1++++++$2:::$4**********************$2::$3;;;;;;;
-            \\$1+++$2::::::::$4******************$2::::::::$3;;;
-            \\$2 :::::::::::::$4************$2:::::::::::::
-            \\$2    ::::::::::::::::::::::::::::::::
-            \\$2       ::::::::::::::::::::::::::
-            \\$2          ::::::::::::::::::::
-            \\$2              ::::::::::::
-            \\$2                 ::::::
+        \\$1                 ++++++
+        \\$1              ++++++++++++
+        \\$1          ++++++++++++++++++++
+        \\$1       ++++++++++++++++++++++++++
+        \\$1    ++++++++++++++++++++++++++++++++
+        \\$1 +++++++++++++$4************$1+++++++++++++
+        \\$1+++++++++++$4******************$1++++++++$3;;;
+        \\$1+++++++++$4**********************$1++$3;;;;;;;
+        \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
+        \\$1+++++++$4********$1++++++++++$4**$3;;;;;;;;;;;;;
+        \\$1+++++++$4*******$1+++++++++$3;;;;;;;;;;;;;;;;;
+        \\$1+++++++$4******$1+++++++$3;;;;;;;;;;;;;;;;;;;;
+        \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;;;;;;;;;;;;
+        \\$1+++++++$4********$2::::::::::$4**$3;;;;;;;;;;;;;
+        \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
+        \\$1++++++$2:::$4**********************$2::$3;;;;;;;
+        \\$1+++$2::::::::$4******************$2::::::::$3;;;
+        \\$2 :::::::::::::$4************$2:::::::::::::
+        \\$2    ::::::::::::::::::::::::::::::::
+        \\$2       ::::::::::::::::::::::::::
+        \\$2          ::::::::::::::::::::
+        \\$2              ::::::::::::
+        \\$2                 ::::::
         ,
     },
     .{
@@ -91,29 +91,29 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;100;154;210", "38;2;0;66;131", "38;2;0;89;157", "38;2;255;255;255", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210", "38;2;100;154;210" },
         .chip_rgb = .{ 138, 179, 221 },
         .text =
-            \\$1                 ++++++
-            \\$1              ++++++++++++
-            \\$1          ++++++++++++++++++++
-            \\$1       ++++++++++++++++++++++++++
-            \\$1    ++++++++++++++++++++++++++++++++
-            \\$1 +++++++++++++$4************$1+++++++++++++
-            \\$1+++++++++++$4******************$1++++++++$3;;;
-            \\$1+++++++++$4**********************$1++$3;;;;;;;
-            \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
-            \\$1+++++++$4********$1++++++++++$4**$3;;;;;;;;;;;;;
-            \\$1+++++++$4*******$1+++++++++$3;;;;;;$4**$3;;;;$4**$3;;;
-            \\$1+++++++$4******$1+++++++$3;;;;;;;;$4****$3;;$4****$3;;
-            \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;$4**$3;;;;$4**$3;;;
-            \\$1+++++++$4********$2::::::::::$4**$3;;;;;;;;;;;;;
-            \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
-            \\$1++++++$2:::$4**********************$2::$3;;;;;;;
-            \\$1+++$2::::::::$4******************$2::::::::$3;;;
-            \\$2 :::::::::::::$4************$2:::::::::::::
-            \\$2    ::::::::::::::::::::::::::::::::
-            \\$2       ::::::::::::::::::::::::::
-            \\$2          ::::::::::::::::::::
-            \\$2              ::::::::::::
-            \\$2                 ::::::
+        \\$1                 ++++++
+        \\$1              ++++++++++++
+        \\$1          ++++++++++++++++++++
+        \\$1       ++++++++++++++++++++++++++
+        \\$1    ++++++++++++++++++++++++++++++++
+        \\$1 +++++++++++++$4************$1+++++++++++++
+        \\$1+++++++++++$4******************$1++++++++$3;;;
+        \\$1+++++++++$4**********************$1++$3;;;;;;;
+        \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
+        \\$1+++++++$4********$1++++++++++$4**$3;;;;;;;;;;;;;
+        \\$1+++++++$4*******$1+++++++++$3;;;;;;$4**$3;;;;$4**$3;;;
+        \\$1+++++++$4******$1+++++++$3;;;;;;;;$4****$3;;$4****$3;;
+        \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;$4**$3;;;;$4**$3;;;
+        \\$1+++++++$4********$2::::::::::$4**$3;;;;;;;;;;;;;
+        \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
+        \\$1++++++$2:::$4**********************$2::$3;;;;;;;
+        \\$1+++$2::::::::$4******************$2::::::::$3;;;
+        \\$2 :::::::::::::$4************$2:::::::::::::
+        \\$2    ::::::::::::::::::::::::::::::::
+        \\$2       ::::::::::::::::::::::::::
+        \\$2          ::::::::::::::::::::
+        \\$2              ::::::::::::
+        \\$2                 ::::::
         ,
     },
     .{
@@ -121,29 +121,29 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;155;79;151", "38;2;103;33;122", "38;2;128;55;136", "38;2;255;255;255", "38;2;155;79;151", "38;2;155;79;151", "38;2;155;79;151", "38;2;155;79;151", "38;2;155;79;151" },
         .chip_rgb = .{ 180, 123, 177 },
         .text =
-            \\$1                 ++++++
-            \\$1              ++++++++++++
-            \\$1          ++++++++++++++++++++
-            \\$1       ++++++++++++++++++++++++++
-            \\$1    ++++++++++++++++++++++++++++++++
-            \\$1 +++++++++++++$4************$1+++++++++++++
-            \\$1+++++++++++$4******************$1++++++++$3;;;
-            \\$1+++++++++$4**********************$1++$3;;;;;;;
-            \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
-            \\$1+++++++$4********$1++++++++++$4**$3;;;$4**$3;;;$4**$3;;;
-            \\$1+++++++$4*******$1+++++++++$3;;;;;;$4*********$3;;
-            \\$1+++++++$4******$1+++++++$3;;;;;;;;;;$4**$3;;;$4**$3;;;
-            \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;$4*********$3;;
-            \\$1+++++++$4********$2::::::::::$4**$3;;;$4**$3;;;$4**$3;;;
-            \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
-            \\$1++++++$2:::$4**********************$2::$3;;;;;;;
-            \\$1+++$2::::::::$4******************$2::::::::$3;;;
-            \\$2 :::::::::::::$4************$2:::::::::::::
-            \\$2    ::::::::::::::::::::::::::::::::
-            \\$2       ::::::::::::::::::::::::::
-            \\$2          ::::::::::::::::::::
-            \\$2              ::::::::::::
-            \\$2                 ::::::
+        \\$1                 ++++++
+        \\$1              ++++++++++++
+        \\$1          ++++++++++++++++++++
+        \\$1       ++++++++++++++++++++++++++
+        \\$1    ++++++++++++++++++++++++++++++++
+        \\$1 +++++++++++++$4************$1+++++++++++++
+        \\$1+++++++++++$4******************$1++++++++$3;;;
+        \\$1+++++++++$4**********************$1++$3;;;;;;;
+        \\$1++++++++$4*********$1++++++$4******$3;;;;;;;;;;;
+        \\$1+++++++$4********$1++++++++++$4**$3;;;$4**$3;;;$4**$3;;;
+        \\$1+++++++$4*******$1+++++++++$3;;;;;;$4*********$3;;
+        \\$1+++++++$4******$1+++++++$3;;;;;;;;;;$4**$3;;;$4**$3;;;
+        \\$1+++++++$4*******$1+++$2:::::$3;;;;;;;$4*********$3;;
+        \\$1+++++++$4********$2::::::::::$4**$3;;;$4**$3;;;$4**$3;;;
+        \\$1++++++++$4*********$2::::::$4******$3;;;;;;;;;;;
+        \\$1++++++$2:::$4**********************$2::$3;;;;;;;
+        \\$1+++$2::::::::$4******************$2::::::::$3;;;
+        \\$2 :::::::::::::$4************$2:::::::::::::
+        \\$2    ::::::::::::::::::::::::::::::::
+        \\$2       ::::::::::::::::::::::::::
+        \\$2          ::::::::::::::::::::
+        \\$2              ::::::::::::
+        \\$2                 ::::::
         ,
     },
     .{
@@ -151,30 +151,30 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;116;205;221", "38;2;255;255;255", "38;2;246;210;162", "38;2;116;205;221", "38;2;116;205;221", "38;2;116;205;221", "38;2;116;205;221", "38;2;116;205;221", "38;2;116;205;221" },
         .chip_rgb = .{ 150, 217, 229 },
         .text =
-            \\$1           --==============--
-            \\$1  .-==-.===oooo=oooooo=ooooo===--===-
-            \\$1 .==  =o=$2oGGGGGG$1o=oo=o$2GGGGGGG$1G=o=  oo-
-            \\$1 -o= oo=$2G .=GGGGG$1o=o=$2= .=GGGGG$1=ooo o=-
-            \\$1  .-=oo=$2o==oGGGGG$1=oo=$2oooGGGGGo$1=oooo.
-            \\$1   -ooooo$2=oooooo$1=$3.   .$1=$2=ooo==$1oooooo-
-            \\$1   -ooooooooooo$3====_====$1ooooooooooo=
-            \\$1   -oooooooooooo$3==$2#$1.$2#$3==$1ooooooooooooo
-            \\$1   -ooooooooooooo=$2#$1.$2#$1=oooooooooooooo
-            \\$1   .oooooooooooooooooooooooooooooooo.
-            \\$1    oooooooooooooooooooooooooooooooo.
-            \\$3  ..$1oooooooooooooooooooooooooooooooo$3..
-            \\$3-=o-$1=ooooooooooooooooooooooooooooooo$3-oo.
-            \\$3.=- $1oooooooooooooooooooooooooooooooo$3-.-
-            \\$1   .oooooooooooooooooooooooooooooooo-
-            \\$1   -oooooooooooooooooooooooooooooooo-
-            \\$1   -oooooooooooooooooooooooooooooooo-
-            \\$1   -oooooooooooooooooooooooooooooooo-
-            \\$1   .oooooooooooooooooooooooooooooooo
-            \\$1    =oooooooooooooooooooooooooooooo-
-            \\$1    .=oooooooooooooooooooooooooooo-
-            \\$1      -=oooooooooooooooooooooooo=.
-            \\$3     =oo$1====oooooooooooooooo==-$3oo=-
-            \\$3    .-==-    $1.--=======---     $3.==-
+        \\$1           --==============--
+        \\$1  .-==-.===oooo=oooooo=ooooo===--===-
+        \\$1 .==  =o=$2oGGGGGG$1o=oo=o$2GGGGGGG$1G=o=  oo-
+        \\$1 -o= oo=$2G .=GGGGG$1o=o=$2= .=GGGGG$1=ooo o=-
+        \\$1  .-=oo=$2o==oGGGGG$1=oo=$2oooGGGGGo$1=oooo.
+        \\$1   -ooooo$2=oooooo$1=$3.   .$1=$2=ooo==$1oooooo-
+        \\$1   -ooooooooooo$3====_====$1ooooooooooo=
+        \\$1   -oooooooooooo$3==$2#$1.$2#$3==$1ooooooooooooo
+        \\$1   -ooooooooooooo=$2#$1.$2#$1=oooooooooooooo
+        \\$1   .oooooooooooooooooooooooooooooooo.
+        \\$1    oooooooooooooooooooooooooooooooo.
+        \\$3  ..$1oooooooooooooooooooooooooooooooo$3..
+        \\$3-=o-$1=ooooooooooooooooooooooooooooooo$3-oo.
+        \\$3.=- $1oooooooooooooooooooooooooooooooo$3-.-
+        \\$1   .oooooooooooooooooooooooooooooooo-
+        \\$1   -oooooooooooooooooooooooooooooooo-
+        \\$1   -oooooooooooooooooooooooooooooooo-
+        \\$1   -oooooooooooooooooooooooooooooooo-
+        \\$1   .oooooooooooooooooooooooooooooooo
+        \\$1    =oooooooooooooooooooooooooooooo-
+        \\$1    .=oooooooooooooooooooooooooooo-
+        \\$1      -=oooooooooooooooooooooooo=.
+        \\$3     =oo$1====oooooooooooooooo==-$3oo=-
+        \\$3    .-==-    $1.--=======---     $3.==-
         ,
     },
     .{
@@ -182,28 +182,28 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;47;105;162", "38;2;255;217;64", "38;2;47;105;162", "38;2;47;105;162", "38;2;47;105;162", "38;2;47;105;162", "38;2;47;105;162", "38;2;47;105;162", "38;2;47;105;162" },
         .chip_rgb = .{ 99, 142, 185 },
         .text =
-            \\$1               =========
-            \\$1            ===============
-            \\$1           =================
-            \\$1          ===  ==============
-            \\$1          ===================
-            \\$1                   ==========
-            \\$1   ========================== $2=======
-            \\$1 ============================ $2========
-            \\$1============================= $2=========
-            \\$1============================ $2==========
-            \\$1========================== $2============
-            \\$1============ $2==========================
-            \\$1========== $2============================
-            \\$1========= $2=============================
-            \\$1 ======== $2============================
-            \\$1  ======= $2==========================
-            \\$2          ==========
-            \\$2          ===================
-            \\$2          ==============  ===
-            \\$2           =================
-            \\$2            ===============
-            \\$2               =========
+        \\$1               =========
+        \\$1            ===============
+        \\$1           =================
+        \\$1          ===  ==============
+        \\$1          ===================
+        \\$1                   ==========
+        \\$1   ========================== $2=======
+        \\$1 ============================ $2========
+        \\$1============================= $2=========
+        \\$1============================ $2==========
+        \\$1========================== $2============
+        \\$1============ $2==========================
+        \\$1========== $2============================
+        \\$1========= $2=============================
+        \\$1 ======== $2============================
+        \\$1  ======= $2==========================
+        \\$2          ==========
+        \\$2          ===================
+        \\$2          ==============  ===
+        \\$2           =================
+        \\$2            ===============
+        \\$2               =========
         ,
     },
     .{
@@ -211,24 +211,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83", "38;2;236;230;83" },
         .chip_rgb = .{ 240, 236, 126 },
         .text =
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJ    SJSJS      JSJSJS
-            \\$1JSJSJSJSJSJSJSJSJ    SJS          JSJS
-            \\$1JSJSJSJSJSJSJSJSJ    SJS     JSJSJSJSJ
-            \\$1JSJSJSJSJSJSJSJSJ    SJSJ     SJSJSJSJ
-            \\$1JSJSJSJSJSJSJSJSJ    SJSJSJ     SJSJSJ
-            \\$1JSJSJSJSJSJSJSJSJ    SJSJSJSJ     JSJS
-            \\$1JSJSJSJSJSJSJSJSJ    SJSJSJSJS     JSJ
-            \\$1JSJSJSJSJS     JS    JSJS          JSJ
-            \\$1JSJSJSJSJSJ          SJSJSJ      SJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
-            \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJ    SJSJS      JSJSJS
+        \\$1JSJSJSJSJSJSJSJSJ    SJS          JSJS
+        \\$1JSJSJSJSJSJSJSJSJ    SJS     JSJSJSJSJ
+        \\$1JSJSJSJSJSJSJSJSJ    SJSJ     SJSJSJSJ
+        \\$1JSJSJSJSJSJSJSJSJ    SJSJSJ     SJSJSJ
+        \\$1JSJSJSJSJSJSJSJSJ    SJSJSJSJ     JSJS
+        \\$1JSJSJSJSJSJSJSJSJ    SJSJSJSJS     JSJ
+        \\$1JSJSJSJSJS     JS    JSJS          JSJ
+        \\$1JSJSJSJSJSJ          SJSJSJ      SJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
+        \\$1JSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJSJS
         ,
     },
     .{
@@ -236,24 +236,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;0;122;204", "38;2;255;255;255", "38;2;0;122;204", "38;2;0;122;204", "38;2;0;122;204", "38;2;0;122;204", "38;2;0;122;204", "38;2;0;122;204", "38;2;0;122;204" },
         .chip_rgb = .{ 63, 155, 216 },
         .text =
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTS$2TSTSTSTSTSTSTS$1TSTS$2TSTSTS$1TSTSTS
-            \\$1TSTSTSTS$2TSTSTSTSTSTSTS$1TS$2TSTSTSTSTS$1TSTS
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTS$2TSTST$1TSTSTSTST
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTST$2STSTS$1TSTSTSTS
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTSTST$2STSTS$1TSTSTS
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTSTSTST$2STSTS$1TSTS
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTSTSTSTS$2TSTST$1TST
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTST$2STSTSTSTST$1STS
-            \\$1TSTSTSTSTSTST$2STST$1STSTSTSSTS$2TSTSTS$1TSTST
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
-            \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTS$2TSTSTSTSTSTSTS$1TSTS$2TSTSTS$1TSTSTS
+        \\$1TSTSTSTS$2TSTSTSTSTSTSTS$1TS$2TSTSTSTSTS$1TSTS
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTS$2TSTST$1TSTSTSTST
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTST$2STSTS$1TSTSTSTS
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTSTST$2STSTS$1TSTSTS
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTSTSTST$2STSTS$1TSTS
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTSTSTSTS$2TSTST$1TST
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTST$2STSTSTSTST$1STS
+        \\$1TSTSTSTSTSTST$2STST$1STSTSTSSTS$2TSTSTS$1TSTST
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
+        \\$1TSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTSTS
         ,
     },
     .{
@@ -261,28 +261,28 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;244;67;54", "38;2;22;101;192", "38;2;244;67;54", "38;2;244;67;54", "38;2;244;67;54", "38;2;244;67;54", "38;2;244;67;54", "38;2;244;67;54", "38;2;244;67;54" },
         .chip_rgb = .{ 246, 114, 104 },
         .text =
-            \\$1                  |
-            \\$1                 ||
-            \\$1               |||
-            \\$1             ||||    ||
-            \\$1           ||||| ||||
-            \\$1          ||||  |||
-            \\$1         ||||  |||
-            \\$1         |||    |||
-            \\$1          |||    |||
-            \\$1            ||    ||
-            \\$1              |   |
-            \\$2   ####               #    ##
-            \\$2    ################       ##
-            \\$2       #                   ##
-            \\$2      ################   ###
-            \\$2
-            \\$2       ##############
-            \\$2####      #######          #
-            \\$2#####                   ####
-            \\$2   #####################      #
-            \\$2                          ###
-            \\$2          ###############
+        \\$1                  |
+        \\$1                 ||
+        \\$1               |||
+        \\$1             ||||    ||
+        \\$1           ||||| ||||
+        \\$1          ||||  |||
+        \\$1         ||||  |||
+        \\$1         |||    |||
+        \\$1          |||    |||
+        \\$1            ||    ||
+        \\$1              |   |
+        \\$2   ####               #    ##
+        \\$2    ################       ##
+        \\$2       #                   ##
+        \\$2      ################   ###
+        \\$2
+        \\$2       ##############
+        \\$2####      #######          #
+        \\$2#####                   ####
+        \\$2   #####################      #
+        \\$2                          ###
+        \\$2          ###############
         ,
     },
     .{
@@ -290,26 +290,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "33", "35", "34", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 190, 156, 255 },
         .text =
-            \\$1KOTLIN$3KOTLINKOTLINKO$2TLINKOTLINKOTLINKOTL
-            \\$1KOTLINKO$3TLINKOTLIN$2KOTLINKOTLINKOTLINKO
-            \\$1KOTLINKOTL$3INKOTL$2INKOTLINKOTLINKOTLIN
-            \\$1KOTLINKOTLIN$3KO$2TLINKOTLINKOTLINKOTL
-            \\$1KOTLINKOTLIN$2KOTLINKOTLINKOTLINKO
-            \\$1KOTLINKOTL$2INKOTLINKOTLINKOTLIN
-            \\$1KOTLINKO$2TLINKOTLINKOTLINKOTL
-            \\$1KOTLIN$2KOTLINKOTLINKOTLINKO
-            \\$1KOTL$2INKOTLINKOTLINKOTLIN
-            \\$1KO$2TLINKOTLINKOTLINKOTL
-            \\$2KOTLINKOTLINKOTLINKO$3TL
-            \\$3KO$2TLINKOTLINKOTLIN$3KOTLIN
-            \\$3KOTL$2INKOTLINKOTL$3INKOTLINKO
-            \\$3KOTLIN$2KOTLINKO$3TLINKOTLINKOTL
-            \\$3KOTLINKO$2TLIN$1K$3OTLINKOTLINKOTLIN
-            \\$3KOTLINKOTL$1INKOT$3LINKOTLINKOTLINKO
-            \\$3KOTLINKO$1TLINKOTLI$3NKOTLINKOTLINKOTL
-            \\$3KOTLIN$1KOTLINKOTLINK$3OTLINKOTLINKOTLIN
-            \\$3KOTL$1INKOTLINKOTLINKOT$3LINKOTLINKOTLINKO
-            \\$3KO$1TLINKOTLINKOTLINKOTLI$3NKOTLINKOTLINKOTL
+        \\$1KOTLIN$3KOTLINKOTLINKO$2TLINKOTLINKOTLINKOTL
+        \\$1KOTLINKO$3TLINKOTLIN$2KOTLINKOTLINKOTLINKO
+        \\$1KOTLINKOTL$3INKOTL$2INKOTLINKOTLINKOTLIN
+        \\$1KOTLINKOTLIN$3KO$2TLINKOTLINKOTLINKOTL
+        \\$1KOTLINKOTLIN$2KOTLINKOTLINKOTLINKO
+        \\$1KOTLINKOTL$2INKOTLINKOTLINKOTLIN
+        \\$1KOTLINKO$2TLINKOTLINKOTLINKOTL
+        \\$1KOTLIN$2KOTLINKOTLINKOTLINKO
+        \\$1KOTL$2INKOTLINKOTLINKOTLIN
+        \\$1KO$2TLINKOTLINKOTLINKOTL
+        \\$2KOTLINKOTLINKOTLINKO$3TL
+        \\$3KO$2TLINKOTLINKOTLIN$3KOTLIN
+        \\$3KOTL$2INKOTLINKOTL$3INKOTLINKO
+        \\$3KOTLIN$2KOTLINKO$3TLINKOTLINKOTL
+        \\$3KOTLINKO$2TLIN$1K$3OTLINKOTLINKOTLIN
+        \\$3KOTLINKOTL$1INKOT$3LINKOTLINKOTLINKO
+        \\$3KOTLINKO$1TLINKOTLI$3NKOTLINKOTLINKOTL
+        \\$3KOTLIN$1KOTLINKOTLINK$3OTLINKOTLINKOTLIN
+        \\$3KOTL$1INKOTLINKOTLINKOT$3LINKOTLINKOTLINKO
+        \\$3KO$1TLINKOTLINKOTLINKOTLI$3NKOTLINKOTLINKOTL
         ,
     },
     .{
@@ -317,30 +317,30 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;248;129;52", "38;2;249;119;50", "38;2;249;109;48", "38;2;250;99;46", "38;2;250;89;44", "38;2;251;80;42", "38;2;251;70;40", "38;2;252;60;38", "38;2;252;50;36" },
         .chip_rgb = .{ 249, 160, 102 },
         .text =
-            \\$1                         :
-            \\$1                          ::
-            \\$2                           :::
-            \\$2          :                ::::
-            \\$3     :     :                ::::
-            \\$3      :     ::              :::::
-            \\$4       ::    :::             :::::
-            \\$4        :::    :::           ::::::
-            \\$5          :::   :::          :::::::
-            \\$5           ::::  ::::        :::::::
-            \\$6            :::::::::::      ::::::::
-            \\$6              :::::::::::   :::::::::
-            \\$6               ::::::::::::::::::::::
-            \\$7                :::::::::::::::::::::
-            \\$7                  :::::::::::::::::::
-            \\$7:                   :::::::::::::::::
-            \\$8 ::                   ::::::::::::::
-            \\$8   ::::              ::::::::::::::::
-            \\$8    ::::::::::::::::::::::::::::::::::
-            \\$9      :::::::::::::::::::::::::::::::::
-            \\$9        :::::::::::::::::::::::::::::::
-            \\$9          ::::::::::::::::::::::   :::::
-            \\$9             .::::::::::::::.         ::
-            \\$9
+        \\$1                         :
+        \\$1                          ::
+        \\$2                           :::
+        \\$2          :                ::::
+        \\$3     :     :                ::::
+        \\$3      :     ::              :::::
+        \\$4       ::    :::             :::::
+        \\$4        :::    :::           ::::::
+        \\$5          :::   :::          :::::::
+        \\$5           ::::  ::::        :::::::
+        \\$6            :::::::::::      ::::::::
+        \\$6              :::::::::::   :::::::::
+        \\$6               ::::::::::::::::::::::
+        \\$7                :::::::::::::::::::::
+        \\$7                  :::::::::::::::::::
+        \\$7:                   :::::::::::::::::
+        \\$8 ::                   ::::::::::::::
+        \\$8   ::::              ::::::::::::::::
+        \\$8    ::::::::::::::::::::::::::::::::::
+        \\$9      :::::::::::::::::::::::::::::::::
+        \\$9        :::::::::::::::::::::::::::::::
+        \\$9          ::::::::::::::::::::::   :::::
+        \\$9             .::::::::::::::.         ::
+        \\$9
         ,
     },
     .{
@@ -348,23 +348,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1", "38;2;243;3;1" },
         .chip_rgb = .{ 246, 66, 64 },
         .text =
-            \\$1                -+sdmhmMMhyhNMMddm`
-            \\$1            .smdy+:`  `-smmNy/    :h\
-            \\$1          -yNs.          mmhmo.    Md
-            \\$1        -hNo`           oM- .oNh:  :s
-            \\$1      :dm+`            .Ns    `/dmo.d
-            \\$1     +Mo`              hN        yMMM
-            \\$1   `sN/              /dMmsssoo++///NM
-            \\$1  `hN-             +md/sM.        hNM
-            \\$1 .dm.            +mh:  .Ns      .dm+M
-            \\$1 +My          .oNy-     sM.    :Nd.+M
-            \\$1 +MM+     .:/sNd-       .Ns   sNo  sM
-            \\$1`+MyMyhdddysmMoydmhs+:smdsM.+Nh-   hN
-            \\$1`+M.MM:`   -Mo           hMNm/     md
-            \\$1`+M  hm.   dm`         `+Nmdm+     My
-            \\$1`/M:  md` /M/        -sNy:  -yNs. .Mo
-            \\$1 `Nh   Nh`Nh      :smd+.      .sNyoM/
-            \\$1   `h:mh:MmNss:+sdNds:-::///++oosyN-
+        \\$1                -+sdmhmMMhyhNMMddm`
+        \\$1            .smdy+:`  `-smmNy/    :h\
+        \\$1          -yNs.          mmhmo.    Md
+        \\$1        -hNo`           oM- .oNh:  :s
+        \\$1      :dm+`            .Ns    `/dmo.d
+        \\$1     +Mo`              hN        yMMM
+        \\$1   `sN/              /dMmsssoo++///NM
+        \\$1  `hN-             +md/sM.        hNM
+        \\$1 .dm.            +mh:  .Ns      .dm+M
+        \\$1 +My          .oNy-     sM.    :Nd.+M
+        \\$1 +MM+     .:/sNd-       .Ns   sNo  sM
+        \\$1`+MyMyhdddysmMoydmhs+:smdsM.+Nh-   hN
+        \\$1`+M.MM:`   -Mo           hMNm/     md
+        \\$1`+M  hm.   dm`         `+Nmdm+     My
+        \\$1`/M:  md` /M/        -sNy:  -yNs. .Mo
+        \\$1 `Nh   Nh`Nh      :smd+.      .sNyoM/
+        \\$1   `h:mh:MmNss:+sdNds:-::///++oosyN-
         ,
     },
     .{
@@ -372,16 +372,16 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;119;123;179", "38;2;255;255;255", "38;2;119;123;179", "38;2;119;123;179", "38;2;119;123;179", "38;2;119;123;179", "38;2;119;123;179", "38;2;119;123;179", "38;2;119;123;179" },
         .chip_rgb = .{ 153, 156, 198 },
         .text =
-            \\$1            ################
-            \\$1      ##########$2/  |$1##############
-            \\$1   #############$2|  |$1#################
-            \\$1 #####$2/   __   \|   __   \/   __   \$1###
-            \\$1######$2|  |$1##$2|  ||  |$1##$2|  ||  |$1##$2|  |$1####
-            \\$1######$2|  |$1##$2/  ||  |$1##$2|  ||  |$1##$2/  |$1####
-            \\$1 #####$2|   ____ /|__|$1##$2|__||   ____ /$1###
-            \\$1   ###$2|  |$1################$2|  |$1#######
-            \\$2      |_ /$1################$2|_ /$1####
-            \\$1            ################
+        \\$1            ################
+        \\$1      ##########$2/  |$1##############
+        \\$1   #############$2|  |$1#################
+        \\$1 #####$2/   __   \|   __   \/   __   \$1###
+        \\$1######$2|  |$1##$2|  ||  |$1##$2|  ||  |$1##$2|  |$1####
+        \\$1######$2|  |$1##$2/  ||  |$1##$2|  ||  |$1##$2/  |$1####
+        \\$1 #####$2|   ____ /|__|$1##$2|__||   ____ /$1###
+        \\$1   ###$2|  |$1################$2|  |$1#######
+        \\$2      |_ /$1################$2|_ /$1####
+        \\$1            ################
         ,
     },
     .{
@@ -389,25 +389,25 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;19;64;116", "38;2;255;255;255", "38;2;19;64;116", "38;2;19;64;116", "38;2;19;64;116", "38;2;19;64;116", "38;2;19;64;116", "38;2;19;64;116", "38;2;19;64;116" },
         .chip_rgb = .{ 78, 111, 150 },
         .text =
-            \\$2                 -- --
-            \\$2         --                 --$1 @@@@
-            \\$2      --      $1@@@@@@@@@@@     @@@@@@
-            \\$1           @@@@@@@@@@@@@@@@@   @@@@
-            \\$2  --     $1@@@@@@@@@@@@@@$2@@@@$1@@@     $2--
-            \\$2 --    $1@@@@@@@@@@@@@@@$2@@@@@@$1@@@@    $2--
-            \\$1      @@@@@@@@@@@@@@@@@$2@@@@$1@@@@@@
-            \\$2--   $1@@@$2@@$1@@@@@@@@@@@@@@@@@@@@@@@@   $2--
-            \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@@$2@@@@@@$1@@@@   $2--
-            \\$1     @@@$2@@$1@@@@@@$2@@$1@@$2@@$1@$2@@$1@@@$2@@$1@@@@
-            \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@@@$2@@@@@$1@@@@   $2--
-            \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@$2@@@$1@@$2@@$1@@@@   $2--
-            \\$1      @@$2@@@@@@@$1@$2@@@@@@$1@$2@@@@@@@@$1@@
-            \\$2 --    $1@@@@@@@@@@@@@@@@@@@@@@@@@    $2--
-            \\$2  --     $1@@@@@@@@@@@@@@@@@@@@@     $2--
-            \\$1           @@@@@@@@@@@@@@@@@
-            \\$2      --      $1@@@@@@@@@@@      $2--
-            \\$2         --                 --
-            \\$2                 -- --
+        \\$2                 -- --
+        \\$2         --                 --$1 @@@@
+        \\$2      --      $1@@@@@@@@@@@     @@@@@@
+        \\$1           @@@@@@@@@@@@@@@@@   @@@@
+        \\$2  --     $1@@@@@@@@@@@@@@$2@@@@$1@@@     $2--
+        \\$2 --    $1@@@@@@@@@@@@@@@$2@@@@@@$1@@@@    $2--
+        \\$1      @@@@@@@@@@@@@@@@@$2@@@@$1@@@@@@
+        \\$2--   $1@@@$2@@$1@@@@@@@@@@@@@@@@@@@@@@@@   $2--
+        \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@@$2@@@@@@$1@@@@   $2--
+        \\$1     @@@$2@@$1@@@@@@$2@@$1@@$2@@$1@$2@@$1@@@$2@@$1@@@@
+        \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@@@$2@@@@@$1@@@@   $2--
+        \\$2--   $1@@@$2@@$1@@@@@@$2@@$1@@$2@@$1@$2@@@$1@@$2@@$1@@@@   $2--
+        \\$1      @@$2@@@@@@@$1@$2@@@@@@$1@$2@@@@@@@@$1@@
+        \\$2 --    $1@@@@@@@@@@@@@@@@@@@@@@@@@    $2--
+        \\$2  --     $1@@@@@@@@@@@@@@@@@@@@@     $2--
+        \\$1           @@@@@@@@@@@@@@@@@
+        \\$2      --      $1@@@@@@@@@@@      $2--
+        \\$2         --                 --
+        \\$2                 -- --
         ,
     },
     .{
@@ -415,20 +415,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "32", "32", "32", "32", "32", "32", "32", "32", "32" },
         .chip_rgb = .{ 166, 231, 124 },
         .text =
-            \\$1              ___       ___        ___
-            \\$1             ####      ####       ####
-            \\$1            ####      ####       ####
-            \\$1      _____####______####___    ####
-            \\$1     #######################   ####
-            \\$1    #######################   ####
-            \\$1        ####      ####       ####
-            \\$1       ####      ####       ####
-            \\$1  ____####______####____   ####
-            \\$1 #######################  ####
-            \\$1#######################  ___
-            \\$1   ####      ####       ####
-            \\$1  ####      ####       ####
-            \\$1 ####      ####       ####
+        \\$1              ___       ___        ___
+        \\$1             ####      ####       ####
+        \\$1            ####      ####       ####
+        \\$1      _____####______####___    ####
+        \\$1     #######################   ####
+        \\$1    #######################   ####
+        \\$1        ####      ####       ####
+        \\$1       ####      ####       ####
+        \\$1  ____####______####____   ####
+        \\$1 #######################  ####
+        \\$1#######################  ___
+        \\$1   ####      ####       ####
+        \\$1  ####      ####       ####
+        \\$1 ####      ####       ####
         ,
     },
     .{
@@ -436,23 +436,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "32", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 166, 231, 124 },
         .text =
-            \\$1             _._
-            \\$1         _.-'   '-._
-            \\$1     _.-'           '-._
-            \\$1 _.-'                   '-._
-            \\$1|                        _,-|
-            \\$1|                    _,-'+++|
-            \\$1|                _,-'+++++++|
-            \\$1|             ,-'+++++++++++|
-            \\$1|             |++++ ++++++++|
-            \\$1|             |+++   +++++++|
-            \\$1|             |++  +++++++++|
-            \\$1|             |++++  +++$2**$1++|
-            \\$1|             |++   ++$2**$1++++|
-            \\$1'-,_          |+++ ++++++_,-'
-            \\$1    '-,_      |++++++_,-'
-            \\$1        '-,_  |++_,-'
-            \\$1            '-|-'
+        \\$1             _._
+        \\$1         _.-'   '-._
+        \\$1     _.-'           '-._
+        \\$1 _.-'                   '-._
+        \\$1|                        _,-|
+        \\$1|                    _,-'+++|
+        \\$1|                _,-'+++++++|
+        \\$1|             ,-'+++++++++++|
+        \\$1|             |++++ ++++++++|
+        \\$1|             |+++   +++++++|
+        \\$1|             |++  +++++++++|
+        \\$1|             |++++  +++$2**$1++|
+        \\$1|             |++   ++$2**$1++++|
+        \\$1'-,_          |+++ ++++++_,-'
+        \\$1    '-,_      |++++++_,-'
+        \\$1        '-,_  |++_,-'
+        \\$1            '-|-'
         ,
     },
     .{
@@ -460,19 +460,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 166, 231, 124 },
         .text =
-            \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
-            \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
-            \\$1ZSHZ     ZSHZSHZSHZSHZSHZSHZSHZS
-            \\$1ZSHZSH     SHZSHZSHZSHZSHZSHZSHZ
-            \\$1ZSHZSHZS     SHZSHZSHZSHZSHZSHZS
-            \\$1ZSHZSHZSHZ     HZSHZSHZSHZSHZSHZ
-            \\$1ZSHZSHZSHZSH     ZSHZSHZSHZSHZSH
-            \\$1ZSHZSHZSHZ     SHZSHZSHZSHZSHZSH
-            \\$1ZSHZSHZS     ZSHZSHZSHZSHZSHZSHZ
-            \\$1ZSHZSH     SHZSHZSHZSHZSHZSHZSHZ
-            \\$1ZSHZ     ZSHZSH             SHZS
-            \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
-            \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZ     ZSHZSHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZSH     SHZSHZSHZSHZSHZSHZSHZ
+        \\$1ZSHZSHZS     SHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZSHZSHZ     HZSHZSHZSHZSHZSHZ
+        \\$1ZSHZSHZSHZSH     ZSHZSHZSHZSHZSH
+        \\$1ZSHZSHZSHZ     SHZSHZSHZSHZSHZSH
+        \\$1ZSHZSHZS     ZSHZSHZSHZSHZSHZSHZ
+        \\$1ZSHZSH     SHZSHZSHZSHZSHZSHZSHZ
+        \\$1ZSHZ     ZSHZSH             SHZS
+        \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
+        \\$1ZSHZSHZSHZSHZSHZSHZSHZSHZSHZSHZS
         ,
     },
     .{
@@ -480,21 +480,21 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "33", "31", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 119, 194, 117 },
         .text =
-            \\$1                 ___
-            \\$1  ___======____=-$2-$1-=)
-            \\$1/T            \_$2--=$1==)
-            \\$1[ \ ($20$1)   \~    \_$2-=$1=)
-            \\$1 \      / )J~~    \$2-=$1)
-            \\$1  \\___/  )JJ~$2~~$1   \)
-            \\$1   \_____/JJJ~~$2~~$1    \
-            \\$1   / \  $2, \$1J~~~$2~~$1     \
-            \\$1  (-$2\)$1\=|$2\\\$1~~$2~~$1       L_$2_
-            \\$1  (\\)  ($2\$1\\)_           $2\==__
-            \\$1   \V    \\\) ===_____   $2\\\\$1\\
-            \\$1          \V)     \_) \\$2\\JJ\$1J\)
-            \\$1                      /J$2\J$1T\JJJJ)
-            \\$1                      (JJJ| \UUU)
-            \\$1                       (UU)
+        \\$1                 ___
+        \\$1  ___======____=-$2-$1-=)
+        \\$1/T            \_$2--=$1==)
+        \\$1[ \ ($20$1)   \~    \_$2-=$1=)
+        \\$1 \      / )J~~    \$2-=$1)
+        \\$1  \\___/  )JJ~$2~~$1   \)
+        \\$1   \_____/JJJ~~$2~~$1    \
+        \\$1   / \  $2, \$1J~~~$2~~$1     \
+        \\$1  (-$2\)$1\=|$2\\\$1~~$2~~$1       L_$2_
+        \\$1  (\\)  ($2\$1\\)_           $2\==__
+        \\$1   \V    \\\) ===_____   $2\\\\$1\\
+        \\$1          \V)     \_) \\$2\\JJ\$1J\)
+        \\$1                      /J$2\J$1T\JJJJ)
+        \\$1                      (JJJ| \UUU)
+        \\$1                       (UU)
         ,
     },
     .{
@@ -502,14 +502,14 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "32", "37", "32", "32", "32", "32", "32", "32", "32" },
         .chip_rgb = .{ 122, 178, 68 },
         .text =
-            \\$1 _ __
-            \\$1| '_ \      $2__
-            \\$1| | | |     $2\ \
-            \\$1| | |_|  _  $2 \ \
-            \\$1|_|  _  | | $2 / /
-            \\$1    | | | | $2/_/
-            \\$1    | |_| |
-            \\$1     \__,_|
+        \\$1 _ __
+        \\$1| '_ \      $2__
+        \\$1| | | |     $2\ \
+        \\$1| | |_|  _  $2 \ \
+        \\$1|_|  _  | | $2 / /
+        \\$1    | | | | $2/_/
+        \\$1    | |_| |
+        \\$1     \__,_|
         ,
     },
     .{
@@ -517,16 +517,16 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;49;108;185", "38;2;255;255;255", "38;2;49;108;185", "38;2;49;108;185", "38;2;49;108;185", "38;2;49;108;185", "38;2;49;108;185", "38;2;49;108;185", "38;2;49;108;185" },
         .chip_rgb = .{ 100, 144, 202 },
         .text =
-            \\$1         #########################
-            \\$1        ####$2####$1#################
-            \\$1       ######$2####$1###############
-            \\$1      ########$2####$1#############
-            \\$1     ##########$2####$1###########
-            \\$1    #########$2####$1############
-            \\$1   ########$2####$1#############
-            \\$1  #######$2####$1##############
-            \\$1 ######$2####$1#####$2######$1####
-            \\$1#########################
+        \\$1         #########################
+        \\$1        ####$2####$1#################
+        \\$1       ######$2####$1###############
+        \\$1      ########$2####$1#############
+        \\$1     ##########$2####$1###########
+        \\$1    #########$2####$1############
+        \\$1   ########$2####$1#############
+        \\$1  #######$2####$1##############
+        \\$1 ######$2####$1#####$2######$1####
+        \\$1#########################
         ,
     },
     .{
@@ -534,25 +534,25 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "34", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 158, 158, 255 },
         .text =
-            \\$2         :::.    $1':::::     ::::'
-            \\$2         '::::    $1':::::.  ::::'
-            \\$2           ::::     $1'::::.:::::
-            \\$2     ......:::::..... $1::::::::
-            \\$2    :::::::::::::::::. $1::::::    $2::::.
-            \\$2   :::::::::::::::::::: $1:::::.  $2.::::'
-            \\$1         .....           $1::::' $2:::::'
-            \\$1        :::::            $1'::' $2:::::'
-            \\$1 ......:::::               $1' $2::::::::::.
-            \\$1:::::::::::                 $2::::::::::::
-            \\$1 ::::::::: $2..              $2:::::
-            \\$1    .:::: $2.:::            $2:::::
-            \\$1   .::::  $2:::::          $2'''''    $1.....
-            \\$1   ::::   $2':::::.  $1......:::::::::::::'
-            \\$1    ::     $2::::::. $1':::::::::::::::::'
-            \\$2           $2.:::::::: $1'::::::::::
-            \\$2          $2.::::''::::.     $1'::::.
-            \\$2         $2.::::'   ::::.     $1'::::.
-            \\$2        $2.::::      ::::      $1'::::.
+        \\$2         :::.    $1':::::     ::::'
+        \\$2         '::::    $1':::::.  ::::'
+        \\$2           ::::     $1'::::.:::::
+        \\$2     ......:::::..... $1::::::::
+        \\$2    :::::::::::::::::. $1::::::    $2::::.
+        \\$2   :::::::::::::::::::: $1:::::.  $2.::::'
+        \\$1         .....           $1::::' $2:::::'
+        \\$1        :::::            $1'::' $2:::::'
+        \\$1 ......:::::               $1' $2::::::::::.
+        \\$1:::::::::::                 $2::::::::::::
+        \\$1 ::::::::: $2..              $2:::::
+        \\$1    .:::: $2.:::            $2:::::
+        \\$1   .::::  $2:::::          $2'''''    $1.....
+        \\$1   ::::   $2':::::.  $1......:::::::::::::'
+        \\$1    ::     $2::::::. $1':::::::::::::::::'
+        \\$2           $2.:::::::: $1'::::::::::
+        \\$2          $2.::::''::::.     $1'::::.
+        \\$2         $2.::::'   ::::.     $1'::::.
+        \\$2        $2.::::      ::::      $1'::::.
         ,
     },
     .{
@@ -560,19 +560,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;69;58;98", "38;2;94;80;134", "38;2;143;78;139", "38;2;69;58;98", "38;2;69;58;98", "38;2;69;58;98", "38;2;69;58;98", "38;2;69;58;98", "38;2;69;58;98" },
         .chip_rgb = .{ 115, 107, 137 },
         .text =
-            \\$1yyyyyy$2 xxxxxx
-            \\$1 yyyyyy$2 xxxxxx
-            \\$1  yyyyyy$2 xxxxxx
-            \\$1   yyyyyy$2 xxxxxx
-            \\$1    yyyyyy$2 xxxxxx$3 yyyyyyyyyy
-            \\$1     yyyyyy$2 xxxxxx$3 yyyyyyyyy
-            \\$1      yyyyyy$2 xxxxxx
-            \\$1     yyyyyy$2 xxxxxxxx$3 yyyyyyy
-            \\$1    yyyyyy$2 xxxxxxxxxx$3 yyyyyy
-            \\$1   yyyyyy$2 xxxxxxxxxxxx
-            \\$1  yyyyyy$2 xxxxxx  xxxxxx
-            \\$1 yyyyyy$2 xxxxxx    xxxxxx
-            \\$1yyyyyy$2 xxxxxx      xxxxxx
+        \\$1yyyyyy$2 xxxxxx
+        \\$1 yyyyyy$2 xxxxxx
+        \\$1  yyyyyy$2 xxxxxx
+        \\$1   yyyyyy$2 xxxxxx
+        \\$1    yyyyyy$2 xxxxxx$3 yyyyyyyyyy
+        \\$1     yyyyyy$2 xxxxxx$3 yyyyyyyyy
+        \\$1      yyyyyy$2 xxxxxx
+        \\$1     yyyyyy$2 xxxxxxxx$3 yyyyyyy
+        \\$1    yyyyyy$2 xxxxxxxxxx$3 yyyyyy
+        \\$1   yyyyyy$2 xxxxxxxxxxxx
+        \\$1  yyyyyy$2 xxxxxx  xxxxxx
+        \\$1 yyyyyy$2 xxxxxx    xxxxxx
+        \\$1yyyyyy$2 xxxxxx      xxxxxx
         ,
     },
     .{
@@ -580,23 +580,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "33", "33", "33", "33", "33", "33", "33", "33", "33" },
         .chip_rgb = .{ 108, 232, 102 },
         .text =
-            \\$1///////////////////////////////////////
-            \\$1///////////////////////////////////////
-            \\$1///////////////////////////////////////
-            \\$1///////////////////////////////////////
-            \\$1///////////////////////////////////////
-            \\$1///   \////    \///////////////////////
-            \\$1//      //      /////////     .////////
-            \\$1/                ///////         \/////
-            \\$1                  /////      //////////
-            \\$1                            ///////////
-            \\$1                           ////////////
-            \\$1  //                    ///////////////
-            \\$1 /////////   ///   ////////////////////
-            \\$1/////////  //////  ////////////////////
-            \\$1////////  ///////  ////////////////////
-            \\$1///////  ////////  ////////////////////
-            \\$1//////  /////////  ////////////////////
+        \\$1///////////////////////////////////////
+        \\$1///////////////////////////////////////
+        \\$1///////////////////////////////////////
+        \\$1///////////////////////////////////////
+        \\$1///////////////////////////////////////
+        \\$1///   \////    \///////////////////////
+        \\$1//      //      /////////     .////////
+        \\$1/                ///////         \/////
+        \\$1                  /////      //////////
+        \\$1                            ///////////
+        \\$1                           ////////////
+        \\$1  //                    ///////////////
+        \\$1 /////////   ///   ////////////////////
+        \\$1/////////  //////  ////////////////////
+        \\$1////////  ///////  ////////////////////
+        \\$1///////  ////////  ////////////////////
+        \\$1//////  /////////  ////////////////////
         ,
     },
     .{
@@ -604,27 +604,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "35", "35", "35", "35", "35", "35", "35", "35", "35" },
         .chip_rgb = .{ 146, 119, 158 },
         .text =
-            \\$1            x
-            \\$1           WNX
-            \\$1          Odc:x
-            \\$1        0ddko,oX
-            \\$1       kokNWOllOW
-            \\$1     KdoKWMMNKxl0W
-            \\$1    0odXMMMMMMNxoON
-            \\$1   0lxNMMMMMMMMW0dd0N
-            \\$1  0oxNMMMMMMMMMMMNOodKW
-            \\$1 xodXMMMMMMMMMMMMMMXxokN
-            \\$1xol0MMMMMMMMMMMMMMMMW0odX
-            \\$1xoxWMMMMMMMMMMMMMMMMMMKodN
-            \\$10lOMMMMMMMMMMMMMMMMMMMWOlO
-            \\$1OlOMWKXMMMMMMMMMMMMMMMMKlxW
-            \\$1KlxWXodNMMMMMMMMMMMMMMM0lkW
-            \\$1xxoKWOlkNMMMMMMMMMMMMMWkl0
-            \\$1 XooKN0ddkKNWWWMMMMMMWOlkW
-            \\$1  XxokXN0kxxkkKMMMMN0doON
-            \\$1   WKxdxk0KKKKXK0OxddkXW
-            \\$1     WNKOxxxxxxxxkOXW
-            \\$1         WWWWWWW
+        \\$1            x
+        \\$1           WNX
+        \\$1          Odc:x
+        \\$1        0ddko,oX
+        \\$1       kokNWOllOW
+        \\$1     KdoKWMMNKxl0W
+        \\$1    0odXMMMMMMNxoON
+        \\$1   0lxNMMMMMMMMW0dd0N
+        \\$1  0oxNMMMMMMMMMMMNOodKW
+        \\$1 xodXMMMMMMMMMMMMMMXxokN
+        \\$1xol0MMMMMMMMMMMMMMMMW0odX
+        \\$1xoxWMMMMMMMMMMMMMMMMMMKodN
+        \\$10lOMMMMMMMMMMMMMMMMMMMWOlO
+        \\$1OlOMWKXMMMMMMMMMMMMMMMMKlxW
+        \\$1KlxWXodNMMMMMMMMMMMMMMM0lkW
+        \\$1xxoKWOlkNMMMMMMMMMMMMMWkl0
+        \\$1 XooKN0ddkKNWWWMMMMMMWOlkW
+        \\$1  XxokXN0kxxkkKMMMMN0doON
+        \\$1   WKxdxk0KKKKXK0OxddkXW
+        \\$1     WNKOxxxxxxxxkOXW
+        \\$1         WWWWWWW
         ,
     },
     .{
@@ -632,18 +632,18 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "31", "31", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 201, 106, 177 },
         .text =
-            \\$1   EEEEEEEEEEEEE      EEEEEEEEEEEE
-            \\$1  EEEEEEEEEEEE         EEEEEEEEEEEE
-            \\$1 EEEEEEEEEEEE           EEEEEEEEEEE
-            \\$1 EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
-            \\$1EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
-            \\$1EEEEEEEEEEEEE
-            \\$1EEEEEEEEEEEEE
-            \\$1EEEEEEEEEEEEE
-            \\$1 EEEEEEEEEEEEE                 E
-            \\$1 EEEEEEEEEEEEE                EEEEE
-            \\$1  EEEEEEEEEEEEE             EEEEEEEEE
-            \\$1   EEEEEEEEEEEEEE         EEEEEEEEEE
+        \\$1   EEEEEEEEEEEEE      EEEEEEEEEEEE
+        \\$1  EEEEEEEEEEEE         EEEEEEEEEEEE
+        \\$1 EEEEEEEEEEEE           EEEEEEEEEEE
+        \\$1 EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
+        \\$1EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
+        \\$1EEEEEEEEEEEEE
+        \\$1EEEEEEEEEEEEE
+        \\$1EEEEEEEEEEEEE
+        \\$1 EEEEEEEEEEEEE                 E
+        \\$1 EEEEEEEEEEEEE                EEEEE
+        \\$1  EEEEEEEEEEEEE             EEEEEEEEE
+        \\$1   EEEEEEEEEEEEEE         EEEEEEEEEE
         ,
     },
     .{
@@ -651,26 +651,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;223;63;61", "38;2;127;12;29", "38;2;223;63;61", "38;2;223;63;61", "38;2;223;63;61", "38;2;223;63;61", "38;2;223;63;61", "38;2;223;63;61", "38;2;223;63;61" },
         .chip_rgb = .{ 231, 111, 109 },
         .text =
-            \\$1                        +
-            \\$1                      +++
-            \\$1          +++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++$2-------
-            \\$1+++$2-------------------$1+++
-            \\$2        ---$1++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++$2-------
-            \\$1+++$2-------------------$1+++
-            \\$2        ---$1++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++++++++++++
-            \\$1+++++++++++++++
-            \\$1+++
+        \\$1                        +
+        \\$1                      +++
+        \\$1          +++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++$2-------
+        \\$1+++$2-------------------$1+++
+        \\$2        ---$1++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++$2-------
+        \\$1+++$2-------------------$1+++
+        \\$2        ---$1++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++++++++++++
+        \\$1+++++++++++++++
+        \\$1+++
         ,
     },
     .{
@@ -678,24 +678,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;0;163;231", "38;2;66;223;205", "38;2;1;89;125", "38;2;0;163;231", "38;2;0;163;231", "38;2;0;163;231", "38;2;0;163;231", "38;2;0;163;231", "38;2;0;163;231" },
         .chip_rgb = .{ 63, 186, 237 },
         .text =
-            \\$1#
-            \\$1 ##
-            \\$1  ###
-            \\$1   ######              ###
-            \\$1    #########        #######
-            \\$1      ###########  ######$3O$1##$3========-
-            \\$1       #####################
-            \\$1         ##################
-            \\$1      ###############$2+++++
-            \\$1###################$2+++++++
-            \\$1        ##########$2+++++++
-            \\$1               ##$2+++++++
-            \\$1               ###$2+++
-            \\$1               #####
-            \\$1               #######
-            \\$1               #########
-            \\$1                #######
-            \\$1                 #####
+        \\$1#
+        \\$1 ##
+        \\$1  ###
+        \\$1   ######              ###
+        \\$1    #########        #######
+        \\$1      ###########  ######$3O$1##$3========-
+        \\$1       #####################
+        \\$1         ##################
+        \\$1      ###############$2+++++
+        \\$1###################$2+++++++
+        \\$1        ##########$2+++++++
+        \\$1               ##$2+++++++
+        \\$1               ###$2+++
+        \\$1               #####
+        \\$1               #######
+        \\$1               #########
+        \\$1                #######
+        \\$1                 #####
         ,
     },
     .{
@@ -703,21 +703,21 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;38;90;153", "38;2;52;115;190", "38;2;63;136;221", "38;2;71;151;243", "38;2;73;154;247", "38;2;38;90;153", "38;2;38;90;153", "38;2;38;90;153", "38;2;38;90;153" },
         .chip_rgb = .{ 92, 131, 178 },
         .text =
-            \\$1          @@@@@@@@@
-            \\$1      @@@@     @@@   @@@
-            \\$1    @@@@      @@@   @@@@@@
-            \\$2  @@@@       @@@   @@@  @@@@
-            \\$2 @@@        @@@   @@@     @@@
-            \\$2@@@        @@@   @@@       @@@
-            \\$3@@@       @@@   @@@        @@@
-            \\$3@@@      @@@   @@@         @@@
-            \\$3@@@     @@@   @@@          @@@
-            \\$4@@@    @@@   @@@           @@@
-            \\$4 @@@  @@@   @@@           @@@
-            \\$4  @@@@@@   @@@          @@@@
-            \\$5    @@@   @@@         @@@@
-            \\$5         @@@        @@@@
-            \\$5          @@@@@@@@@@
+        \\$1          @@@@@@@@@
+        \\$1      @@@@     @@@   @@@
+        \\$1    @@@@      @@@   @@@@@@
+        \\$2  @@@@       @@@   @@@  @@@@
+        \\$2 @@@        @@@   @@@     @@@
+        \\$2@@@        @@@   @@@       @@@
+        \\$3@@@       @@@   @@@        @@@
+        \\$3@@@      @@@   @@@         @@@
+        \\$3@@@     @@@   @@@          @@@
+        \\$4@@@    @@@   @@@           @@@
+        \\$4 @@@  @@@   @@@           @@@
+        \\$4  @@@@@@   @@@          @@@@
+        \\$5    @@@   @@@         @@@@
+        \\$5         @@@        @@@@
+        \\$5          @@@@@@@@@@
         ,
     },
     .{
@@ -725,24 +725,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "33", "37", "33", "33", "33", "33", "33", "33", "33" },
         .chip_rgb = .{ 255, 209, 63 },
         .text =
-            \\$1                   ++
-            \\$1       ++        ++++++        ++
-            \\$1      ++++++++++++++++++++++++++++
-            \\$1     ++++++++++++++++++++++++++++++
-            \\$1++  ++++++++++++++++++++++++++++++++  ++
-            \\$1 ++++++++++++++++++++++++++++++++++++++
-            \\$1  +++++++++++              +++++++++++
-            \\$1   ++++++++                  ++++++++
-            \\$1    +++++                      +++++
-            \\$2 ?   $1++                          ++   $2?
-            \\$2  ??             ??????             ??
-            \\$2   ???         ??????????         ???
-            \\$2    ????     ??????????????     ????
-            \\$2     ??????????????????????????????
-            \\$2      ????????????????????????????
-            \\$2       ??????????????????????????
-            \\$2         ??????????????????????
-            \\$2           ??????????????????
+        \\$1                   ++
+        \\$1       ++        ++++++        ++
+        \\$1      ++++++++++++++++++++++++++++
+        \\$1     ++++++++++++++++++++++++++++++
+        \\$1++  ++++++++++++++++++++++++++++++++  ++
+        \\$1 ++++++++++++++++++++++++++++++++++++++
+        \\$1  +++++++++++              +++++++++++
+        \\$1   ++++++++                  ++++++++
+        \\$1    +++++                      +++++
+        \\$2 ?   $1++                          ++   $2?
+        \\$2  ??             ??????             ??
+        \\$2   ???         ??????????         ???
+        \\$2    ????     ??????????????     ????
+        \\$2     ??????????????????????????????
+        \\$2      ????????????????????????????
+        \\$2       ??????????????????????????
+        \\$2         ??????????????????????
+        \\$2           ??????????????????
         ,
     },
     .{
@@ -750,26 +750,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "30", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 63, 64, 63 },
         .text =
-            \\$1            ,loc;'..
-            \\$1          ,xNMMMWNXK0kdl,..
-            \\$1        ,xNMMMMMMMMMMMMMKOxoc;.
-            \\$1      ,xNMMMMMMMMMMMMMMMMMMMMWX:
-            \\$1    ,xNMMMMMMMMMMWNNWMMMMMMMMMMk.
-            \\$1  ,xNMMMMMWX0kdlc;:lOMMMMMMMMMMNc
-            \\$1,xXK$2..mmmMMMMMMMM'$10MMMMMMMMMMMMMO.
-            \\$10o;$2MMMMMMMMMMMMMm$1.MMMMMMMMMMMMMMWl
-            \\$10O:.$2MMMMMMMMMMMM'$1cMMMMMMMMMMMMMMM0'
-            \\$1oWWO:.$2MMMMMMMMMm$1.OMMMMMMMMMMMMMMMWo
-            \\$1'0MMWO:.$2MMMMMMM'$1lWMMMMMMMMMMMMMMMMK,
-            \\$1 lWMMMWO:.$2MMMMm$1'0MMMMMMMMMMMMMMMMMWd
-            \\$1 .OMMMMMW0c.$2MM'$1oWMMMMMMMMMMMMMMMMMWk.
-            \\$1  cNMMMMMMW0c$2'$1,KMMMMMMMMMMMMMMMMW0c.
-            \\$1  .kMMMMMMMMW00WMMMMMMMMMMMMMMW0c.
-            \\$1   cNMMMMMMMMMMMMMMMMMMMMMMMW0c.
-            \\$1   .xWMMMMMMMMMMMMMMMMMMMMW0:.
-            \\$1    .';coxOKNWMMMMMMMMMMWO:.
-            \\$1           ..,:ldk0KXWMM:.
-            \\$1               ...';c:
+        \\$1            ,loc;'..
+        \\$1          ,xNMMMWNXK0kdl,..
+        \\$1        ,xNMMMMMMMMMMMMMKOxoc;.
+        \\$1      ,xNMMMMMMMMMMMMMMMMMMMMWX:
+        \\$1    ,xNMMMMMMMMMMWNNWMMMMMMMMMMk.
+        \\$1  ,xNMMMMMWX0kdlc;:lOMMMMMMMMMMNc
+        \\$1,xXK$2..mmmMMMMMMMM'$10MMMMMMMMMMMMMO.
+        \\$10o;$2MMMMMMMMMMMMMm$1.MMMMMMMMMMMMMMWl
+        \\$10O:.$2MMMMMMMMMMMM'$1cMMMMMMMMMMMMMMM0'
+        \\$1oWWO:.$2MMMMMMMMMm$1.OMMMMMMMMMMMMMMMWo
+        \\$1'0MMWO:.$2MMMMMMM'$1lWMMMMMMMMMMMMMMMMK,
+        \\$1 lWMMMWO:.$2MMMMm$1'0MMMMMMMMMMMMMMMMMWd
+        \\$1 .OMMMMMW0c.$2MM'$1oWMMMMMMMMMMMMMMMMMWk.
+        \\$1  cNMMMMMMW0c$2'$1,KMMMMMMMMMMMMMMMMW0c.
+        \\$1  .kMMMMMMMMW00WMMMMMMMMMMMMMMW0c.
+        \\$1   cNMMMMMMMMMMMMMMMMMMMMMMMW0c.
+        \\$1   .xWMMMMMMMMMMMMMMMMMMMMW0:.
+        \\$1    .';coxOKNWMMMMMMMMMMWO:.
+        \\$1           ..,:ldk0KXWMM:.
+        \\$1               ...';c:
         ,
     },
     .{
@@ -777,22 +777,22 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "33", "32", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 146, 120, 78 },
         .text =
-            \\$1     __________________________
-            \\$1    /                          \
-            \\$2===$1|  $2.-.                       $1|$2===
-            \\$1   | $2(   )                      $1|
-            \\$2===$1|  $2'-'                       $1|$2===
-            \\$1   |                            |
-            \\$2===$1|     $3 _____  ___ ____       $1|$2===
-            \\$1   |     $3(____ |/___)    \      $1|
-            \\$2===$1|     $3/ ___ |___ | | | |     $1|$2===
-            \\$1   |     $3\_____(___/|_|_|_|     $1|
-            \\$2===$1|                            |$2===
-            \\$1   |                            |
-            \\$2===$1|                       $2.-.  $1|$2===
-            \\$1   |                      $2(   ) $1|
-            \\$2===$1|                       $2'-'  $1|$2===
-            \\$1    \__________________________/
+        \\$1     __________________________
+        \\$1    /                          \
+        \\$2===$1|  $2.-.                       $1|$2===
+        \\$1   | $2(   )                      $1|
+        \\$2===$1|  $2'-'                       $1|$2===
+        \\$1   |                            |
+        \\$2===$1|     $3 _____  ___ ____       $1|$2===
+        \\$1   |     $3(____ |/___)    \      $1|
+        \\$2===$1|     $3/ ___ |___ | | | |     $1|$2===
+        \\$1   |     $3\_____(___/|_|_|_|     $1|
+        \\$2===$1|                            |$2===
+        \\$1   |                            |
+        \\$2===$1|                       $2.-.  $1|$2===
+        \\$1   |                      $2(   ) $1|
+        \\$2===$1|                       $2'-'  $1|$2===
+        \\$1    \__________________________/
         ,
     },
     .{
@@ -800,27 +800,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "37", "31", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 234, 120, 92 },
         .text =
-            \\$2  ##  ##  ######  ##   ##  ##
-            \\$2  ##  ##    ##    ### ###  ##
-            \\$2  ######    ##    ## # ##  ##
-            \\$2  ##  ##    ##    ##   ##  ##
-            \\$2  ##  ##    ##    ##   ##  ######
-            \\$1(((((((((((((((((((((((((((((((((((
-            \\$1(((((((((((((((((/////////////(((((
-            \\$1(((((((((((((((((/////////////(((((
-            \\$1(((((((                     //(((((
-            \\$1 ((((((                     //((((
-            \\$1 ((((((    ((((((/////////////((((
-            \\$1 ((((((     (((((/////////////((((
-            \\$1 ((((((                    ///((((
-            \\$1  (((((                    ///(((
-            \\$1  (((((((((((((((//////    ///(((
-            \\$1  ((((((    (((((/////     ///(((
-            \\$1  ((((((                   ///(((
-            \\$1   (((((((               /////((
-            \\$1   ((((((((((((((/////////////((
-            \\$1   ((((((((((((((//////(((((((((
-            \\$1          (((((((((((((((
+        \\$2  ##  ##  ######  ##   ##  ##
+        \\$2  ##  ##    ##    ### ###  ##
+        \\$2  ######    ##    ## # ##  ##
+        \\$2  ##  ##    ##    ##   ##  ##
+        \\$2  ##  ##    ##    ##   ##  ######
+        \\$1(((((((((((((((((((((((((((((((((((
+        \\$1(((((((((((((((((/////////////(((((
+        \\$1(((((((((((((((((/////////////(((((
+        \\$1(((((((                     //(((((
+        \\$1 ((((((                     //((((
+        \\$1 ((((((    ((((((/////////////((((
+        \\$1 ((((((     (((((/////////////((((
+        \\$1 ((((((                    ///((((
+        \\$1  (((((                    ///(((
+        \\$1  (((((((((((((((//////    ///(((
+        \\$1  ((((((    (((((/////     ///(((
+        \\$1  ((((((                   ///(((
+        \\$1   (((((((               /////((
+        \\$1   ((((((((((((((/////////////((
+        \\$1   ((((((((((((((//////(((((((((
+        \\$1          (((((((((((((((
         ,
     },
     .{
@@ -828,27 +828,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "37", "34", "34", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 128, 109, 156 },
         .text =
-            \\$2        ####    ####    ####
-            \\$2       ##  ##  ##      ##
-            \\$2       ##       ####    ####
-            \\$2       ##  ##      ##      ##
-            \\$2        ####    ####    ####
-            \\$1(((((((((((((((((((((((((((((((((((
-            \\$1(((((((((((((((((/////////////(((((
-            \\$1(((((((((((((((((/////////////(((((
-            \\$1(((((((                    ///(((((
-            \\$1 ((((((                    ///((((
-            \\$1 ((((((((((((((((        /////((((
-            \\$1 (((((((((((        //////////((((
-            \\$1 (((((((                   ///((((
-            \\$1  ((((((                   ///(((
-            \\$1  (((((((((((((((//////    ///(((
-            \\$1  (((((((    ((((//////    ///(((
-            \\$1  (((((((                  ///(((
-            \\$1   (((((((               /////((
-            \\$1   ((((((((((((((/////////////((
-            \\$1   ((((((((((((((//////(((((((((
-            \\$1          (((((((((((((((
+        \\$2        ####    ####    ####
+        \\$2       ##  ##  ##      ##
+        \\$2       ##       ####    ####
+        \\$2       ##  ##      ##      ##
+        \\$2        ####    ####    ####
+        \\$1(((((((((((((((((((((((((((((((((((
+        \\$1(((((((((((((((((/////////////(((((
+        \\$1(((((((((((((((((/////////////(((((
+        \\$1(((((((                    ///(((((
+        \\$1 ((((((                    ///((((
+        \\$1 ((((((((((((((((        /////((((
+        \\$1 (((((((((((        //////////((((
+        \\$1 (((((((                   ///((((
+        \\$1  ((((((                   ///(((
+        \\$1  (((((((((((((((//////    ///(((
+        \\$1  (((((((    ((((//////    ///(((
+        \\$1  (((((((                  ///(((
+        \\$1   (((((((               /////((
+        \\$1   ((((((((((((((/////////////((
+        \\$1   ((((((((((((((//////(((((((((
+        \\$1          (((((((((((((((
         ,
     },
     .{
@@ -856,20 +856,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153", "38;2;205;103;153" },
         .chip_rgb = .{ 217, 141, 178 },
         .text =
-            \\$1            ,wppbbbbbp,
-            \\$1       ,wpb@KP"``` ``"T@b
-            \\$1    ,pb@P"`            @@
-            \\$1  ,b@P`               /@P
-            \\$1 p@b`               ,bK`
-            \\$1{@@      'w,  ,,wpbP*`
-            \\$1 0@b        ````      ,pp  ;@@
-            \\$1  "0bw        ,bPK   ,K@L /PT@
-            \\$1     "0b, ,,pbP  @b .b Tb{"  $$bP"""*Tb,
-            \\$1      ,/b@P &@  0@M.b  ,@K ,P @L      `b
-            \\$1   ,pb"  Ib @@ &h@bP ,pCpP bb*`       /`
-            \\$1  p@`   ,@` `bb` T"  ""`
-            \\$1  @@w,pbK`
-            \\$1  `***^
+        \\$1            ,wppbbbbbp,
+        \\$1       ,wpb@KP"``` ``"T@b
+        \\$1    ,pb@P"`            @@
+        \\$1  ,b@P`               /@P
+        \\$1 p@b`               ,bK`
+        \\$1{@@      'w,  ,,wpbP*`
+        \\$1 0@b        ````      ,pp  ;@@
+        \\$1  "0bw        ,bPK   ,K@L /PT@
+        \\$1     "0b, ,,pbP  @b .b Tb{"  $$bP"""*Tb,
+        \\$1      ,/b@P &@  0@M.b  ,@K ,P @L      `b
+        \\$1   ,pb"  Ib @@ &h@bP ,pCpP bb*`       /`
+        \\$1  p@`   ,@` `bb` T"  ""`
+        \\$1  @@w,pbK`
+        \\$1  `***^
         ,
     },
     .{
@@ -877,19 +877,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "33", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 234, 168, 63 },
         .text =
-            \\$1   _..------.._
-            \\$1.-~            ~-.
-            \\$1|                |
-            \\$1|"-..________..-"|
-            \\$1|                | $2 ____   ___  _
-            \\$1|                | $2/ ___| / _ \| |
-            \\$1|"-..________..-"| $2\___ \| | | | |
-            \\$1|                | $2 ___) | |_| | |___
-            \\$1|                | $2|____/ \__\_|_____|
-            \\$1|"-..________..-"|
-            \\$1|                |
-            \\$1|                |
-            \\$1 "-..________..-"
+        \\$1   _..------.._
+        \\$1.-~            ~-.
+        \\$1|                |
+        \\$1|"-..________..-"|
+        \\$1|                | $2 ____   ___  _
+        \\$1|                | $2/ ___| / _ \| |
+        \\$1|"-..________..-"| $2\___ \| | | | |
+        \\$1|                | $2 ___) | |_| | |___
+        \\$1|                | $2|____/ \__\_|_____|
+        \\$1|"-..________..-"|
+        \\$1|                |
+        \\$1|                |
+        \\$1 "-..________..-"
         ,
     },
     .{
@@ -897,14 +897,14 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "37", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 105, 121, 126 },
         .text =
-            \\$3                  ##   $1      .
-            \\$3            ## ## ##   $1     ==
-            \\$3         ## ## ## ## ##$1    ===
-            \\$1     /"""""""""""""""""\___/ ===
-            \\$2~~~ $1{$2~~ ~~~~ ~~~ ~~~~ ~~~ ~ $1/  ===-$2 ~~~
-            \\$1     \$2______ o$1           __/
-            \\$2       \    \ $1        __/
-            \\$2        \____\$1_______/
+        \\$3                  ##   $1      .
+        \\$3            ## ## ##   $1     ==
+        \\$3         ## ## ## ## ##$1    ===
+        \\$1     /"""""""""""""""""\___/ ===
+        \\$2~~~ $1{$2~~ ~~~~ ~~~ ~~~~ ~~~ ~ $1/  ===-$2 ~~~
+        \\$1     \$2______ o$1           __/
+        \\$2       \    \ $1        __/
+        \\$2        \____\$1_______/
         ,
     },
     .{
@@ -912,24 +912,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;255;255;255", "38;2;250;236;154", "38;2;97;0;0", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255" },
         .chip_rgb = .{ 255, 255, 255 },
         .text =
-            \\$1    _-`````-,           ,- '- .
-            \\$1  .'   .- - |          | - -.  `.
-            \\$1 /.'  /                     `.   \
-            \\$1:/   :      $2_...   ..._      $1``   :
-            \\$1::   :     $2/._ .`:'_.._\.    $1||   :
-            \\$1::    `._ $2./  ,`  :    \$1 . _.''   .
-            \\$1`:.      $2/   |  -.  \-. \\_$1      /
-            \\$1  \:._ $2_/  .'   .$3@$2)  \$3@$2) ` `\$1 ,.'
-            \\$2    $1'$2_/,--'       .- .\,-.`--`.
-            \\$2       ,'/''     (( \ `  )
-            \\$2        /'/'  \    `-'  (
-            \\$2         '/''  `._,-----'
-            \\$2          ''/'    .,---'
-            \\$2           ''/'      ;:
-            \\$2             ''/''  ''/
-            \\$2               ''/''/''
-            \\$2                 '/'/'
-            \\$2                  `;
+        \\$1    _-`````-,           ,- '- .
+        \\$1  .'   .- - |          | - -.  `.
+        \\$1 /.'  /                     `.   \
+        \\$1:/   :      $2_...   ..._      $1``   :
+        \\$1::   :     $2/._ .`:'_.._\.    $1||   :
+        \\$1::    `._ $2./  ,`  :    \$1 . _.''   .
+        \\$1`:.      $2/   |  -.  \-. \\_$1      /
+        \\$1  \:._ $2_/  .'   .$3@$2)  \$3@$2) ` `\$1 ,.'
+        \\$2    $1'$2_/,--'       .- .\,-.`--`.
+        \\$2       ,'/''     (( \ `  )
+        \\$2        /'/'  \    `-'  (
+        \\$2         '/''  `._,-----'
+        \\$2          ''/'    .,---'
+        \\$2           ''/'      ;:
+        \\$2             ''/''  ''/
+        \\$2               ''/''/''
+        \\$2                 '/'/'
+        \\$2                  `;
         ,
     },
     .{
@@ -937,19 +937,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "32", "31", "30", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 227, 102, 102 },
         .text =
-            \\$1            ;e$3`
-            \\$1           ;QD$3?`
-            \\$1          ;B#R$31r`
-            \\$1         ;WRMK$3S|r`
-            \\$1        :O9KOK$3S\\*`
-            \\$1       :keXPk6$3Zc7v|`
-            \\$1      :ajyoaZe$4m$3JJ{]\`
-            \\$1     :]z1x}f9$4@@$3yujSoc`
-            \\$1    "7\/LvU$4Q@@@$3XoZemXv`
-            \\$1   ,\**v$2oo$4qMBBB$3kmXEkU9z`
-            \\$1  ,\*}$2Sx\||?|cFf$3okqOdHDx`
-            \\$1 ,L]$2jc\\\||?*>rr^^|zo$3$$MN]`
-            \\$1-v$27????*>>rrr^^^;;;;;;^\$3F^`
+        \\$1            ;e$3`
+        \\$1           ;QD$3?`
+        \\$1          ;B#R$31r`
+        \\$1         ;WRMK$3S|r`
+        \\$1        :O9KOK$3S\\*`
+        \\$1       :keXPk6$3Zc7v|`
+        \\$1      :ajyoaZe$4m$3JJ{]\`
+        \\$1     :]z1x}f9$4@@$3yujSoc`
+        \\$1    "7\/LvU$4Q@@@$3XoZemXv`
+        \\$1   ,\**v$2oo$4qMBBB$3kmXEkU9z`
+        \\$1  ,\*}$2Sx\||?|cFf$3okqOdHDx`
+        \\$1 ,L]$2jc\\\||?*>rr^^|zo$3$$MN]`
+        \\$1-v$27????*>>rrr^^^;;;;;;^\$3F^`
         ,
     },
     .{
@@ -957,13 +957,13 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 216, 81, 86 },
         .text =
-            \\$1__    __  __   __    __   _
-            \\$1\ \  / / /  | |  \  /  | | |
-            \\$1 \ \/ / / | | | \ \/ / | | |.
-            \\$1  \  / / /| | | |\__/| | | | .
-            \\$1  / / / / | | | |    | | | |  .
-            \\$1 / / / /  | | | |    | | | |___.
-            \\$1/_/ /_/   |_| |_|    |_| |______\
+        \\$1__    __  __   __    __   _
+        \\$1\ \  / / /  | |  \  /  | | |
+        \\$1 \ \/ / / | | | \ \/ / | | |.
+        \\$1  \  / / /| | | |\__/| | | | .
+        \\$1  / / / / | | | |    | | | |  .
+        \\$1 / / / /  | | | |    | | | |___.
+        \\$1/_/ /_/   |_| |_|    |_| |______\
         ,
     },
     .{
@@ -971,24 +971,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "30", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 94, 94, 94 },
         .text =
-            \\$1           `:+osyyyso+/:`
-            \\$1        :smNNNmmmddddhhhmds:
-            \\$1     .oNNNNNmmmddddhhhyyyym$2MNs.
-            \\$1    oNNNNNmmmddddhhhyyyysssh$2MMMs`
-            \\$1  .dNNNNmmmddmmmdyyyyysssoooh$2MMMm.
-            \\$1 `mNNNmmmmm$2NMMMy-$1  .+ssoooo++N$2MMMN.
-            \\$1 yNNmmmdm$2MMMMN-  $1    .ooo+++/d$2MMMMd
-            \\$1-Nmmmddm$2MMMMM:   $1     .+++///y$2MMMMM-
-            \\$1+mmdddd$2MMMMMm    $1      /////:y$2MMMMM+
-            \\$1+ddddhd$2MMMMMm    $1      ///:::m$2MMMMM+
-            \\$1-ddhhhd$2MMMMMM-   $1     `/::::y$2MMMMMM-
-            \\$1 shhyyh$2MMMMMMm-  $1    `:::::h$2MMMMMMh
-            \\$1 .yyyyyN$2MMMMMMMs.$1  `-:::/y$2NMMMMMMm`
-            \\$1  .osssh$2MMMMMMMMMmhyyydNMMMMMMMMd.
-            \\$1    :oood$2MMMMMMMMMMMMMMMMMMMMMNo
-            \\$1     `:++yN$2MMMMMMMMMMMMMMMMMNs.
-            \\$1        .-/ym$2MMMMMMMMMMMMmy:
-            \\$1            `-/oyhhhys+:`
+        \\$1           `:+osyyyso+/:`
+        \\$1        :smNNNmmmddddhhhmds:
+        \\$1     .oNNNNNmmmddddhhhyyyym$2MNs.
+        \\$1    oNNNNNmmmddddhhhyyyysssh$2MMMs`
+        \\$1  .dNNNNmmmddmmmdyyyyysssoooh$2MMMm.
+        \\$1 `mNNNmmmmm$2NMMMy-$1  .+ssoooo++N$2MMMN.
+        \\$1 yNNmmmdm$2MMMMN-  $1    .ooo+++/d$2MMMMd
+        \\$1-Nmmmddm$2MMMMM:   $1     .+++///y$2MMMMM-
+        \\$1+mmdddd$2MMMMMm    $1      /////:y$2MMMMM+
+        \\$1+ddddhd$2MMMMMm    $1      ///:::m$2MMMMM+
+        \\$1-ddhhhd$2MMMMMM-   $1     `/::::y$2MMMMMM-
+        \\$1 shhyyh$2MMMMMMm-  $1    `:::::h$2MMMMMMh
+        \\$1 .yyyyyN$2MMMMMMMs.$1  `-:::/y$2NMMMMMMm`
+        \\$1  .osssh$2MMMMMMMMMmhyyydNMMMMMMMMd.
+        \\$1    :oood$2MMMMMMMMMMMMMMMMMMMMMNo
+        \\$1     `:++yN$2MMMMMMMMMMMMMMMMMNs.
+        \\$1        .-/ym$2MMMMMMMMMMMMmy:
+        \\$1            `-/oyhhhys+:`
         ,
     },
     .{
@@ -996,24 +996,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;156;66;33", "38;2;255;255;255", "38;2;156;66;33", "38;2;156;66;33", "38;2;156;66;33", "38;2;156;66;33", "38;2;156;66;33", "38;2;156;66;33", "38;2;156;66;33" },
         .chip_rgb = .{ 180, 113, 88 },
         .text =
-            \\$1[[[[[[[[                    ]]]]]]]]
-            \\$1[[[[[[[[                    ]]]]]]]]
-            \\$1[[[[                            ]]]]
-            \\$1[[[[      $2TTTTTTTTTTTTTTTT$1      ]]]]
-            \\$1[[[[      $2TTTTTTTTTTTTTTTT$1      ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[            $2TTTT$1            ]]]]
-            \\$1[[[[[[[[                    ]]]]]]]]
-            \\$1[[[[[[[[                    ]]]]]]]]
+        \\$1[[[[[[[[                    ]]]]]]]]
+        \\$1[[[[[[[[                    ]]]]]]]]
+        \\$1[[[[                            ]]]]
+        \\$1[[[[      $2TTTTTTTTTTTTTTTT$1      ]]]]
+        \\$1[[[[      $2TTTTTTTTTTTTTTTT$1      ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[            $2TTTT$1            ]]]]
+        \\$1[[[[[[[[                    ]]]]]]]]
+        \\$1[[[[[[[[                    ]]]]]]]]
         ,
     },
     .{
@@ -1021,23 +1021,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;255;255;255", "38;2;255;0;0", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255" },
         .chip_rgb = .{ 255, 255, 255 },
         .text =
-            \\$1#######  $2 ,#####. .#####.
-            \\$1  ###    $2########.########
-            \\$1  ###    $2#################
-            \\$1  ###    $2`###############'
-            \\$1  ###    $2 `#############'
-            \\$1  ###    $2   `#########'
-            \\$1  ###    $2     `#####'
-            \\$1#######  $2       `#'
-            \\$1
-            \\$1####     ####     ###
-            \\$1#####   #####     ###
-            \\$1######.######     ###
-            \\$1### ##### ###     ###
-            \\$1###  ###  ###   #######
-            \\$1###   #   ###    #####
-            \\$1###       ###     ###
-            \\$1###       ###      #
+        \\$1#######  $2 ,#####. .#####.
+        \\$1  ###    $2########.########
+        \\$1  ###    $2#################
+        \\$1  ###    $2`###############'
+        \\$1  ###    $2 `#############'
+        \\$1  ###    $2   `#########'
+        \\$1  ###    $2     `#####'
+        \\$1#######  $2       `#'
+        \\$1
+        \\$1####     ####     ###
+        \\$1#####   #####     ###
+        \\$1######.######     ###
+        \\$1### ##### ###     ###
+        \\$1###  ###  ###   #######
+        \\$1###   #   ###    #####
+        \\$1###       ###     ###
+        \\$1###       ###      #
         ,
     },
     .{
@@ -1045,10 +1045,10 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "33", "37", "32", "33", "33", "33", "33", "33", "33" },
         .chip_rgb = .{ 63, 135, 192 },
         .text =
-            \\$1  __$2 __  _  __ __  _    $3   __$1__
-            \\$1 / /$2 \ \/  |  \  \| |   $3  / /$1\ \
-            \\$1< < $2  \ \  |     || |_  $3 / / $1 > >
-            \\$1 \_\$2 _/\_\ |_|_|_||___| $3/_/  $1/_/
+        \\$1  __$2 __  _  __ __  _    $3   __$1__
+        \\$1 / /$2 \ \/  |  \  \| |   $3  / /$1\ \
+        \\$1< < $2  \ \  |     || |_  $3 / / $1 > >
+        \\$1 \_\$2 _/\_\ |_|_|_||___| $3/_/  $1/_/
         ,
     },
     .{
@@ -1056,20 +1056,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "34", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 82, 168, 237 },
         .text =
-            \\$1             .,,,,,,,,,,,,,
-            \\$1       ,,,,,,,,,,,,,,,,,********
-            \\$1    ,,,,,,,,,,,,,,,,,**************
-            \\$1  ,,,,,,,,,,,,                  *****
-            \\$1 ,,,,,,,,,      $2RRRRRRRRRRRRRRRR   $1***
-            \\$1,,,,,,,,,       $2RRRRRRRRRRRRRRRRRRR $1***
-            \\$1,,,,,,,,        $2RRRRRRRRRRRRRRRRRRRR $1//
-            \\$1,,,,,,*         $2RRRRRRR      RRRRRRR $1//
-            \\$1,,,*****        $2RRRRRRR     RRRRRRR  $1//
-            \\$1 ********       $2RRRRRRRRRRRRRRRRRR  $1//
-            \\$1   *********    $2RRRRRRRRRRRRRR    $1//
-            \\$1      **********$2RRRRRRR   RRRRRRR
-            \\$1         *******$2RRRRRRR    RRRRRRR
-            \\$2                RRRRRRR     RRRRRRRR
+        \\$1             .,,,,,,,,,,,,,
+        \\$1       ,,,,,,,,,,,,,,,,,********
+        \\$1    ,,,,,,,,,,,,,,,,,**************
+        \\$1  ,,,,,,,,,,,,                  *****
+        \\$1 ,,,,,,,,,      $2RRRRRRRRRRRRRRRR   $1***
+        \\$1,,,,,,,,,       $2RRRRRRRRRRRRRRRRRRR $1***
+        \\$1,,,,,,,,        $2RRRRRRRRRRRRRRRRRRRR $1//
+        \\$1,,,,,,*         $2RRRRRRR      RRRRRRR $1//
+        \\$1,,,*****        $2RRRRRRR     RRRRRRR  $1//
+        \\$1 ********       $2RRRRRRRRRRRRRRRRRR  $1//
+        \\$1   *********    $2RRRRRRRRRRRRRR    $1//
+        \\$1      **********$2RRRRRRR   RRRRRRR
+        \\$1         *******$2RRRRRRR    RRRRRRR
+        \\$2                RRRRRRR     RRRRRRRR
         ,
     },
     .{
@@ -1077,14 +1077,14 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "34", "32", "31", "35", "37", "37", "37", "37" },
         .chip_rgb = .{ 185, 147, 203 },
         .text =
-            \\$1               $3_
-            \\$1   $2_       $1_ $4_$3(_)$5_
-            \\$1  $2(_)     $1| $4(_) $5(_)
-            \\$1   _ _   _| |_  __ _
-            \\$1  | | | | | | |/ _` |
-            \\$1  | | |_| | | | (_| |
-            \\$1 _/ |\__'_|_|_|\__'_|
-            \\$1|__/
+        \\$1               $3_
+        \\$1   $2_       $1_ $4_$3(_)$5_
+        \\$1  $2(_)     $1| $4(_) $5(_)
+        \\$1   _ _   _| |_  __ _
+        \\$1  | | | | | | |/ _` |
+        \\$1  | | |_| | | | (_| |
+        \\$1 _/ |\__'_|_|_|\__'_|
+        \\$1|__/
         ,
     },
     .{
@@ -1092,28 +1092,28 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "36", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 65, 177, 210 },
         .text =
-            \\$1                  ######
-            \\$1    ###         #########
-            \\$1 ########      ##########
-            \\$1#########     ############
-            \\$1   ######   ###############
-            \\$1  ####### ##################
-            \\$1  ####### ###################
-            \\$1  ############################
-            \\$1  #############################
-            \\$1  ########################### ##
-            \\$1    ######################### ##
-            \\$1     ###################  ### #
-            \\$1          ##### #### ###  ### #
-            \\$1          ####  #### ###   ##
-            \\$1          ####  ###  ###    #
-            \\$1           ##  ###   ###    #
-            \\$1           ##   ##   ##     #
-            \\$1           ##    #   #      #
-            \\$1           #       ##       #
-            \\$1           #       # #      #
-            \\$1           #     ### ##     ##
-            \\$1          ##
+        \\$1                  ######
+        \\$1    ###         #########
+        \\$1 ########      ##########
+        \\$1#########     ############
+        \\$1   ######   ###############
+        \\$1  ####### ##################
+        \\$1  ####### ###################
+        \\$1  ############################
+        \\$1  #############################
+        \\$1  ########################### ##
+        \\$1    ######################### ##
+        \\$1     ###################  ### #
+        \\$1          ##### #### ###  ### #
+        \\$1          ####  #### ###   ##
+        \\$1          ####  ###  ###    #
+        \\$1           ##  ###   ###    #
+        \\$1           ##   ##   ##     #
+        \\$1           ##    #   #      #
+        \\$1           #       ##       #
+        \\$1           #       # #      #
+        \\$1           #     ### ##     ##
+        \\$1          ##
         ,
     },
     .{
@@ -1121,24 +1121,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "32", "36", "33", "31", "37", "37", "37", "37" },
         .chip_rgb = .{ 121, 112, 196 },
         .text =
-            \\$5    _$2 _  _
-            \\$5  _|_$2(_|/ \
-            \\$1  o$5| $2 _|\_/
-            \\$1      /\
-            \\$1     /  \
-            \\$1    |    |
-            \\$1    |$3NASA$1|
-            \\$1    |    |
-            \\$1    |    |
-            \\$1    |    |
-            \\$1   '      '
-            \\$1   |      |
-            \\$1   |      |
-            \\$1   |______|
-            \\$4   /-`'-`.\
-            \\$4  ; / . \'\.
-            \\$4 '/''( .'\.''
-            \\$4'.'.;.;' ;'.;'
+        \\$5    _$2 _  _
+        \\$5  _|_$2(_|/ \
+        \\$1  o$5| $2 _|\_/
+        \\$1      /\
+        \\$1     /  \
+        \\$1    |    |
+        \\$1    |$3NASA$1|
+        \\$1    |    |
+        \\$1    |    |
+        \\$1    |    |
+        \\$1   '      '
+        \\$1   |      |
+        \\$1   |      |
+        \\$1   |______|
+        \\$4   /-`'-`.\
+        \\$4  ; / . \'\.
+        \\$4 '/''( .'\.''
+        \\$4'.'.;.;' ;'.;'
         ,
     },
     .{
@@ -1146,27 +1146,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;139;173;246", "38;2;141;213;69", "38;2;139;173;246", "38;2;139;173;246", "38;2;139;173;246", "38;2;139;173;246", "38;2;139;173;246", "38;2;139;173;246", "38;2;139;173;246" },
         .chip_rgb = .{ 168, 193, 248 },
         .text =
-            \\$1                 ,,,,,
-            \\$1           .-/+ooooooooo+/:-`
-            \\$1        ./ooooooooooooooooooo+:.
-            \\$1      -+oooooooooooooooooooooooo+-
-            \\$1    ,+ooooooooo+/:---::/+ooooooooo+.
-            \\$1                        `-/oosoooooo:
-            \\$2   .,,oooo/'      $1:\\\\\,  `\oooooooo:
-            \\$2  :,ooooo-  :///:  $1:\\\\\\,  -oooooooo-
-            \\$2 :oooooo:  ://///:  $1:\\\\\\\,  :oooooo+
-            \\$2.ooooooo  :///////:  $1:\\\\\\\,  ooooooo.
-            \\$2:oooooo+  ://////:    $1:\\\\\\,  +oooooo:
-            \\$2-ooooooo`  :////:  ::  $1:\\\\\, 'ooooooo-
-            \\$2`ooooooo:   ://:  ://:  $1:\\\,  /oooooo:
-            \\$2 -ooooooo:   ::  :////:  $1:\:  :ooooo,:
-            \\$2  :ooooooo+.    ://////:    $1.+oooo,,.
-            \\$2   :oooooooo+-`
-            \\$2    .+ooooooooo+/::::://oooooooooo+'
-            \\$2      -+oooooooooooooooooooooooo+-
-            \\$2        .:ooooooooooooooooooo+:.
-            \\$2           `-:/ooooooooo+/:.`
-            \\$2                 ``````
+        \\$1                 ,,,,,
+        \\$1           .-/+ooooooooo+/:-`
+        \\$1        ./ooooooooooooooooooo+:.
+        \\$1      -+oooooooooooooooooooooooo+-
+        \\$1    ,+ooooooooo+/:---::/+ooooooooo+.
+        \\$1                        `-/oosoooooo:
+        \\$2   .,,oooo/'      $1:\\\\\,  `\oooooooo:
+        \\$2  :,ooooo-  :///:  $1:\\\\\\,  -oooooooo-
+        \\$2 :oooooo:  ://///:  $1:\\\\\\\,  :oooooo+
+        \\$2.ooooooo  :///////:  $1:\\\\\\\,  ooooooo.
+        \\$2:oooooo+  ://////:    $1:\\\\\\,  +oooooo:
+        \\$2-ooooooo`  :////:  ::  $1:\\\\\, 'ooooooo-
+        \\$2`ooooooo:   ://:  ://:  $1:\\\,  /oooooo:
+        \\$2 -ooooooo:   ::  :////:  $1:\:  :ooooo,:
+        \\$2  :ooooooo+.    ://////:    $1.+oooo,,.
+        \\$2   :oooooooo+-`
+        \\$2    .+ooooooooo+/::::://oooooooooo+'
+        \\$2      -+oooooooooooooooooooooooo+-
+        \\$2        .:ooooooooooooooooooo+:.
+        \\$2           `-:/ooooooooo+/:.`
+        \\$2                 ``````
         ,
     },
     .{
@@ -1174,26 +1174,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 111, 200, 168 },
         .text =
-            \\$1              ............
-            \\$1         ********..............
-            \\$1       *************.............
-            \\$1     ****************..............
-            \\$1   *******************...***.........
-            \\$1  **...********...*****...***.........
-            \\$1 ***...*******...******....***.........
-            \\$1****...******...*******....****.........
-            \\$1*****...****...*******.....*****........
-            \\$1******...**...******.......******.......
-            \\$1*******......******.......***..***......
-            \\$1********.....*****.......***....***.....
-            \\$1*********....****.......***......***....
-            \\$1 *********...****......***.......***...
-            \\$1  *********...***.....***........***..
-            \\$1   *********...***...................
-            \\$1     **************................
-            \\$1       *************.............
-            \\$1         **************........
-            \\$1              ************
+        \\$1              ............
+        \\$1         ********..............
+        \\$1       *************.............
+        \\$1     ****************..............
+        \\$1   *******************...***.........
+        \\$1  **...********...*****...***.........
+        \\$1 ***...*******...******....***.........
+        \\$1****...******...*******....****.........
+        \\$1*****...****...*******.....*****........
+        \\$1******...**...******.......******.......
+        \\$1*******......******.......***..***......
+        \\$1********.....*****.......***....***.....
+        \\$1*********....****.......***......***....
+        \\$1 *********...****......***.......***...
+        \\$1  *********...***.....***........***..
+        \\$1   *********...***...................
+        \\$1     **************................
+        \\$1       *************.............
+        \\$1         **************........
+        \\$1              ************
         ,
     },
     .{
@@ -1201,27 +1201,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;255;255;255", "38;2;46;46;46", "38;2;26;26;26", "38;2;51;51;51", "38;2;81;81;81", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255" },
         .chip_rgb = .{ 255, 255, 255 },
         .text =
-            \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
-            \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
-            \\$1MMMMMMMMMMMM$3SS$4SSSSSSSSSS$5SS$1MMMMMMMMMMMM
-            \\$1MMMMMMMMMMM$3SSSS$4SSSSSSSS$5SSSS$1MMMMMMMMMMM
-            \\$1MMMMMMMMMM$3SSSSSS$4SSSSSS$5SSSSSS$1MMMMMMMMMM
-            \\$1MMMMMMMMM$3SSSSSSSS$4SSSS$5SSSSSSSS$1MMMMMMMMM
-            \\$1MMMMMMMM$3SSSSSSSSSS$4SS$5SSSSSSSSSS$1MMMMMMMM
-            \\$1MMMMMMMM$2SSSSSSSSSS$1MMMMMMMMMMMMMMMMMMMM
-            \\$1MMMMMMMMM$2SSSSSSSS$1MMMMMMMMMMMMMMMMMMMMM
-            \\$1MMMMMMMMMM$2SSSSSS$1MMMMMMMM$2SS$1MMMMMMMMMMMM
-            \\$1MMMMMMMMMMM$2SSSS$1MMMMMMMM$2SSSS$1MMMMMMMMMMM
-            \\$1MMMMMMMMMMMM$2SS$1MMMMMMMM$2SSSSSS$1MMMMMMMMMM
-            \\$1MMMMMMMMMMMMMMMMMMMMM$2SSSSSSSS$1MMMMMMMMM
-            \\$1MMMMMMMMMMMMMMMMMMMM$2SSSSSSSSSS$1MMMMMMMM
-            \\$1MMMMMMMM$5SSSSSSSSSS$4SS$3SSSSSSSSSS$1MMMMMMMM
-            \\$1MMMMMMMMM$5SSSSSSSS$4SSSS$3SSSSSSSS$1MMMMMMMMM
-            \\$1MMMMMMMMMM$5SSSSSS$4SSSSSS$3SSSSSS$1MMMMMMMMMM
-            \\$1MMMMMMMMMMM$5SSSS$4SSSSSSSS$3SSSS$1MMMMMMMMMMM
-            \\$1MMMMMMMMMMMM$5SS$4SSSSSSSSSS$3SS$1MMMMMMMMMMMM
-            \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
-            \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMMMMM$3SS$4SSSSSSSSSS$5SS$1MMMMMMMMMMMM
+        \\$1MMMMMMMMMMM$3SSSS$4SSSSSSSS$5SSSS$1MMMMMMMMMMM
+        \\$1MMMMMMMMMM$3SSSSSS$4SSSSSS$5SSSSSS$1MMMMMMMMMM
+        \\$1MMMMMMMMM$3SSSSSSSS$4SSSS$5SSSSSSSS$1MMMMMMMMM
+        \\$1MMMMMMMM$3SSSSSSSSSS$4SS$5SSSSSSSSSS$1MMMMMMMM
+        \\$1MMMMMMMM$2SSSSSSSSSS$1MMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMM$2SSSSSSSS$1MMMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMMM$2SSSSSS$1MMMMMMMM$2SS$1MMMMMMMMMMMM
+        \\$1MMMMMMMMMMM$2SSSS$1MMMMMMMM$2SSSS$1MMMMMMMMMMM
+        \\$1MMMMMMMMMMMM$2SS$1MMMMMMMM$2SSSSSS$1MMMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMMM$2SSSSSSSS$1MMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMM$2SSSSSSSSSS$1MMMMMMMM
+        \\$1MMMMMMMM$5SSSSSSSSSS$4SS$3SSSSSSSSSS$1MMMMMMMM
+        \\$1MMMMMMMMM$5SSSSSSSS$4SSSS$3SSSSSSSS$1MMMMMMMMM
+        \\$1MMMMMMMMMM$5SSSSSS$4SSSSSS$3SSSSSS$1MMMMMMMMMM
+        \\$1MMMMMMMMMMM$5SSSS$4SSSSSSSS$3SSSS$1MMMMMMMMMMM
+        \\$1MMMMMMMMMMMM$5SS$4SSSSSSSSSS$3SS$1MMMMMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
+        \\$1MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
         ,
     },
     .{
@@ -1229,26 +1229,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "35", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 197, 201, 249 },
         .text =
-            \\$1        _.._    _.._    _.._
-            \\$1        _.._    _.._    _.._
-            \\$1        _.._    _.._    _.._
-            \\$1     _......................._
-            \\$1    _.$2-----             -----$1._
-            \\$1_..._.$2 ---               --- $1._..._
-            \\$1_..._.$2  ---             ---  $1._..._
-            \\$1    _.$2   ---           ---   $1._
-            \\$1    _.$2    ---         ---    $1._
-            \\$1_..._.$2     ---       ---     $1._..._
-            \\$1_..._.$2      ---     ---      $1._..._
-            \\$1    _.$2       ---   ---       $1._
-            \\$1    _.$2        --- ---        $1._
-            \\$1_..._.$2         -----         $1._..._
-            \\$1_..._.$2          ---          $1._..._
-            \\$1    _.$2           -           $1._
-            \\$1     _......................._
-            \\$1        _.._    _.._    _.._
-            \\$1        _.._    _.._    _.._
-            \\$1        _.._    _.._    _.._
+        \\$1        _.._    _.._    _.._
+        \\$1        _.._    _.._    _.._
+        \\$1        _.._    _.._    _.._
+        \\$1     _......................._
+        \\$1    _.$2-----             -----$1._
+        \\$1_..._.$2 ---               --- $1._..._
+        \\$1_..._.$2  ---             ---  $1._..._
+        \\$1    _.$2   ---           ---   $1._
+        \\$1    _.$2    ---         ---    $1._
+        \\$1_..._.$2     ---       ---     $1._..._
+        \\$1_..._.$2      ---     ---      $1._..._
+        \\$1    _.$2       ---   ---       $1._
+        \\$1    _.$2        --- ---        $1._
+        \\$1_..._.$2         -----         $1._..._
+        \\$1_..._.$2          ---          $1._..._
+        \\$1    _.$2           -           $1._
+        \\$1     _......................._
+        \\$1        _.._    _.._    _.._
+        \\$1        _.._    _.._    _.._
+        \\$1        _.._    _.._    _.._
         ,
     },
     .{
@@ -1256,19 +1256,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "33", "32", "37", "33", "33", "33", "33", "33", "33" },
         .chip_rgb = .{ 193, 197, 216 },
         .text =
-            \\$1        |  |  |  |
-            \\$1       $2------------
-            \\$1    --$2|    $3----    $2|$1--
-            \\$1    --$2|   $3|    |   $2|$1--
-            \\$1    --$2|   $3|    |   $2|$1--
-            \\$1    --$2|    $3----    $2|$1--
-            \\$1       $2------------
-            \\$1        |  |  |  |
-            \\$3__     ___   _ ____  _
-            \\$3\ \   / / | | |  _ \| |
-            \\$3 \ \ / /| |_| | | | | |
-            \\$3  \ V / |  _  | |_| | |___
-            \\$3   \_/  |_| |_|____/|_____|
+        \\$1        |  |  |  |
+        \\$1       $2------------
+        \\$1    --$2|    $3----    $2|$1--
+        \\$1    --$2|   $3|    |   $2|$1--
+        \\$1    --$2|   $3|    |   $2|$1--
+        \\$1    --$2|    $3----    $2|$1--
+        \\$1       $2------------
+        \\$1        |  |  |  |
+        \\$3__     ___   _ ____  _
+        \\$3\ \   / / | | |  _ \| |
+        \\$3 \ \ / /| |_| | | | | |
+        \\$3  \ V / |  _  | |_| | |___
+        \\$3   \_/  |_| |_|____/|_____|
         ,
     },
     .{
@@ -1276,27 +1276,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;255;60;0", "38;2;255;255;255", "38;2;255;60;0", "38;2;255;60;0", "38;2;255;60;0", "38;2;255;60;0", "38;2;255;60;0", "38;2;255;60;0", "38;2;255;60;0" },
         .chip_rgb = .{ 255, 108, 63 },
         .text =
-            \\$1SSSSSSSSSSSSSSSSSS$2sssssssssss$1SSSSSSSS
-            \\$1SSSSSSSSSSSSSSS$2sssssssssssssssss$1SSSSS
-            \\$1SSSSSSSSSSS$2sssssssssss$1SSSS$2ssssssss$1SSS
-            \\$1SSSSSSSS$2ssssssssss$1SSSSSSSSSSS$2sssssss$1S
-            \\$1SSSSS$2sssssssss$1SSSSSSSSSSSSSSSSS$2sssss$1S
-            \\$1SSS$2ssssssss$1SSSSSSSSSS$2sssss$1SSSSSS$2ssss$1S
-            \\$1S$2sssssss$1SSSSSSSSSS$2sssssssss$1SSSSS$2ssss$1S
-            \\$1S$2sssss$1SSSSSSSSS$2sssssssssssssssssssss$1S
-            \\$1S$2sssss$1SSSSSS$2ssssssss$1SSSSSS$2ssssssssss$1S
-            \\$1S$2sssss$1SSSSS$2ssssss$1SSSSSSSSSSSS$2ssssss$1SS
-            \\$1S$2sssss$1SSSSSSSSSSSSSSSSSSSSSSSSS$2sssss$1S
-            \\$1SS$2ssssss$1SSSSSSSSSSSS$2ssssss$1SSSSS$2sssss$1S
-            \\$1S$2ssssssssss$1SSSSSS$2ssssssss$1SSSSSS$2sssss$1S
-            \\$1S$2sssssssssssssssssssss$1SSSSSSSSS$2sssss$1S
-            \\$1S$2ssss$1SSSSS$2sssssssss$1SSSSSSSSSS$2ssssss$1SS
-            \\$1S$2ssss$1SSSSSS$2sssss$1SSSSSSSSSS$2ssssssss$1SSS
-            \\$1S$2sssss$1SSSSSSSSSSSSSSSSS$2sssssssss$1SSSSS
-            \\$1S$2sssssss$1SSSSSSSSSSS$2ssssssssss$1SSSSSSSS
-            \\$1SSS$2ssssssss$1SSSS$2sssssssssss$1SSSSSSSSSSS
-            \\$1SSSSS$2sssssssssssssssss$1SSSSSSSSSSSSSSS
-            \\$1SSSSSSSS$2sssssssssss$1SSSSSSSSSSSSSSSSSS
+        \\$1SSSSSSSSSSSSSSSSSS$2sssssssssss$1SSSSSSSS
+        \\$1SSSSSSSSSSSSSSS$2sssssssssssssssss$1SSSSS
+        \\$1SSSSSSSSSSS$2sssssssssss$1SSSS$2ssssssss$1SSS
+        \\$1SSSSSSSS$2ssssssssss$1SSSSSSSSSSS$2sssssss$1S
+        \\$1SSSSS$2sssssssss$1SSSSSSSSSSSSSSSSS$2sssss$1S
+        \\$1SSS$2ssssssss$1SSSSSSSSSS$2sssss$1SSSSSS$2ssss$1S
+        \\$1S$2sssssss$1SSSSSSSSSS$2sssssssss$1SSSSS$2ssss$1S
+        \\$1S$2sssss$1SSSSSSSSS$2sssssssssssssssssssss$1S
+        \\$1S$2sssss$1SSSSSS$2ssssssss$1SSSSSS$2ssssssssss$1S
+        \\$1S$2sssss$1SSSSS$2ssssss$1SSSSSSSSSSSS$2ssssss$1SS
+        \\$1S$2sssss$1SSSSSSSSSSSSSSSSSSSSSSSSS$2sssss$1S
+        \\$1SS$2ssssss$1SSSSSSSSSSSS$2ssssss$1SSSSS$2sssss$1S
+        \\$1S$2ssssssssss$1SSSSSS$2ssssssss$1SSSSSS$2sssss$1S
+        \\$1S$2sssssssssssssssssssss$1SSSSSSSSS$2sssss$1S
+        \\$1S$2ssss$1SSSSS$2sssssssss$1SSSSSSSSSS$2ssssss$1SS
+        \\$1S$2ssss$1SSSSSS$2sssss$1SSSSSSSSSS$2ssssssss$1SSS
+        \\$1S$2sssss$1SSSSSSSSSSSSSSSSS$2sssssssss$1SSSSS
+        \\$1S$2sssssss$1SSSSSSSSSSS$2ssssssssss$1SSSSSSSS
+        \\$1SSS$2ssssssss$1SSSS$2sssssssssss$1SSSSSSSSSSS
+        \\$1SSSSS$2sssssssssssssssss$1SSSSSSSSSSSSSSS
+        \\$1SSSSSSSS$2sssssssssss$1SSSSSSSSSSSSSSSSSS
         ,
     },
     .{
@@ -1304,21 +1304,21 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "32", "34", "32", "32", "32", "32", "32", "32", "32" },
         .chip_rgb = .{ 82, 183, 120 },
         .text =
-            \\$1VUE$2\\\\\                /////$1VUE
-            \\$1 VUE$2\\\\\              /////$1VUE
-            \\$1  VUE$2\\\\\            /////$1VUE
-            \\$1   VUE$2\\\\\          /////$1VUE
-            \\$1    VUE$2\\\\\        /////$1VUE
-            \\$1     VUE$2\\\\\      /////$1VUE
-            \\$1      VUE$2\\\\\    /////$1VUE
-            \\$1       VUE$2\\\\\  /////$1VUE
-            \\$1        VUE$2\\\\\/////$1VUE
-            \\$1         VUE$2\\\\////$1VUE
-            \\$1          VUE$2\\\///$1VUE
-            \\$1           VUE$2\\//$1VUE
-            \\$1            VUE$2||$1VUE
-            \\$1             VUEVUE
-            \\$1              VUEV
+        \\$1VUE$2\\\\\                /////$1VUE
+        \\$1 VUE$2\\\\\              /////$1VUE
+        \\$1  VUE$2\\\\\            /////$1VUE
+        \\$1   VUE$2\\\\\          /////$1VUE
+        \\$1    VUE$2\\\\\        /////$1VUE
+        \\$1     VUE$2\\\\\      /////$1VUE
+        \\$1      VUE$2\\\\\    /////$1VUE
+        \\$1       VUE$2\\\\\  /////$1VUE
+        \\$1        VUE$2\\\\\/////$1VUE
+        \\$1         VUE$2\\\\////$1VUE
+        \\$1          VUE$2\\\///$1VUE
+        \\$1           VUE$2\\//$1VUE
+        \\$1            VUE$2||$1VUE
+        \\$1             VUEVUE
+        \\$1              VUEV
         ,
     },
     .{
@@ -1326,27 +1326,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "35", "35", "35", "35", "35", "35", "35", "35", "35" },
         .chip_rgb = .{ 232, 63, 177 },
         .text =
-            \\$1                 {}{}{}
-            \\$1                {}{}{}{}
-            \\$1                {}{}{}{}
-            \\$1            {}   {}{}{}   {}
-            \\$1 {}{}{}  {}    {}      {}    {}  {}{}{}
-            \\$1{}{}{}{}      {}        {}      {}{}{}{}
-            \\$1{}{}{}{}     {}          {}     {}{}{}{}
-            \\$1 {}{}{}     {}            {}     {}{}{}
-            \\$1   {}      {}              {}      {}
-            \\$1   {}     {}                {}     {}
-            \\$1   {}    {}                  {}    {}
-            \\$1   {}   {}                    {}   {}
-            \\$1   {}  {}                      {}  {}
-            \\$1 {}{}{}                          {}{}{}
-            \\$1{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}
-            \\$1{}{}{}{}                        {}{}{}{}
-            \\$1 {}{}{}  {}                  {}  {}{}{}
-            \\$1            {}   {}{}{}   {}
-            \\$1                {}{}{}{}
-            \\$1                {}{}{}{}
-            \\$1                 {}{}{}
+        \\$1                 {}{}{}
+        \\$1                {}{}{}{}
+        \\$1                {}{}{}{}
+        \\$1            {}   {}{}{}   {}
+        \\$1 {}{}{}  {}    {}      {}    {}  {}{}{}
+        \\$1{}{}{}{}      {}        {}      {}{}{}{}
+        \\$1{}{}{}{}     {}          {}     {}{}{}{}
+        \\$1 {}{}{}     {}            {}     {}{}{}
+        \\$1   {}      {}              {}      {}
+        \\$1   {}     {}                {}     {}
+        \\$1   {}    {}                  {}    {}
+        \\$1   {}   {}                    {}   {}
+        \\$1   {}  {}                      {}  {}
+        \\$1 {}{}{}                          {}{}{}
+        \\$1{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}
+        \\$1{}{}{}{}                        {}{}{}{}
+        \\$1 {}{}{}  {}                  {}  {}{}{}
+        \\$1            {}   {}{}{}   {}
+        \\$1                {}{}{}{}
+        \\$1                {}{}{}{}
+        \\$1                 {}{}{}
         ,
     },
     .{
@@ -1354,19 +1354,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "34", "32", "33", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 150, 93, 108 },
         .text =
-            \\$1      ;;;;;;;;     $3::::::::
-            \\$1     ;;;;;;;;       $3::::::::
-            \\$1    ;;;;;;;;         $3::::::::
-            \\$2   :$1;;;;;;;           $3::::::::
-            \\$2  :::$1;;;;;             $3::::::::
-            \\$2 :::::$1;;;               $3::::::::
-            \\$2:::::::$1;                $4;$3:::::::
-            \\$2::::::::               $4;;;$3:::::
-            \\$2 ::::::::             $4;;;;;$3:::
-            \\$2  ::::::::           $4;;;;;;;$3:
-            \\$2   ::::::::         $4;;;;;;;;
-            \\$2    ::::::::       $4;;;;;;;;
-            \\$2     ::::::::     $4;;;;;;;;
+        \\$1      ;;;;;;;;     $3::::::::
+        \\$1     ;;;;;;;;       $3::::::::
+        \\$1    ;;;;;;;;         $3::::::::
+        \\$2   :$1;;;;;;;           $3::::::::
+        \\$2  :::$1;;;;;             $3::::::::
+        \\$2 :::::$1;;;               $3::::::::
+        \\$2:::::::$1;                $4;$3:::::::
+        \\$2::::::::               $4;;;$3:::::
+        \\$2 ::::::::             $4;;;;;$3:::
+        \\$2  ::::::::           $4;;;;;;;$3:
+        \\$2   ::::::::         $4;;;;;;;;
+        \\$2    ::::::::       $4;;;;;;;;
+        \\$2     ::::::::     $4;;;;;;;;
         ,
     },
     .{
@@ -1374,28 +1374,28 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;95;67;233", "38;2;64;64;178", "38;2;95;67;233", "38;2;95;67;233", "38;2;95;67;233", "38;2;95;67;233", "38;2;95;67;233", "38;2;95;67;233", "38;2;95;67;233" },
         .chip_rgb = .{ 135, 114, 238 },
         .text =
-            \\$1::
-            \\$1::::
-            \\$1::::::
-            \\$1::::::::
-            \\$1::::::::::
-            \\$1:::::::::: ::        $2         ..
-            \\$1  :::::::: ::::      $2       ....
-            \\$1    :::::: ::::::    $2     ......
-            \\$1      :::: ::::::::  $2   ........
-            \\$1        :: ::::::::::$2 ..........
-            \\$1           ::::::::::$2 ..........
-            \\$1             ::::::::$2 ........
-            \\$1           ::  ::::::$2 ......
-            \\$1           ::::  ::::$2 ....
-            \\$1           ::::::  ::$2 ..
-            \\$1           ::::::::
-            \\$1           ::::::::::
-            \\$1           ::::::::::
-            \\$1             ::::::::
-            \\$1               ::::::
-            \\$1                 ::::
-            \\$1                   ::
+        \\$1::
+        \\$1::::
+        \\$1::::::
+        \\$1::::::::
+        \\$1::::::::::
+        \\$1:::::::::: ::        $2         ..
+        \\$1  :::::::: ::::      $2       ....
+        \\$1    :::::: ::::::    $2     ......
+        \\$1      :::: ::::::::  $2   ........
+        \\$1        :: ::::::::::$2 ..........
+        \\$1           ::::::::::$2 ..........
+        \\$1             ::::::::$2 ........
+        \\$1           ::  ::::::$2 ......
+        \\$1           ::::  ::::$2 ....
+        \\$1           ::::::  ::$2 ..
+        \\$1           ::::::::
+        \\$1           ::::::::::
+        \\$1           ::::::::::
+        \\$1             ::::::::
+        \\$1               ::::::
+        \\$1                 ::::
+        \\$1                   ::
         ,
     },
     .{
@@ -1403,24 +1403,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "36", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 201, 115, 252 },
         .text =
-            \\$1                 /  $2((
-            \\$1               ///  $2((((
-            \\$1             /////  $2((((((
-            \\$1           ///////  $2((((((((
-            \\$1         /////////  $2((((((((((
-            \\$1       //////////   $2  ((((((((((
-            \\$1     //////////  /  $2    ((((((((((
-            \\$1   //////////  ///  $2      ((((((((((
-            \\$1 //////////  /////  $2        ((((((((((
-            \\$1/////////   //////  $2         ((((((((((
-            \\$1  /////////   ////  $2       ((((((((((
-            \\$1    /////////   //  $2     ((((((((((
-            \\$1      /////////     $2   ((((((((((
-            \\$1        /////////   $2 ((((((((((
-            \\$1          ////////  $2(((((((((
-            \\$1            //////  $2(((((((
-            \\$1              ////  $2(((((
-            \\$1                //  $2(((
+        \\$1                 /  $2((
+        \\$1               ///  $2((((
+        \\$1             /////  $2((((((
+        \\$1           ///////  $2((((((((
+        \\$1         /////////  $2((((((((((
+        \\$1       //////////   $2  ((((((((((
+        \\$1     //////////  /  $2    ((((((((((
+        \\$1   //////////  ///  $2      ((((((((((
+        \\$1 //////////  /////  $2        ((((((((((
+        \\$1/////////   //////  $2         ((((((((((
+        \\$1  /////////   ////  $2       ((((((((((
+        \\$1    /////////   //  $2     ((((((((((
+        \\$1      /////////     $2   ((((((((((
+        \\$1        /////////   $2 ((((((((((
+        \\$1          ////////  $2(((((((((
+        \\$1            //////  $2(((((((
+        \\$1              ////  $2(((((
+        \\$1                //  $2(((
         ,
     },
     .{
@@ -1428,21 +1428,21 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "31", "31", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 203, 130, 134 },
         .text =
-            \\$1                                    DDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDD             DDDDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDDDD            DDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDDDDDD     DDDDD
-            \\$1DDDDDD               DDDDDDD DDDDDDDDD
-            \\$1DDDDDD                DDDDDDDDDDDDDDDDD
-            \\$1DDDDDD                 DDDDDDDDDDDDDDDD
-            \\$1DDDDDD                 DDDDDDDDDDDDDD
-            \\$1DDDDDD                 DDDDDDDDDDD
-            \\$1DDDDDD                 DDDDDDD
-            \\$1DDDDDD                DDDDDDD
-            \\$1DDDDDD               DDDDDDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDDDDDDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDDDDD
-            \\$1DDDDDDDDDDDDDDDDDDDDDD
+        \\$1                                    DDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDD             DDDDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDDDD            DDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDDDDDD     DDDDD
+        \\$1DDDDDD               DDDDDDD DDDDDDDDD
+        \\$1DDDDDD                DDDDDDDDDDDDDDDDD
+        \\$1DDDDDD                 DDDDDDDDDDDDDDDD
+        \\$1DDDDDD                 DDDDDDDDDDDDDD
+        \\$1DDDDDD                 DDDDDDDDDDD
+        \\$1DDDDDD                 DDDDDDD
+        \\$1DDDDDD                DDDDDDD
+        \\$1DDDDDD               DDDDDDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDDDDDDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDDDDD
+        \\$1DDDDDDDDDDDDDDDDDDDDDD
         ,
     },
     .{
@@ -1450,12 +1450,12 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "37", "34", "34", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 234, 244, 148 },
         .text =
-            \\$1█████$2╗  $1████$2╗ $1█████$2╗ $1████$2╗ $1████$2╗ $1██$2╗
-            \\$1██$2╔═$1██$2╗$1██$2╔═$1██$2╗$1██$2╔══╝$1██$2╔══╝$1██$2╔═$1██$2╗$1██$2║
-            \\$1█████$2╔╝$1██████$2║$1█████$2╗$1██$2║   $1██████$2║$1██$2║
-            \\$1██$2╔══╝ $1██$2╔═$1██$2║╚══$1██$2║$1██$2║   $1██$2╔═$1██$2║$1██$2║
-            \\$1██$2║    $1██$2║ $1██$2║$1█████$2║╚$1████$2╗$1██$2║ $1██$2║$1█████$2╗
-            \\$2╚═╝    ╚═╝ ╚═╝╚════╝ ╚═══╝╚═╝ ╚═╝╚════╝
+        \\$1█████$2╗  $1████$2╗ $1█████$2╗ $1████$2╗ $1████$2╗ $1██$2╗
+        \\$1██$2╔═$1██$2╗$1██$2╔═$1██$2╗$1██$2╔══╝$1██$2╔══╝$1██$2╔═$1██$2╗$1██$2║
+        \\$1█████$2╔╝$1██████$2║$1█████$2╗$1██$2║   $1██████$2║$1██$2║
+        \\$1██$2╔══╝ $1██$2╔═$1██$2║╚══$1██$2║$1██$2║   $1██$2╔═$1██$2║$1██$2║
+        \\$1██$2║    $1██$2║ $1██$2║$1█████$2║╚$1████$2╗$1██$2║ $1██$2║$1█████$2╗
+        \\$2╚═╝    ╚═╝ ╚═╝╚════╝ ╚═══╝╚═╝ ╚═╝╚════╝
         ,
     },
     .{
@@ -1463,27 +1463,27 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;255;255;255", "38;2;0;24;201", "38;2;12;10;124", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255", "38;2;255;255;255" },
         .chip_rgb = .{ 255, 255, 255 },
         .text =
-            \\$1                              *
-            \\$1                              *
-            \\$1                            * **
-            \\$1   *                        *****
-            \\$1   **                       ******
-            \\$1    **                   ###********
-            \\$1    ***          -******#'###*********
-            \\$1     *****               #### *********
-            \\$1      ****************************$2XXX$1**
-            \\$1     ** ******************$2XXXX$3o$2X$1*$2X$3o$2XXX$1*
-            \\$1      **** ***************$2XXXX$3ooooo$2XX$1*
-            \\$1        *******************$2XXXX$3ooooo$2X
-            \\$1          *******************$2XXX$3ooo$2X
-            \\$1          ************************$2XX$1*
-            \\$1             *************    ******
-            \\$1  /| |                           ****
-            \\$1 /-|(|(|                     ********
-            \\$1                        ************
-            \\$1Time-tested, safe     *************
-            \\$1and secure            ***********
-            \\$1                         *****
+        \\$1                              *
+        \\$1                              *
+        \\$1                            * **
+        \\$1   *                        *****
+        \\$1   **                       ******
+        \\$1    **                   ###********
+        \\$1    ***          -******#'###*********
+        \\$1     *****               #### *********
+        \\$1      ****************************$2XXX$1**
+        \\$1     ** ******************$2XXXX$3o$2X$1*$2X$3o$2XXX$1*
+        \\$1      **** ***************$2XXXX$3ooooo$2XX$1*
+        \\$1        *******************$2XXXX$3ooooo$2X
+        \\$1          *******************$2XXX$3ooo$2X
+        \\$1          ************************$2XX$1*
+        \\$1             *************    ******
+        \\$1  /| |                           ****
+        \\$1 /-|(|(|                     ********
+        \\$1                        ************
+        \\$1Time-tested, safe     *************
+        \\$1and secure            ***********
+        \\$1                         *****
         ,
     },
     .{
@@ -1491,29 +1491,29 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "37", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 113, 177, 201 },
         .text =
-            \\$1                   *
-            \\$1                  ***
-            \\$1                 *****
-            \\$1                *******
-            \\$1               *********
-            \\$1              ***********
-            \\$1             *************
-            \\$1*****************$2@@@@@$1*****************
-            \\$1  *************$2@$1******$2@$1**************
-            \\$1   ***********$2@$1**$2@@$1***$2@$1*************
-            \\$1    *********$2@$1***$2@@$1**$2@$1**$2@$1**********
-            \\$1      *******$2@$1****$2@@$1***$2@@@$1*******
-            \\$1       *******$2@$1******$2@@$1**$2@@$1*****
-            \\$1        *******$2@@@@@@$1**$2@@@@$1****
-            \\$1         ************$2@@@@@@$1***
-            \\$1         ******$2@@@@@@@@@@@$1****
-            \\$1        ********$2@@@@@@@@$1*******
-            \\$1       **********$2@@$1*************
-            \\$1      ***************************
-            \\$1     ***********       ***********
-            \\$1    *********             *********
-            \\$1   *****                       *****
-            \\$1  *                                 *
+        \\$1                   *
+        \\$1                  ***
+        \\$1                 *****
+        \\$1                *******
+        \\$1               *********
+        \\$1              ***********
+        \\$1             *************
+        \\$1*****************$2@@@@@$1*****************
+        \\$1  *************$2@$1******$2@$1**************
+        \\$1   ***********$2@$1**$2@@$1***$2@$1*************
+        \\$1    *********$2@$1***$2@@$1**$2@$1**$2@$1**********
+        \\$1      *******$2@$1****$2@@$1***$2@@@$1*******
+        \\$1       *******$2@$1******$2@@$1**$2@@$1*****
+        \\$1        *******$2@@@@@@$1**$2@@@@$1****
+        \\$1         ************$2@@@@@@$1***
+        \\$1         ******$2@@@@@@@@@@@$1****
+        \\$1        ********$2@@@@@@@@$1*******
+        \\$1       **********$2@@$1*************
+        \\$1      ***************************
+        \\$1     ***********       ***********
+        \\$1    *********             *********
+        \\$1   *****                       *****
+        \\$1  *                                 *
         ,
     },
     .{
@@ -1521,18 +1521,18 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "36", "34", "36", "36", "36", "36", "36", "36", "36" },
         .chip_rgb = .{ 114, 170, 255 },
         .text =
-            \\$1888                                888
-            \\$18    8888   8       8        8888    8
-            \\$18   8    8  8               8    88  8
-            \\$18  8      8 8       8      8         8
-            \\$18  8      8 8 888   8      8         8
-            \\$18  8      8 88   8  8 ==== 8         8
-            \\$18  8      8 8    8  8      8      8  8
-            \\$18   8    8  88   8  8       8    88  8
-            \\$18    8888   8 888   8        88888   8
-            \\$1888                 8              888
-            \\$1                    8
-            \\$1                  88Y
+        \\$1888                                888
+        \\$18    8888   8       8        8888    8
+        \\$18   8    8  8               8    88  8
+        \\$18  8      8 8       8      8         8
+        \\$18  8      8 8 888   8      8         8
+        \\$18  8      8 88   8  8 ==== 8         8
+        \\$18  8      8 8    8  8      8      8  8
+        \\$18   8    8  88   8  8       8    88  8
+        \\$18    8888   8 888   8        88888   8
+        \\$1888                 8              888
+        \\$1                    8
+        \\$1                  88Y
         ,
     },
     .{
@@ -1540,25 +1540,25 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;84;135;166", "38;2;188;37;142", "38;2;84;135;166", "38;2;84;135;166", "38;2;84;135;166", "38;2;84;135;166", "38;2;84;135;166", "38;2;84;135;166", "38;2;84;135;166" },
         .chip_rgb = .{ 126, 165, 188 },
         .text =
-            \\$1         ,,@@@@@@@@@@@@@@@@@..
-            \\$1       ,@@@@@@@@@@@@@@@@@@@@@@@.
-            \\$1     ,@@@@@@@@@@@@@@@@@@@@@@@@@@@.
-            \\$1   ,@@@@@@@@'              `@@@@@@@.
-            \\$1 ,@@@@@@@@'                    `@@@@.
-            \\$1,@@@@@@@'                         `@@.
-            \\$1@@@@@@@' $2_____  _        _____  _   $1`@
-            \\$1@@@@@@  $2/:::::||:|      /:::::||:|
-            \\$1@@@@@@ $2|:|  __ |:|     |:(___  |:|
-            \\$1@@@@@@ $2|:| |::||:|      \::::\ |:|
-            \\$1@@@@@@ $2|:|__|:||:|____  ____):||:|____
-            \\$1@@@@@@  $2\:::::||::::::||:::::/ |::::::|
-            \\$1@@@@@@@.                            ,@
-            \\$1`@@@@@@@.                         ,@@'
-            \\$1 `@@@@@@@@.                    ,@@@@'
-            \\$1   `@@@@@@@@.              ,@@@@@@@'
-            \\$1     `@@@@@@@@@@@@@@@@@@@@@@@@@@@'
-            \\$1       `@@@@@@@@@@@@@@@@@@@@@@@'
-            \\$1         ``@@@@@@@@@@@@@@@@@''
+        \\$1         ,,@@@@@@@@@@@@@@@@@..
+        \\$1       ,@@@@@@@@@@@@@@@@@@@@@@@.
+        \\$1     ,@@@@@@@@@@@@@@@@@@@@@@@@@@@.
+        \\$1   ,@@@@@@@@'              `@@@@@@@.
+        \\$1 ,@@@@@@@@'                    `@@@@.
+        \\$1,@@@@@@@'                         `@@.
+        \\$1@@@@@@@' $2_____  _        _____  _   $1`@
+        \\$1@@@@@@  $2/:::::||:|      /:::::||:|
+        \\$1@@@@@@ $2|:|  __ |:|     |:(___  |:|
+        \\$1@@@@@@ $2|:| |::||:|      \::::\ |:|
+        \\$1@@@@@@ $2|:|__|:||:|____  ____):||:|____
+        \\$1@@@@@@  $2\:::::||::::::||:::::/ |::::::|
+        \\$1@@@@@@@.                            ,@
+        \\$1`@@@@@@@.                         ,@@'
+        \\$1 `@@@@@@@@.                    ,@@@@'
+        \\$1   `@@@@@@@@.              ,@@@@@@@'
+        \\$1     `@@@@@@@@@@@@@@@@@@@@@@@@@@@'
+        \\$1       `@@@@@@@@@@@@@@@@@@@@@@@'
+        \\$1         ``@@@@@@@@@@@@@@@@@''
         ,
     },
     .{
@@ -1566,20 +1566,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0", "38;2;118;185;0" },
         .chip_rgb = .{ 152, 202, 63 },
         .text =
-            \\$1               88888888888888888888888
-            \\$1           8888       8888888888888888
-            \\$1       888888  8888       888888888888
-            \\$1    88888      88888888     8888888888
-            \\$1  8888     8888      8888     88888888
-            \\$18888    8888   888     8888    8888888
-            \\$18888   8888    8888   8888    88888888
-            \\$1 8888   8888   888888888    88888  888
-            \\$1  88888   888  8888888    88888      8
-            \\$1    8888   8888         88888        8
-            \\$1     88888         8888888        8888
-            \\$1        888888 888888         88888888
-            \\$1           8888          8888888888888
-            \\$1               88888888888888888888888
+        \\$1               88888888888888888888888
+        \\$1           8888       8888888888888888
+        \\$1       888888  8888       888888888888
+        \\$1    88888      88888888     8888888888
+        \\$1  8888     8888      8888     88888888
+        \\$18888    8888   888     8888    8888888
+        \\$18888   8888    8888   8888    88888888
+        \\$1 8888   8888   888888888    88888  888
+        \\$1  88888   888  8888888    88888      8
+        \\$1    8888   8888         88888        8
+        \\$1     88888         8888888        8888
+        \\$1        888888 888888         88888888
+        \\$1           8888          8888888888888
+        \\$1               88888888888888888888888
         ,
     },
     .{
@@ -1587,24 +1587,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 109, 136, 81 },
         .text =
-            \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$            $$$$$$$$$$$$$$      $$$$$$$$$$     $$$$
-            \\$1$$$$  $$$$$$$$  $$$$$$$$  $$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$$$ $$$$$$$$$$
-            \\$1$$$$ $$$$$$$$$$  $$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$ $$$$$$$$$$$$
-            \\$1$$$$ $$$$$$$$$$  $$$$$$          $$$$$$$$  $$$$$$ $$$$$$$$$$$$$$
-            \\$1$$$$ $$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$  $$$$$$$$  $$ $$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$  $$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$  $$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$$$$$$$$$$$$$   $$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$ $$$$$$$$$$$$$$ $$$$  $$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$      $$$$$$$$$$$$ $$$$$$$$  $$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$ $$$$$$$$$$ $$$$$$$$$$$$  $$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$$$$$ $$$$$$$$$$$$$$$$  $$$$$$$$
-            \\$1$$$$$$$$$$        $$$$  $$$$$$$$$$     $$$$$$$$$$$$     $$$$
-            \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$           $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
-            \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$            $$$$$$$$$$$$$$      $$$$$$$$$$     $$$$
+        \\$1$$$$  $$$$$$$$  $$$$$$$$  $$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$$$ $$$$$$$$$$
+        \\$1$$$$ $$$$$$$$$$  $$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$ $$$$$$$$$$$$
+        \\$1$$$$ $$$$$$$$$$  $$$$$$          $$$$$$$$  $$$$$$ $$$$$$$$$$$$$$
+        \\$1$$$$ $$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$  $$$$$$$$  $$ $$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$  $$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$  $$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$$$$$$$$$$$$$   $$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$ $$$$$$$$$$$$$$ $$$$  $$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$      $$$$$$$$$$$$ $$$$$$$$  $$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$ $$$$$$$$$$ $$$$$$$$$$$$  $$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$  $$$$$$$$$$  $$$$$$$$$$$$$$$$ $$$$$$$$$$$$$$$$  $$$$$$$$
+        \\$1$$$$$$$$$$        $$$$  $$$$$$$$$$     $$$$$$$$$$$$     $$$$
+        \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$  $$$$$$$$$$$$ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$           $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+        \\$1$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
         ,
     },
     .{
@@ -1612,24 +1612,24 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "32", "33", "36", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 135, 199, 216 },
         .text =
-            \\$1   $2ElmElmElmElm   $4ElmElmElmElmElm
-            \\$1El   $2mElmElmElmEl   $4mElmElmElmElm
-            \\$1Elm   $2ElmElmElmElmE   $4lmElmElmElm
-            \\$1ElmEl   $2mElmElmElmElm   $4ElmElmElm
-            \\$1ElmElmE                   $4mElmElm
-            \\$1ElmElmElm   $3ElmElmElmEl     $4lmElm
-            \\$1ElmElmElmEl   $3mElmElm   $2Elm   $4Elm
-            \\$1ElmElmElmElmE   $3lmE   $2lmElmEl   $4m
-            \\$1ElmElmElmElmElm     $2mElmElmElmE
-            \\$1ElmElmElmElmElmE    $2mElmElmElm
-            \\$1ElmElmElmElmEl   $4mE   $2lmElmE   $3lm
-            \\$1ElmElmElmElm   $4ElmElm   $2El   $3mElm
-            \\$1ElmElmElmE   $4lmElmElmEl    $3ElmElm
-            \\$1ElmElmEl   $4mElmElmElmElmE   $3lmElm
-            \\$1ElmElm   $4ElmElmElmElmElmElm   $3Elm
-            \\$1ElmE   $4lmElmElmElmElmElmElmEl   $3m
-            \\$1El   $4mElmElmElmElmElmElmElmElmE
-            \\$1   $4ElmElmElmElmElmElmElmElmElmElm
+        \\$1   $2ElmElmElmElm   $4ElmElmElmElmElm
+        \\$1El   $2mElmElmElmEl   $4mElmElmElmElm
+        \\$1Elm   $2ElmElmElmElmE   $4lmElmElmElm
+        \\$1ElmEl   $2mElmElmElmElm   $4ElmElmElm
+        \\$1ElmElmE                   $4mElmElm
+        \\$1ElmElmElm   $3ElmElmElmEl     $4lmElm
+        \\$1ElmElmElmEl   $3mElmElm   $2Elm   $4Elm
+        \\$1ElmElmElmElmE   $3lmE   $2lmElmEl   $4m
+        \\$1ElmElmElmElmElm     $2mElmElmElmE
+        \\$1ElmElmElmElmElmE    $2mElmElmElm
+        \\$1ElmElmElmElmEl   $4mE   $2lmElmE   $3lm
+        \\$1ElmElmElmElm   $4ElmElm   $2El   $3mElm
+        \\$1ElmElmElmE   $4lmElmElmEl    $3ElmElm
+        \\$1ElmElmEl   $4mElmElmElmElmE   $3lmElm
+        \\$1ElmElm   $4ElmElmElmElmElmElm   $3Elm
+        \\$1ElmE   $4lmElmElmElmElmElmElmEl   $3m
+        \\$1El   $4mElmElmElmElmElmElmElmElmE
+        \\$1   $4ElmElmElmElmElmElmElmElmElmElm
         ,
     },
     .{
@@ -1637,14 +1637,14 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 85, 89, 97 },
         .text =
-            \\$1           \\\\\\\\\\\\\\    \\\\\
-            \\$1            \\\\\\\\\\\\\\     \\\\\
-            \\$1    /////                        \\\\\
-            \\$1  /////      //////////////      /////
-            \\$1/////       //////////////     /////
-            \\$1\\\\\                        /////
-            \\$1  \\\\\     \\\\\\\\\\\\\\
-            \\$1    \\\\\    \\\\\\\\\\\\\\
+        \\$1           \\\\\\\\\\\\\\    \\\\\
+        \\$1            \\\\\\\\\\\\\\     \\\\\
+        \\$1    /////                        \\\\\
+        \\$1  /////      //////////////      /////
+        \\$1/////       //////////////     /////
+        \\$1\\\\\                        /////
+        \\$1  \\\\\     \\\\\\\\\\\\\\
+        \\$1    \\\\\    \\\\\\\\\\\\\\
         ,
     },
     .{
@@ -1652,26 +1652,26 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "37", "34", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 108, 132, 191 },
         .text =
-            \\$1            $3.:--::////::--.`
-            \\$1        $2`/yNMMNho$3////////////:.
-            \\$1      $2`+NMMMMMMMMmy$3/////////////:`
-            \\$1    `-:::$2ohNMMMMMMMNy$3/////////////:`
-            \\$1   .::::::::$2odMMMMMMMNy$3/////////////-
-            \\$1  -:::::::::::$2/hMMMMMMMmo$3////////////-
-            \\$1 .::::::::::::::$2oMMMMMMMMh$3////////////-
-            \\$1`:::::::::::::$2/dMMMMMMMMMMNo$3///////////`
-            \\$1-::::::::::::$2sMMMMMMmMMMMMMMy$3//////////-
-            \\$1-::::::::::$2/dMMMMMMs$1:$2+NMMMMMMd$3/////////:
-            \\$1-:::::::::$2+NMMMMMm/$1:::$2/dMMMMMMm+$3///////:
-            \\$1-::::::::$2sMMMMMMh$1:::::::$2dMMMMMMm+$3//////-
-            \\$1`:::::::$2sMMMMMMy$1:::::::::$2dMMMMMMm+$3/////`
-            \\$1 .:::::$2sMMMMMMs$1:::::::::::$2mMMMMMMd$3////-
-            \\$1  -:::$2sMMMMMMy$1::::::::::::$2/NMMMMMMh$3//-
-            \\$1   .:$2+MMMMMMd$1::::::::::::::$2oMMMMMMMo$3-
-            \\$1    $2`yMMMMMN/$1:::::::::::::::$2hMMMMMh.
-            \\$1      $2-yMMMo$1::::::::::::::::$2/MMMy-
-            \\$1        $2`/s$1::::::::::::::::::$2o/`
-            \\$1            ``.---::::---..`
+        \\$1            $3.:--::////::--.`
+        \\$1        $2`/yNMMNho$3////////////:.
+        \\$1      $2`+NMMMMMMMMmy$3/////////////:`
+        \\$1    `-:::$2ohNMMMMMMMNy$3/////////////:`
+        \\$1   .::::::::$2odMMMMMMMNy$3/////////////-
+        \\$1  -:::::::::::$2/hMMMMMMMmo$3////////////-
+        \\$1 .::::::::::::::$2oMMMMMMMMh$3////////////-
+        \\$1`:::::::::::::$2/dMMMMMMMMMMNo$3///////////`
+        \\$1-::::::::::::$2sMMMMMMmMMMMMMMy$3//////////-
+        \\$1-::::::::::$2/dMMMMMMs$1:$2+NMMMMMMd$3/////////:
+        \\$1-:::::::::$2+NMMMMMm/$1:::$2/dMMMMMMm+$3///////:
+        \\$1-::::::::$2sMMMMMMh$1:::::::$2dMMMMMMm+$3//////-
+        \\$1`:::::::$2sMMMMMMy$1:::::::::$2dMMMMMMm+$3/////`
+        \\$1 .:::::$2sMMMMMMs$1:::::::::::$2mMMMMMMd$3////-
+        \\$1  -:::$2sMMMMMMy$1::::::::::::$2/NMMMMMMh$3//-
+        \\$1   .:$2+MMMMMMd$1::::::::::::::$2oMMMMMMMo$3-
+        \\$1    $2`yMMMMMN/$1:::::::::::::::$2hMMMMMh.
+        \\$1      $2-yMMMo$1::::::::::::::::$2/MMMy-
+        \\$1        $2`/s$1::::::::::::::::::$2o/`
+        \\$1            ``.---::::---..`
         ,
     },
     .{
@@ -1679,19 +1679,19 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85", "38;2;85;85;85" },
         .chip_rgb = .{ 127, 127, 127 },
         .text =
-            \\$1  ////
-            \\$1 //  //
-            \\$1 /    //
-            \\$1       //
-            \\$1        //
-            \\$1         //
-            \\$1        ////
-            \\$1       /// //
-            \\$1      ///   //
-            \\$1     ///     //
-            \\$1    ///       //    /
-            \\$1   ///         //  //
-            \\$1  ///           ////
+        \\$1  ////
+        \\$1 //  //
+        \\$1 /    //
+        \\$1       //
+        \\$1        //
+        \\$1         //
+        \\$1        ////
+        \\$1       /// //
+        \\$1      ///   //
+        \\$1     ///     //
+        \\$1    ///       //    /
+        \\$1   ///         //  //
+        \\$1  ///           ////
         ,
     },
     .{
@@ -1699,22 +1699,22 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;101;79;240", "38;2;255;255;255", "38;2;101;79;240", "38;2;101;79;240", "38;2;101;79;240", "38;2;101;79;240", "38;2;101;79;240", "38;2;101;79;240", "38;2;101;79;240" },
         .chip_rgb = .{ 139, 123, 243 },
         .text =
-            \\$1:::::::::::             ::::::::::::
-            \\$1::::::::::::           :::::::::::::
-            \\$1:::::::::::::::     ::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::::::::::::::::::::::::::
-            \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1::::$2AA$1::::::
-            \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1:::$2AAAA$1:::::
-            \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1::$2AA$1::$2AA$1::::
-            \\$1:::::::::::::$2WW$1:$2WWWW$1:$2WW$1::$2AAAAAAAA$1:::
-            \\$1::::::::::::::$2WWW$1::$2WWW$1::$2AA$1::::::$2AA$1::
-            \\$1::::::::::::::::::::::::::::::::::::
+        \\$1:::::::::::             ::::::::::::
+        \\$1::::::::::::           :::::::::::::
+        \\$1:::::::::::::::     ::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::::::::::::::::::::::::::
+        \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1::::$2AA$1::::::
+        \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1:::$2AAAA$1:::::
+        \\$1::::::::::::$2WW$1:::$2WW$1:::$2WW$1::$2AA$1::$2AA$1::::
+        \\$1:::::::::::::$2WW$1:$2WWWW$1:$2WW$1::$2AAAAAAAA$1:::
+        \\$1::::::::::::::$2WWW$1::$2WWW$1::$2AA$1::::::$2AA$1::
+        \\$1::::::::::::::::::::::::::::::::::::
         ,
     },
     .{
@@ -1722,23 +1722,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "34", "37", "36", "34", "34", "34", "34", "34", "34" },
         .chip_rgb = .{ 234, 216, 177 },
         .text =
-            \\$1          //
-            \\$3      . /$1////
-            \\$3     /$1/////// .
-            \\$3     //$1//$2/$1/////
-            \\$3    //$1//$2/$1/////
-            \\$3  . //$1/$2//$1////
-            \\$3  //$1//$2//$1////
-            \\$3  //$1/$2//$1/////
-            \\$3  /$1//$2//$1////
-            \\$3  /$1/$2//$1////  .
-            \\$3. /$1/$2//$1/////
-            \\$3 /$1/$2//$1////
-            \\$3  /$2//$1//
-            \\$1   $2//
-            \\$1   $2//
-            \\$1    $2/
-            \\$1     $2/
+        \\$1          //
+        \\$3      . /$1////
+        \\$3     /$1/////// .
+        \\$3     //$1//$2/$1/////
+        \\$3    //$1//$2/$1/////
+        \\$3  . //$1/$2//$1////
+        \\$3  //$1//$2//$1////
+        \\$3  //$1/$2//$1/////
+        \\$3  /$1//$2//$1////
+        \\$3  /$1/$2//$1////  .
+        \\$3. /$1/$2//$1/////
+        \\$3 /$1/$2//$1////
+        \\$3  /$2//$1//
+        \\$1   $2//
+        \\$1   $2//
+        \\$1    $2/
+        \\$1     $2/
         ,
     },
     .{
@@ -1746,23 +1746,23 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 150, 93, 108 },
         .text =
-            \\$1            ############   #
-            \\$1       #################   ####
-            \\$1     ###################   ######
-            \\$1   #####################   #######
-            \\$1  ######################   ########
-            \\$1 #######         #######   #########
-            \\$1######  ###        #####   ##########
-            \\$1#####  ####      #  ####   ##########
-            \\$1#####  #####    ##  ####   ##########
-            \\$1#####   #########   ####   ##########
-            \\$1#####     #####   #######    ########
-            \\$1 ####           ###########       ##
-            \\$1  ###   ###########################
-            \\$1    #   ##########################
-            \\$1        ########################
-            \\$1        ######################
-            \\$1           ################
+        \\$1            ############   #
+        \\$1       #################   ####
+        \\$1     ###################   ######
+        \\$1   #####################   #######
+        \\$1  ######################   ########
+        \\$1 #######         #######   #########
+        \\$1######  ###        #####   ##########
+        \\$1#####  ####      #  ####   ##########
+        \\$1#####  #####    ##  ####   ##########
+        \\$1#####   #########   ####   ##########
+        \\$1#####     #####   #######    ########
+        \\$1 ####           ###########       ##
+        \\$1  ###   ###########################
+        \\$1    #   ##########################
+        \\$1        ########################
+        \\$1        ######################
+        \\$1           ################
         ,
     },
     .{
@@ -1770,20 +1770,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "31", "31", "31", "31", "31", "31", "31", "31", "31" },
         .chip_rgb = .{ 90, 117, 152 },
         .text =
-            \\$1           #####    ######
-            \\$1          ###    ###    ###
-            \\$1  /A\      ######    #####      /A\
-            \\$1  \AAAAA\                   /AAAAA/
-            \\$1       \AAAAAAAAAAAAAAAAAAAAA/
-            \\$1  \AA\                         /AA/
-            \\$1   |\AAAAAAAAAAAAAAAAAAAAAAAAAAA/|
-            \\$1  /\\llAAAAAAAAAAAAAAAAAAAAAAAll//
-            \\$1 /#A\\llAAAAAAAAAAAAAAAAAAAAAll//
-            \\$1|#A   \\llAAAAAAAAAAAAAAAAAAll//
-            \\$1 \#A    \\llAAAAAAAAAAAAAAll//
-            \\$1   \#A   \\llAAAAAAAAAAAAll//
-            \\$1     \#A>  ||lAAAAAAAAAAl||
-            \\$1            \;AAAAAAAAAA;/
+        \\$1           #####    ######
+        \\$1          ###    ###    ###
+        \\$1  /A\      ######    #####      /A\
+        \\$1  \AAAAA\                   /AAAAA/
+        \\$1       \AAAAAAAAAAAAAAAAAAAAA/
+        \\$1  \AA\                         /AA/
+        \\$1   |\AAAAAAAAAAAAAAAAAAAAAAAAAAA/|
+        \\$1  /\\llAAAAAAAAAAAAAAAAAAAAAAAll//
+        \\$1 /#A\\llAAAAAAAAAAAAAAAAAAAAAll//
+        \\$1|#A   \\llAAAAAAAAAAAAAAAAAAll//
+        \\$1 \#A    \\llAAAAAAAAAAAAAAll//
+        \\$1   \#A   \\llAAAAAAAAAAAAll//
+        \\$1     \#A>  ||lAAAAAAAAAAl||
+        \\$1            \;AAAAAAAAAA;/
         ,
     },
     .{
@@ -1791,20 +1791,20 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "37", "37", "37", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 255, 255, 255 },
         .text =
-            \\$1 -----------------
-            \\$1| .txt ========== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| ============    |
-            \\$1|                 |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1| =============== |
-            \\$1 -----------------
+        \\$1 -----------------
+        \\$1| .txt ========== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| ============    |
+        \\$1|                 |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1| =============== |
+        \\$1 -----------------
         ,
     },
     .{
@@ -1812,16 +1812,16 @@ pub const entries = [_]LangLogoEntry{
         .palette = .{ "38;2;240;80;50", "37", "38;2;240;80;50", "37", "37", "37", "37", "37", "37" },
         .chip_rgb = .{ 240, 120, 90 },
         .text =
-            \\$1       .:/++/:.
-            \\     .+++++++++++.
-            \\    ++++++$2*$1+++++++
-            \\   ++++++$2***$1+++++++
-            \\  ++++++$2*$1++$2*$1++++++++
-            \\  ++++++$2*$1+++$2*$1+++++++
-            \\   +++++$2*$1++++$2*$1++++++
-            \\    ++++$2*$1++++$2*$1+++++
-            \\     "+++++++++++"
-            \\       `:/++/:`
+        \\$1       .:/++/:.
+        \\     .+++++++++++.
+        \\    ++++++$2*$1+++++++
+        \\   ++++++$2***$1+++++++
+        \\  ++++++$2*$1++$2*$1++++++++
+        \\  ++++++$2*$1+++$2*$1+++++++
+        \\   +++++$2*$1++++$2*$1++++++
+        \\    ++++$2*$1++++$2*$1+++++
+        \\     "+++++++++++"
+        \\       `:/++/:`
         ,
     },
 };

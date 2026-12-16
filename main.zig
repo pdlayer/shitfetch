@@ -699,6 +699,7 @@ test {
     _ = @import("detect_display.zig");
     _ = @import("detect_pkgs.zig");
     _ = @import("detect.zig");
+    _ = @import("detect_bsd.zig");
     _ = @import("git_store.zig");
     _ = @import("git_scan.zig");
     _ = @import("git_detect.zig");

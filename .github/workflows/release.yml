@@ -70,8 +70,43 @@ jobs:
           name: shitfetch-x86_64-windows-gnu
           path: shitfetch-*.zip
 
+  build-bsd:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-freebsd
+          - aarch64-freebsd
+          - x86_64-netbsd
+          - aarch64-netbsd
+          - x86_64-openbsd
+          - aarch64-openbsd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Build ReleaseSafe binary (${{ matrix.target }})
+        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSafe
+
+      - name: Package tarball
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NAME="shitfetch-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${NAME}"
+          cp zig-out/bin/shitfetch shitfetch.1 shitfetch.5 shitfetch.7 shitfetch.bash shitfetch.fish shitfetch.zsh LICENSE README.md "dist/${NAME}/"
+          tar -C dist -czf "${NAME}.tar.gz" "${NAME}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shitfetch-${{ matrix.target }}
+          path: shitfetch-*.tar.gz
+
   publish:
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-windows, build-bsd]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

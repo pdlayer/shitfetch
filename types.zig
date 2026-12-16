@@ -322,10 +322,10 @@ pub fn applyTemplate(settings: *Settings, template: Template) void {
 }
 
 pub const default_git_module_order = [_]GitModule{
-    .project,   .version, .created, .languages, .deps,
-    .build,     .ci,      .docker,  .python,    .authors,
-    .pending,   .updated, .contributors, .repo, .commits,
-    .loc,       .size,    .license,
+    .project, .version, .created,      .languages, .deps,
+    .build,   .ci,      .docker,       .python,    .authors,
+    .pending, .updated, .contributors, .repo,      .commits,
+    .loc,     .size,    .license,
 };
 
 pub const mini_git_module_order = [_]GitModule{

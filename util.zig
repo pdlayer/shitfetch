@@ -2,6 +2,19 @@ const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
 
+pub const is_bsd = switch (builtin.os.tag) {
+    .freebsd, .netbsd, .openbsd, .dragonfly => true,
+    else => false,
+};
+
+pub const O_RDONLY: c_int = 0;
+pub const O_WRONLY: c_int = 1;
+pub const O_CREAT: c_int = if (builtin.os.tag == .windows) 0 else @bitCast(@as(u32, @bitCast(std.c.O{ .CREAT = true })));
+pub const O_TRUNC: c_int = if (builtin.os.tag == .windows) 0 else @bitCast(@as(u32, @bitCast(std.c.O{ .TRUNC = true })));
+pub const O_CLOEXEC: c_int = if (builtin.os.tag == .windows) 0 else @bitCast(@as(u32, @bitCast(std.c.O{ .CLOEXEC = true })));
+pub const CLOCK_REALTIME: c_int = if (builtin.os.tag == .windows) 0 else @intCast(@backingInt(std.c.CLOCK.REALTIME));
+pub const CLOCK_MONOTONIC: c_int = if (builtin.os.tag == .windows) 0 else @intCast(@backingInt(std.c.CLOCK.MONOTONIC));
+
 const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn getenv(name: [*:0]const u8) ?[*:0]const u8;
     extern "c" fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*std.c.FILE;
@@ -41,9 +54,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn access(path: [*:0]const u8, mode: c_int) c_int;
     extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     const X_OK: c_int = 1;
-    const CLOCK_MONOTONIC: c_int = 1;
-    const O_RDONLY: c_int = 0;
-    const O_CLOEXEC: c_int = 0o2000000;
 };
 
 fn getenvSlice(name: [*:0]const u8) ?[]const u8 {
@@ -221,7 +231,7 @@ pub fn nowMs() f64 {
         return (@as(f64, @floatFromInt(now)) * 1000.0) / @as(f64, @floatFromInt(S.freq));
     } else {
         var ts: std.c.timespec = undefined;
-        if (c.clock_gettime(c.CLOCK_MONOTONIC, &ts) != 0) return 0.0;
+        if (c.clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
         return @as(f64, @floatFromInt(ts.sec)) * 1000.0 + @as(f64, @floatFromInt(ts.nsec)) / 1e6;
     }
 }
@@ -240,7 +250,7 @@ pub fn readFirstLine(path: [*:0]const u8, out: []u8) void {
         const n = trimInPlace(out[0..s.len]);
         out[n] = 0;
     } else {
-        const fd = c.open(path, c.O_RDONLY | c.O_CLOEXEC);
+        const fd = c.open(path, O_RDONLY | O_CLOEXEC);
         if (fd < 0) return;
         const n = c.read(fd, out.ptr, out.len - 1);
         _ = c.close(fd);

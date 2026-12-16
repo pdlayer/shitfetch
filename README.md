@@ -1,6 +1,6 @@
 # shitfetch
 
-Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), and Windows.
+Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), FreeBSD, NetBSD, OpenBSD, DragonFly BSD, and Windows.
 
 Reads OS, hardware, display, disk, and package information directly from local
 databases and system APIs with zero C-header build dependencies. Supports

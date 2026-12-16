@@ -102,6 +102,9 @@ const drm = struct {
     };
 
     fn iowr(nr: u8, comptime T: type) u32 {
+        if (comptime util.is_bsd) {
+            return 0xC0000000 | ((@as(u32, @sizeOf(T)) & 0x1FFF) << 16) | (@as(u32, 'd') << 8) | nr;
+        }
         return std.os.linux.IOCTL.IOWR('d', nr, T);
     }
 
@@ -185,8 +188,7 @@ const win = if (builtin.os.tag == .windows) struct {
     extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn close(fd: c_int) c_int;
-    const O_RDONLY: c_int = 0;
-    const O_CLOEXEC: c_int = 0o2000000;
+    extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
 };
 
 fn getMonitorName(edid: []const u8, out: []u8) void {
@@ -210,14 +212,23 @@ fn getMonitorName(edid: []const u8, out: []u8) void {
 }
 
 fn drmIoctlRetry(fd: c_int, req: u32, arg: *anyopaque) bool {
-    if (builtin.os.tag != .linux) return false;
-    while (true) {
-        const rc = std.os.linux.ioctl(fd, req, @intFromPtr(arg));
-        const err = std.os.linux.errno(rc);
-        if (err == .SUCCESS) return true;
-        if (err == .INTR or err == .AGAIN) continue;
-        return false;
+    if (builtin.os.tag == .linux) {
+        while (true) {
+            const rc = std.os.linux.ioctl(fd, req, @intFromPtr(arg));
+            const err = std.os.linux.errno(rc);
+            if (err == .SUCCESS) return true;
+            if (err == .INTR or err == .AGAIN) continue;
+            return false;
+        }
+    } else if (comptime util.is_bsd) {
+        while (true) {
+            if (win.ioctl(fd, req, arg) == 0) return true;
+            const e = std.c._errno().*;
+            if (e == @backingInt(std.c.E.INTR) or e == @backingInt(std.c.E.AGAIN)) continue;
+            return false;
+        }
     }
+    return false;
 }
 
 fn formatDisplayMode(mode: *const drm.ModeInfo, conn: *const drm.GetConnector, out: []u8) void {
@@ -431,7 +442,7 @@ pub fn detectDisplay(gpa: std.mem.Allocator, id: []u8, out: []u8) void {
         }
     }
 
-    if (builtin.os.tag == .linux) {
+    if (builtin.os.tag == .linux or util.is_bsd) {
         const connector_names = [_][]const u8{
             "None",        "VGA",    "DVI-I",  "DVI-D",     "DVI-A",
             "Composite",   "SVIDEO", "LVDS",   "Component", "9PinDIN",
@@ -444,7 +455,7 @@ pub fn detectDisplay(gpa: std.mem.Allocator, id: []u8, out: []u8) void {
         while (card_idx < 8 and out[0] == 0) : (card_idx += 1) {
             var card_path: [64]u8 = undefined;
             const cp = types.bufPrintZ(&card_path, "/dev/dri/card{d}", .{card_idx});
-            const fd = win.open(card_path[0..cp.len :0], win.O_RDONLY | win.O_CLOEXEC);
+            const fd = win.open(card_path[0..cp.len :0], util.O_RDONLY | util.O_CLOEXEC);
             if (fd < 0) continue;
             defer _ = win.close(fd);
 

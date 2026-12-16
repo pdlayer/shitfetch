@@ -62,17 +62,17 @@ fn isNoiseDep(s: []const u8) bool {
     if (low.len == 0 or std.mem.eql(u8, s, "PkgConfig")) return true;
 
     const noise_prefixes = [_][]const u8{
-        "@types/",     "eslint",   "prettier",  "@babel/",     "vite-plugin",
-        "husky",       "lint-staged", "rimraf", "typescript",  "vitest",
-        "jest",        "chai",     "dotenv",    "jsdom",       "rewire",
-        "kotlin-",     "kotlinx-", "junit-",    "android-",    "androidx-",
-        "org.junit.",  "org.jetbrains.kotlin",  "com.android.", "gradle-",
-        "org.gradle.", "mockito-", "hamcrest-", "robolectric-", "annotation",
-        "annotations", "symbol-processing",     "lint-",       "test-",
-        "runner",      "espresso-", "bcpkix-",  "bcprov-",     "bctls-",
-        "com.",        "org.",     "biz.",      "me.",         "plugin",
-        "gradle",      "osgi",     "native",    "jmh-",        "easymock",
-        "mock-",       "parent-",  "bom-",      "checkstyle",
+        "@types/",           "eslint",               "prettier",     "@babel/",    "vite-plugin",
+        "husky",             "lint-staged",          "rimraf",       "typescript", "vitest",
+        "jest",              "chai",                 "dotenv",       "jsdom",      "rewire",
+        "kotlin-",           "kotlinx-",             "junit-",       "android-",   "androidx-",
+        "org.junit.",        "org.jetbrains.kotlin", "com.android.", "gradle-",    "org.gradle.",
+        "mockito-",          "hamcrest-",            "robolectric-", "annotation", "annotations",
+        "symbol-processing", "lint-",                "test-",        "runner",     "espresso-",
+        "bcpkix-",           "bcprov-",              "bctls-",       "com.",       "org.",
+        "biz.",              "me.",                  "plugin",       "gradle",     "osgi",
+        "native",            "jmh-",                 "easymock",     "mock-",      "parent-",
+        "bom-",              "checkstyle",
     };
     for (noise_prefixes) |p| {
         if (std.mem.startsWith(u8, low, p)) return true;
@@ -121,9 +121,9 @@ fn extractCargoToml(gpa: std.mem.Allocator, content: []const u8, deps: *std.Arra
                 std.mem.eql(u8, line, "[dev-dependencies]") or
                 std.mem.eql(u8, line, "[build-dependencies]") or
                 (std.mem.startsWith(u8, line, "[target.") and
-                (std.mem.endsWith(u8, line, ".dependencies]") or
-                std.mem.endsWith(u8, line, ".dev-dependencies]") or
-                std.mem.endsWith(u8, line, ".build-dependencies]")));
+                    (std.mem.endsWith(u8, line, ".dependencies]") or
+                        std.mem.endsWith(u8, line, ".dev-dependencies]") or
+                        std.mem.endsWith(u8, line, ".build-dependencies]")));
             continue;
         }
         if (in_deps) {

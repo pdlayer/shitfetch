@@ -6,6 +6,7 @@ const detect_disk = @import("detect_disk.zig");
 const detect_gpu = @import("detect_gpu.zig");
 const detect_display = @import("detect_display.zig");
 const detect_pkgs = @import("detect_pkgs.zig");
+const detect_bsd = @import("detect_bsd.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const HKEY = *anyopaque;
@@ -119,20 +120,28 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "advapi32" fn RegCloseKey(HKEY) callconv(.winapi) i32;
     extern "iphlpapi" fn GetAdaptersAddresses(u32, u32, ?*anyopaque, ?*IP_ADAPTER_ADDRESSES, *u32) callconv(.winapi) u32;
 } else struct {
-    const AF_INET: u16 = 2;
+    const AF_INET: if (util.is_bsd) u8 else u16 = 2;
     const IFF_UP: c_uint = 1;
     const IFF_LOOPBACK: c_uint = 8;
     const DT_DIR: u8 = 4;
-    const CLOCK_MONOTONIC: c_int = 1;
-    const CLOCK_BOOTTIME: c_int = 7;
-    const LC_CTYPE: c_int = 0;
+    const LC_CTYPE: c_int = if (util.is_bsd) 2 else 0;
 
-    const SockAddr = extern struct {
+    const SockAddr = if (util.is_bsd) extern struct {
+        sa_len: u8,
+        sa_family: u8,
+        sa_data: [14]u8,
+    } else extern struct {
         sa_family: u16,
         sa_data: [14]u8,
     };
 
-    const SockAddrIn = extern struct {
+    const SockAddrIn = if (util.is_bsd) extern struct {
+        sin_len: u8,
+        sin_family: u8,
+        sin_port: u16,
+        sin_addr: [4]u8,
+        sin_zero: [8]u8,
+    } else extern struct {
         sin_family: u16,
         sin_port: u16,
         sin_addr: [4]u8,
@@ -168,8 +177,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
     extern "c" fn getifaddrs(ifap: *?*IfAddrs) c_int;
     extern "c" fn freeifaddrs(ifa: *IfAddrs) void;
-    const O_RDONLY: c_int = 0;
-    const O_CLOEXEC: c_int = 0o2000000;
 };
 
 fn getenvSlice(name: [*:0]const u8) ?[]const u8 {
@@ -367,10 +374,15 @@ fn detectUptime(out: []u8) void {
         formatDuration(c.GetTickCount64() / 1000, out);
         return;
     }
+    if (comptime util.is_bsd) {
+        const sec = detect_bsd.uptimeSeconds();
+        if (sec > 0) formatDuration(@intCast(sec), out);
+        return;
+    }
     var sec: i64 = 0;
     var ts: std.c.timespec = undefined;
-    if (c.clock_gettime(c.CLOCK_BOOTTIME, &ts) == 0) sec = ts.sec;
-    if (sec <= 0 and c.clock_gettime(c.CLOCK_MONOTONIC, &ts) == 0) sec = ts.sec;
+    if (builtin.os.tag == .linux and c.clock_gettime(7, &ts) == 0) sec = ts.sec;
+    if (sec <= 0 and c.clock_gettime(util.CLOCK_MONOTONIC, &ts) == 0) sec = ts.sec;
     if (sec <= 0) {
         var buf: [64]u8 = @splat(0);
         util.readFirstLine("/proc/uptime", &buf);
@@ -416,6 +428,10 @@ fn formatInitName(raw: []const u8, out: []u8) bool {
 fn detectInit(out: []u8) void {
     if (builtin.os.tag == .windows) {
         types.copyZ(out, "Service Control Manager");
+        return;
+    }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectInit(out);
         return;
     }
     var generic: [256]u8 = @splat(0);
@@ -466,11 +482,19 @@ fn detectInit(out: []u8) void {
             types.copyZ(out, "OpenRC");
             return;
         }
+        if (comptime util.is_bsd) {
+            detect_bsd.detectHost(out);
+            return;
+        }
         if (util.isAndroid()) {
             types.copyZ(out, "Android init");
             return;
         }
         types.copyZ(out, types.cstrSlice(&generic));
+        return;
+    }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectHost(out);
         return;
     }
     if (util.isAndroid()) {
@@ -663,6 +687,10 @@ fn detectDewm(out: []u8) void {
     }
     if (c.getenv("DISPLAY") != null) {
         types.copyZ(out, "X11");
+        return;
+    }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectHost(out);
         return;
     }
     if (util.isAndroid()) {
@@ -958,6 +986,10 @@ fn detectCpu(out: []u8) void {
         return;
     }
 
+    if (comptime util.is_bsd) {
+        detect_bsd.detectHost(out);
+        return;
+    }
     if (util.isAndroid()) {
         var manu: [64]u8 = @splat(0);
         var soc: [128]u8 = @splat(0);
@@ -992,8 +1024,12 @@ fn detectCpu(out: []u8) void {
         }
     }
 
+    if (comptime util.is_bsd) {
+        detect_bsd.detectCpu(out);
+        return;
+    }
     // Fast path: read first 4KB of /proc/cpuinfo for "model name"
-    const fd = c.open("/proc/cpuinfo", c.O_RDONLY | c.O_CLOEXEC);
+    const fd = c.open("/proc/cpuinfo", util.O_RDONLY | util.O_CLOEXEC);
     if (fd >= 0) {
         var buf: [4096]u8 = undefined;
         const n = c.read(fd, &buf, buf.len);
@@ -1114,7 +1150,11 @@ fn detectMemorySwap(mem_out: []u8, swap_out: []u8) void {
         return;
     }
 
-    const fd = c.open("/proc/meminfo", c.O_RDONLY | c.O_CLOEXEC);
+    if (comptime util.is_bsd) {
+        detect_bsd.detectMemorySwap(mem_out, swap_out);
+        return;
+    }
+    const fd = c.open("/proc/meminfo", util.O_RDONLY | util.O_CLOEXEC);
     if (fd < 0) {
         types.copyZ(mem_out, "unknown");
         types.copyZ(swap_out, "unknown");
@@ -1189,6 +1229,14 @@ fn detectHost(out: []u8) void {
         if (c.GetComputerNameA(out.ptr, &size) == 0) types.copyZ(out, "unknown");
         return;
     }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectHost(out);
+        return;
+    }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectHost(out);
+        return;
+    }
     if (util.isAndroid()) {
         var vendor: [128]u8 = @splat(0);
         var name: [128]u8 = @splat(0);
@@ -1249,6 +1297,10 @@ fn detectKernel(out: []u8) void {
         } else {
             types.copyZ(out, "unknown");
         }
+        return;
+    }
+    if (comptime util.is_bsd) {
+        detect_bsd.detectKernel(out);
         return;
     }
     if (builtin.os.tag == .linux) {
@@ -1354,6 +1406,8 @@ pub fn collectData(gpa: std.mem.Allocator, settings: *const types.Settings, data
     if (perf) t0 = util.nowMs();
     if (builtin.os.tag == .windows) {
         readWindowsOs(&data.os_id, &data.os_pretty);
+    } else if (comptime util.is_bsd) {
+        detect_bsd.detectOs(&data.os_id, &data.os_pretty);
     } else {
         readOsRelease(&data.os_id, &data.os_pretty);
     }

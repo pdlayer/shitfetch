@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   fmt-and-check:
@@ -100,6 +101,12 @@ jobs:
           - x86_64-linux-gnu
           - aarch64-linux-gnu
           - x86_64-windows-gnu
+          - x86_64-freebsd
+          - aarch64-freebsd
+          - x86_64-netbsd
+          - aarch64-netbsd
+          - x86_64-openbsd
+          - aarch64-openbsd
     steps:
       - uses: actions/checkout@v4
 
@@ -109,3 +116,127 @@ jobs:
 
       - name: Build ${{ matrix.target }}
         run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSafe
+
+  freebsd:
+    needs: fmt-and-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Cross-build FreeBSD binary and tests
+        run: |
+          zig build -Dtarget=x86_64-freebsd -Doptimize=ReleaseSafe
+          zig build test-bin -Dtarget=x86_64-freebsd
+
+      - name: Run tests and smoke suite on FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: '14.3'
+          run: |
+            ./zig-out/bin/shitfetch-test
+            ./zig-out/bin/shitfetch --version
+            ./zig-out/bin/shitfetch --help
+            ./zig-out/bin/shitfetch --no-config
+            ./zig-out/bin/shitfetch --no-config --perf
+            ./zig-out/bin/shitfetch -t mini --no-config
+            ./zig-out/bin/shitfetch -g --no-config
+            ./zig-out/bin/shitfetch --qr --no-config
+            ./zig-out/bin/shitfetch --uwu --no-config
+            ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+
+  netbsd:
+    needs: fmt-and-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Cross-build NetBSD binary and tests
+        run: |
+          zig build -Dtarget=x86_64-netbsd -Doptimize=ReleaseSafe
+          zig build test-bin -Dtarget=x86_64-netbsd
+
+      - name: Run tests and smoke suite on NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: '10.1'
+          run: |
+            ./zig-out/bin/shitfetch-test
+            ./zig-out/bin/shitfetch --version
+            ./zig-out/bin/shitfetch --help
+            ./zig-out/bin/shitfetch --no-config
+            ./zig-out/bin/shitfetch --no-config --perf
+            ./zig-out/bin/shitfetch -t mini --no-config
+            ./zig-out/bin/shitfetch -g --no-config
+            ./zig-out/bin/shitfetch --qr --no-config
+            ./zig-out/bin/shitfetch --uwu --no-config
+            ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+
+  openbsd:
+    needs: fmt-and-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Cross-build OpenBSD binary and tests
+        run: |
+          zig build -Dtarget=x86_64-openbsd -Doptimize=ReleaseSafe
+          zig build test-bin -Dtarget=x86_64-openbsd
+
+      - name: Run tests and smoke suite on OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: '7.9'
+          run: |
+            ./zig-out/bin/shitfetch-test
+            ./zig-out/bin/shitfetch --version
+            ./zig-out/bin/shitfetch --help
+            ./zig-out/bin/shitfetch --no-config
+            ./zig-out/bin/shitfetch --no-config --perf
+            ./zig-out/bin/shitfetch -t mini --no-config
+            ./zig-out/bin/shitfetch -g --no-config
+            ./zig-out/bin/shitfetch --qr --no-config
+            ./zig-out/bin/shitfetch --uwu --no-config
+            ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+
+  dragonfly:
+    needs: fmt-and-check
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Cross-compile DragonFly BSD object file
+        run: zig build obj -Dtarget=x86_64-dragonfly -Doptimize=ReleaseSafe
+
+      - name: Link and smoke test on DragonFly BSD VM
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          release: '6.4.2'
+          usesh: true
+          run: |
+            cc zig-out/lib/shitfetch.o -pthread -lm -o ./shitfetch
+            ./shitfetch --version
+            ./shitfetch --help
+            ./shitfetch --no-config
+            ./shitfetch --no-config --perf
+            ./shitfetch -t mini --no-config
+            ./shitfetch -g --no-config
+            ./shitfetch --qr --no-config
+            ./shitfetch --uwu --no-config
+            ./shitfetch --fire --spin-frames=1 --no-config
