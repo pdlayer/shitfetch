@@ -626,12 +626,10 @@ pub fn main(init: std.process.Init) u8 {
     spin.clampSpin(&settings.spin);
 
     if (cpu_mode) {
-        hw.runCpu(gpa, settings);
-        return 0;
+        return hw.runCpu(gpa, settings);
     }
     if (gpu_mode) {
-        hw.runGpu(gpa, settings);
-        return 0;
+        return hw.runGpu(gpa, settings);
     }
 
     if (settings.git.enabled) {
@@ -717,11 +715,10 @@ pub fn main(init: std.process.Init) u8 {
             logo_count = logo.loadLogoEx(gpa, settings, git_data.primaryLangKey(), logo_lines, .lang);
         }
 
-        render_mod.renderWithHeaderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, .{
+        return if (render_mod.renderWithHeaderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, .{
             .left = git_data.repoName(),
             .right = git_data.branchName(),
-        }, proto_img);
-        return 0;
+        }, proto_img)) 0 else 1;
     }
 
     const data = gpa.create(types.Data) catch {
@@ -808,8 +805,7 @@ pub fn main(init: std.process.Init) u8 {
         logo_count = logo.loadLogo(gpa, settings, types.cstrSlice(&data.os_id), logo_lines);
     }
 
-    render_mod.renderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, proto_img);
-    return 0;
+    return if (render_mod.renderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, proto_img)) 0 else 1;
 }
 
 test {

@@ -90,11 +90,23 @@ fn decodeImageMacos(gpa: std.mem.Allocator, path: []const u8, max_dim: u32) ?obj
         @ptrCast(@alignCast(c.dlsym(cf, "CFDataCreate") orelse return null));
     const cfRelease: *const fn (*anyopaque) callconv(.c) void =
         @ptrCast(@alignCast(c.dlsym(cf, "CFRelease") orelse return null));
+    const cfDictCreate: ?*const fn (?*anyopaque, [*]const *anyopaque, [*]const *anyopaque, isize, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque =
+        if (c.dlsym(cf, "CFDictionaryCreate")) |s| @ptrCast(@alignCast(s)) else null;
+    const cfNumCreate: ?*const fn (?*anyopaque, c_int, *const anyopaque) callconv(.c) ?*anyopaque =
+        if (c.dlsym(cf, "CFNumberCreate")) |s| @ptrCast(@alignCast(s)) else null;
+    const cf_true_sym = c.dlsym(cf, "kCFBooleanTrue");
+    const cf_key_cb = c.dlsym(cf, "kCFTypeDictionaryKeyCallBacks");
+    const cf_val_cb = c.dlsym(cf, "kCFTypeDictionaryValueCallBacks");
 
     const srcCreate: *const fn (*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque =
         @ptrCast(@alignCast(c.dlsym(iio, "CGImageSourceCreateWithData") orelse return null));
     const srcImgAt: *const fn (*anyopaque, usize, ?*anyopaque) callconv(.c) ?*anyopaque =
         @ptrCast(@alignCast(c.dlsym(iio, "CGImageSourceCreateImageAtIndex") orelse return null));
+    const srcThumbAt: ?*const fn (*anyopaque, usize, ?*anyopaque) callconv(.c) ?*anyopaque =
+        if (c.dlsym(iio, "CGImageSourceCreateThumbnailAtIndex")) |s| @ptrCast(@alignCast(s)) else null;
+    const k_always_sym = c.dlsym(iio, "kCGImageSourceCreateThumbnailFromImageAlways");
+    const k_xform_sym = c.dlsym(iio, "kCGImageSourceCreateThumbnailWithTransform");
+    const k_max_sym = c.dlsym(iio, "kCGImageSourceThumbnailMaxPixelSize");
 
     const CGPoint = extern struct { x: f64, y: f64 };
     const CGSize = extern struct { width: f64, height: f64 };
@@ -117,7 +129,36 @@ fn decodeImageMacos(gpa: std.mem.Allocator, path: []const u8, max_dim: u32) ?obj
     const img_src = srcCreate(cf_data, null) orelse return null;
     defer cfRelease(img_src);
 
-    const cg_img = srcImgAt(img_src, 0, null) orelse return null;
+    // Apply EXIF orientation (and optional max_dim resize) via thumbnail API when available.
+    var cg_img_opt: ?*anyopaque = null;
+    if (srcThumbAt != null and cfDictCreate != null and cf_true_sym != null and k_always_sym != null and k_xform_sym != null) {
+        const cf_true: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(cf_true_sym.?))).*;
+        const k_always: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(k_always_sym.?))).*;
+        const k_xform: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(k_xform_sym.?))).*;
+        var keys: [3]*anyopaque = undefined;
+        var vals: [3]*anyopaque = undefined;
+        keys[0] = k_always;
+        vals[0] = cf_true;
+        keys[1] = k_xform;
+        vals[1] = cf_true;
+        var n_opts: isize = 2;
+        var max_num: ?*anyopaque = null;
+        defer if (max_num) |mn| cfRelease(mn);
+        if (max_dim > 0 and cfNumCreate != null and k_max_sym != null) {
+            const max_i32: i32 = @intCast(max_dim);
+            if (cfNumCreate.?(null, 3, &max_i32)) |mn| { // kCFNumberSInt32Type = 3
+                max_num = mn;
+                keys[2] = @as(*const *anyopaque, @ptrCast(@alignCast(k_max_sym.?))).*;
+                vals[2] = mn;
+                n_opts = 3;
+            }
+        }
+        if (cfDictCreate.?(null, &keys, &vals, n_opts, cf_key_cb, cf_val_cb)) |opts| {
+            defer cfRelease(opts);
+            cg_img_opt = srcThumbAt.?(img_src, 0, opts);
+        }
+    }
+    const cg_img = cg_img_opt orelse srcImgAt(img_src, 0, null) orelse return null;
     defer cfRelease(cg_img);
 
     const src_w = imgWidth(cg_img);
@@ -336,28 +377,56 @@ fn envSlice(name: [*:0]const u8) []const u8 {
     return std.mem.span(p);
 }
 
-pub fn detectProtocol(req: types.ImageProtocol) types.ImageProtocol {
+fn detectProtocolFromEnv(
+    req: types.ImageProtocol,
+    is_tty: bool,
+    tmux: []const u8,
+    sty: []const u8,
+    kitty_wid: []const u8,
+    ghostty_dir: []const u8,
+    iterm_sid: []const u8,
+    term_prog: []const u8,
+    term: []const u8,
+) types.ImageProtocol {
     if (req != .auto) return req;
-    if (comptime os_tag == .windows) return .halfblock;
-    if (c.isatty(1) == 0) return .halfblock;
+    if (!is_tty) return .halfblock;
 
-    if (envSlice("KITTY_WINDOW_ID").len > 0) return .kitty;
-    if (envSlice("GHOSTTY_RESOURCES_DIR").len > 0) return .kitty;
-    if (envSlice("ITERM_SESSION_ID").len > 0) return .iterm2;
+    // Multiplexers swallow graphics APC/OSC by default even when outer terminal env leaks in.
+    if (tmux.len > 0 or sty.len > 0) return .halfblock;
+    if (util.containsInsensitive(term, "tmux") or util.containsInsensitive(term, "screen"))
+        return .halfblock;
 
-    const tp = envSlice("TERM_PROGRAM");
-    if (tp.len > 0) {
-        if (util.eqlInsensitive(tp, "ghostty") or util.eqlInsensitive(tp, "wezterm") or util.eqlInsensitive(tp, "konsole") or util.eqlInsensitive(tp, "kitty"))
+    if (kitty_wid.len > 0) return .kitty;
+    if (ghostty_dir.len > 0) return .kitty;
+    if (iterm_sid.len > 0) return .iterm2;
+
+    if (term_prog.len > 0) {
+        if (util.eqlInsensitive(term_prog, "ghostty") or util.eqlInsensitive(term_prog, "wezterm") or util.eqlInsensitive(term_prog, "konsole") or util.eqlInsensitive(term_prog, "kitty"))
             return .kitty;
-        if (util.eqlInsensitive(tp, "iterm.app") or util.eqlInsensitive(tp, "warpterminal") or util.eqlInsensitive(tp, "tabby") or util.eqlInsensitive(tp, "hyper") or util.eqlInsensitive(tp, "rio"))
+        if (util.eqlInsensitive(term_prog, "iterm.app") or util.eqlInsensitive(term_prog, "warpterminal") or util.eqlInsensitive(term_prog, "tabby") or util.eqlInsensitive(term_prog, "hyper") or util.eqlInsensitive(term_prog, "rio"))
             return .iterm2;
     }
 
-    const term = envSlice("TERM");
     if (util.containsInsensitive(term, "kitty") or util.containsInsensitive(term, "ghostty"))
         return .kitty;
 
     return .halfblock;
+}
+
+pub fn detectProtocol(req: types.ImageProtocol) types.ImageProtocol {
+    if (req != .auto) return req;
+    if (comptime os_tag == .windows) return .halfblock;
+    return detectProtocolFromEnv(
+        req,
+        c.isatty(1) != 0,
+        envSlice("TMUX"),
+        envSlice("STY"),
+        envSlice("KITTY_WINDOW_ID"),
+        envSlice("GHOSTTY_RESOURCES_DIR"),
+        envSlice("ITERM_SESSION_ID"),
+        envSlice("TERM_PROGRAM"),
+        envSlice("TERM"),
+    );
 }
 
 fn computeAccent(rgba: []const u8, width: u32, height: u32, accent_out: []u8) void {
@@ -548,7 +617,6 @@ const card_bg = [3]u8{ 0x16, 0x1b, 0x22 };
 const canvas_top = [3]u8{ 0x0d, 0x11, 0x17 };
 const canvas_bot = [3]u8{ 0x16, 0x1b, 0x22 };
 const card_border = [3]u8{ 0x30, 0x36, 0x3d };
-const titlebar_bg = [3]u8{ 0x1b, 0x21, 0x2a };
 
 const Cell = struct {
     cp: u21 = ' ',
@@ -913,8 +981,8 @@ fn blendRgb(bg: [3]u8, fg: [3]u8, alpha: f32) [3]u8 {
 }
 
 fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: Cell) void {
-    const cw: usize = 16;
-    const ch: usize = 20;
+    const cw: usize = 10;
+    const ch: usize = 18;
     if (cell.bg) |bg| {
         fillRect(buf, width, height, x0, y0, cw, ch, bg);
     }
@@ -923,11 +991,11 @@ fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: 
     if (cp == ' ') return;
 
     if (cp == 0x2580) { // '▀'
-        fillRect(buf, width, height, x0, y0, cw, 10, cell.fg);
+        fillRect(buf, width, height, x0, y0, cw, 9, cell.fg);
         return;
     }
     if (cp == 0x2584) { // '▄'
-        fillRect(buf, width, height, x0, y0 + 10, cw, 10, cell.fg);
+        fillRect(buf, width, height, x0, y0 + 9, cw, 9, cell.fg);
         return;
     }
     if (cp == 0x2588) { // '█'
@@ -935,7 +1003,7 @@ fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: 
         return;
     }
     if (cp == 0x25A0) { // '■'
-        fillRect(buf, width, height, x0 + 2, y0 + 4, 12, 12, cell.fg);
+        fillRect(buf, width, height, x0 + 1, y0 + 5, 8, 8, cell.fg);
         return;
     }
     if (cp == 0x2591 or cp == 0x2592 or cp == 0x2593) { // '░▒▓'
@@ -959,22 +1027,16 @@ fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: 
         };
         for (dot_bits) |d| {
             if ((mask & d.bit) != 0) {
-                fillRect(buf, width, height, x0 + 2 + d.col * 8, y0 + 1 + d.row * 5, 4, 3, cell.fg);
+                fillRect(buf, width, height, x0 + 1 + d.col * 5, y0 + 2 + d.row * 4, 3, 2, cell.fg);
             }
         }
         return;
     }
     if (cp == 0x00B0) { // '°'
-        var dy: isize = 2;
-        while (dy <= 8) : (dy += 1) {
-            var dx: isize = 5;
-            while (dx <= 11) : (dx += 1) {
-                const d2 = (dx - 8) * (dx - 8) + (dy - 5) * (dy - 5);
-                if (d2 >= 2 and d2 <= 10) {
-                    putPixel(buf, width, height, @as(isize, @intCast(x0)) + dx, @as(isize, @intCast(y0)) + dy, cell.fg);
-                }
-            }
-        }
+        fillRect(buf, width, height, x0 + 3, y0 + 2, 4, 1, cell.fg);
+        fillRect(buf, width, height, x0 + 3, y0 + 6, 4, 1, cell.fg);
+        fillRect(buf, width, height, x0 + 2, y0 + 3, 1, 3, cell.fg);
+        fillRect(buf, width, height, x0 + 7, y0 + 3, 1, 3, cell.fg);
         return;
     }
     // Box-drawing basics
@@ -983,10 +1045,10 @@ fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: 
     const has_up = cp == 0x2502 or cp == 0x2514 or cp == 0x2518 or cp == 0x251C or cp == 0x2524 or cp == 0x2534 or cp == 0x253C;
     const has_down = cp == 0x2502 or cp == 0x250C or cp == 0x2510 or cp == 0x251C or cp == 0x2524 or cp == 0x252C or cp == 0x253C;
     if (has_left or has_right or has_up or has_down) {
-        if (has_left) fillRect(buf, width, height, x0, y0 + 9, 9, 2, cell.fg);
-        if (has_right) fillRect(buf, width, height, x0 + 7, y0 + 9, 9, 2, cell.fg);
-        if (has_up) fillRect(buf, width, height, x0 + 7, y0, 2, 11, cell.fg);
-        if (has_down) fillRect(buf, width, height, x0 + 7, y0 + 9, 2, 11, cell.fg);
+        if (has_left) fillRect(buf, width, height, x0, y0 + 8, 6, 2, cell.fg);
+        if (has_right) fillRect(buf, width, height, x0 + 4, y0 + 8, 6, 2, cell.fg);
+        if (has_up) fillRect(buf, width, height, x0 + 4, y0, 2, 10, cell.fg);
+        if (has_down) fillRect(buf, width, height, x0 + 4, y0 + 8, 2, 10, cell.fg);
         return;
     }
 
@@ -996,13 +1058,52 @@ fn drawCell(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cell: 
             const row_bits = glyph[gy];
             for (0..8) |gx| {
                 if ((row_bits & (@as(u8, 0x80) >> @intCast(gx))) != 0) {
-                    const px = x0 + gx * 2;
-                    const py = y0 + 2 + gy * 2;
-                    fillRect(buf, width, height, px, py, if (cell.bold) 3 else 2, 2, cell.fg);
+                    const px = x0 + 1 + gx;
+                    const py = y0 + 1 + gy * 2;
+                    fillRect(buf, width, height, px, py, if (cell.bold) 2 else 1, 2, cell.fg);
                 }
             }
         }
+        return;
     }
+
+    // Common Unicode punctuation / symbols for portable fallback
+    if (cp == 0x2013 or cp == 0x2014) { // '–' / '—'
+        const w: usize = if (cp == 0x2014) 9 else 6;
+        const ox: usize = (cw - w) / 2;
+        fillRect(buf, width, height, x0 + ox, y0 + 8, w, 2, cell.fg);
+        return;
+    }
+    if (cp == 0x2022) { // '•'
+        drawCircle(buf, width, height, @intCast(x0 + 5), @intCast(y0 + 9), 2, cell.fg);
+        return;
+    }
+    if (cp == 0x2026) { // '…'
+        fillRect(buf, width, height, x0 + 1, y0 + 13, 1, 2, cell.fg);
+        fillRect(buf, width, height, x0 + 4, y0 + 13, 1, 2, cell.fg);
+        fillRect(buf, width, height, x0 + 7, y0 + 13, 1, 2, cell.fg);
+        return;
+    }
+    if (cp == 0x00D7) { // '×'
+        for (0..7) |d| {
+            fillRect(buf, width, height, x0 + 2 + d, y0 + 6 + d, 1, 2, cell.fg);
+            fillRect(buf, width, height, x0 + 8 - d, y0 + 6 + d, 1, 2, cell.fg);
+        }
+        return;
+    }
+    if (cp == 0x2192 or cp == 0x2190) { // '→' / '←'
+        fillRect(buf, width, height, x0 + 1, y0 + 8, 8, 2, cell.fg);
+        const ax: usize = if (cp == 0x2192) x0 + 6 else x0 + 3;
+        fillRect(buf, width, height, ax, y0 + 6, 1, 2, cell.fg);
+        fillRect(buf, width, height, ax, y0 + 10, 1, 2, cell.fg);
+        return;
+    }
+
+    // Visible replacement box ('□') for any unmapped non-space glyph so nothing is silently dropped.
+    fillRect(buf, width, height, x0 + 2, y0 + 4, 6, 1, cell.fg);
+    fillRect(buf, width, height, x0 + 2, y0 + 13, 6, 1, cell.fg);
+    fillRect(buf, width, height, x0 + 2, y0 + 4, 1, 10, cell.fg);
+    fillRect(buf, width, height, x0 + 7, y0 + 4, 1, 10, cell.fg);
 }
 
 fn adler32(data: []const u8) u32 {
@@ -1145,6 +1246,624 @@ pub fn encodePngRgba(gpa: std.mem.Allocator, rgba: []const u8, width: u32, heigh
     return encodePngInternal(gpa, rgba, width, height, 4, 6);
 }
 
+fn isGeometricCp(cp: u21) bool {
+    if (cp == ' ') return true;
+    if (cp == 0x2580 or cp == 0x2584 or cp == 0x2588 or cp == 0x25A0) return true;
+    if (cp == 0x2591 or cp == 0x2592 or cp == 0x2593) return true;
+    if (cp >= 0x2800 and cp <= 0x28FF) return true;
+    return cp == 0x2500 or cp == 0x2502 or cp == 0x250C or cp == 0x2510 or
+        cp == 0x2514 or cp == 0x2518 or cp == 0x251C or cp == 0x2524 or
+        cp == 0x252C or cp == 0x2534 or cp == 0x253C;
+}
+
+fn fillRgbaRect(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, w: usize, h: usize, rgb: [3]u8) void {
+    var y = y0;
+    while (y < @min(y0 + h, height)) : (y += 1) {
+        var x = x0;
+        while (x < @min(x0 + w, width)) : (x += 1) {
+            const idx = (y * width + x) * 4;
+            buf[idx] = rgb[0];
+            buf[idx + 1] = rgb[1];
+            buf[idx + 2] = rgb[2];
+            buf[idx + 3] = 255;
+        }
+    }
+}
+
+fn drawCellGeomRgba(buf: []u8, width: usize, height: usize, x0: usize, y0: usize, cw: usize, ch: usize, cell: Cell) void {
+    if (cell.bg) |bg| {
+        fillRgbaRect(buf, width, height, x0, y0, cw, ch, bg);
+    }
+    const cp = cell.cp;
+    if (cp == ' ') return;
+    if (cp == 0x2580) {
+        fillRgbaRect(buf, width, height, x0, y0, cw, ch / 2, cell.fg);
+    } else if (cp == 0x2584) {
+        fillRgbaRect(buf, width, height, x0, y0 + ch / 2, cw, ch - ch / 2, cell.fg);
+    } else if (cp == 0x2588) {
+        fillRgbaRect(buf, width, height, x0, y0, cw, ch, cell.fg);
+    } else if (cp == 0x25A0) {
+        const sq = @min(cw, ch - 6);
+        fillRgbaRect(buf, width, height, x0 + (cw - sq) / 2, y0 + (ch - sq) / 2, sq, sq, cell.fg);
+    } else if (cp == 0x2591 or cp == 0x2592 or cp == 0x2593) {
+        const density: f32 = if (cp == 0x2591) 0.25 else if (cp == 0x2592) 0.50 else 0.75;
+        fillRgbaRect(buf, width, height, x0, y0, cw, ch, blendRgb(cell.bg orelse card_bg, cell.fg, density));
+    } else if (cp >= 0x2800 and cp <= 0x28FF) {
+        const mask = cp - 0x2800;
+        const dw = @max(@as(usize, 2), cw / 3);
+        const dh = @max(@as(usize, 2), ch / 6);
+        const dot_bits = [8]struct { bit: u8, col: usize, row: usize }{
+            .{ .bit = 0x01, .col = 0, .row = 0 },
+            .{ .bit = 0x02, .col = 0, .row = 1 },
+            .{ .bit = 0x04, .col = 0, .row = 2 },
+            .{ .bit = 0x40, .col = 0, .row = 3 },
+            .{ .bit = 0x08, .col = 1, .row = 0 },
+            .{ .bit = 0x10, .col = 1, .row = 1 },
+            .{ .bit = 0x20, .col = 1, .row = 2 },
+            .{ .bit = 0x80, .col = 1, .row = 3 },
+        };
+        for (dot_bits) |d| {
+            if ((mask & d.bit) != 0) {
+                const dx = x0 + (cw * (1 + d.col * 2)) / 4 - dw / 2;
+                const dy = y0 + (ch * (1 + d.row * 2)) / 8 - dh / 2;
+                fillRgbaRect(buf, width, height, dx, dy, dw, dh, cell.fg);
+            }
+        }
+    } else {
+        const has_left = cp == 0x2500 or cp == 0x2510 or cp == 0x2518 or cp == 0x2524 or cp == 0x252C or cp == 0x2534 or cp == 0x253C;
+        const has_right = cp == 0x2500 or cp == 0x250C or cp == 0x2514 or cp == 0x251C or cp == 0x252C or cp == 0x2534 or cp == 0x253C;
+        const has_up = cp == 0x2502 or cp == 0x2514 or cp == 0x2518 or cp == 0x251C or cp == 0x2524 or cp == 0x2534 or cp == 0x253C;
+        const has_down = cp == 0x2502 or cp == 0x250C or cp == 0x2510 or cp == 0x251C or cp == 0x2524 or cp == 0x252C or cp == 0x253C;
+        const mx = cw / 2;
+        const my = ch / 2;
+        if (has_left) fillRgbaRect(buf, width, height, x0, y0 + my - 1, mx + 1, 2, cell.fg);
+        if (has_right) fillRgbaRect(buf, width, height, x0 + mx - 1, y0 + my - 1, cw - mx + 1, 2, cell.fg);
+        if (has_up) fillRgbaRect(buf, width, height, x0 + mx - 1, y0, 2, my + 1, cell.fg);
+        if (has_down) fillRgbaRect(buf, width, height, x0 + mx - 1, y0 + my - 1, 2, ch - my + 1, cell.fg);
+    }
+}
+
+fn fillCleanCardBg(buf: []u8, channels: usize, img_w: usize, img_h: usize, outer_margin: usize, card_w: usize, card_h: usize, radius: isize) void {
+    const r_u: usize = @intCast(radius);
+    const om: isize = @intCast(outer_margin);
+    const cw_i: isize = @intCast(card_w);
+    const ch_i: isize = @intCast(card_h);
+    for (0..img_h) |y| {
+        const t: f32 = if (img_h > 1) @as(f32, @floatFromInt(y)) / @as(f32, @floatFromInt(img_h - 1)) else 0.0;
+        const bg_grad = blendRgb(canvas_top, canvas_bot, t);
+        const in_middle = y >= outer_margin + r_u and y < outer_margin + card_h - r_u;
+        if (in_middle) {
+            for (0..img_w) |x| {
+                const px_rgb = if (x == outer_margin or x == outer_margin + card_w - 1)
+                    card_border
+                else if (x > outer_margin and x < outer_margin + card_w - 1)
+                    card_bg
+                else
+                    bg_grad;
+                const idx = (y * img_w + x) * channels;
+                buf[idx] = px_rgb[0];
+                buf[idx + 1] = px_rgb[1];
+                buf[idx + 2] = px_rgb[2];
+                if (channels == 4) buf[idx + 3] = 255;
+            }
+            continue;
+        }
+        for (0..img_w) |x| {
+            const xi: isize = @intCast(x);
+            const yi: isize = @intCast(y);
+            var px_rgb = bg_grad;
+            if (insideRoundedRect(xi, yi, om, om, cw_i, ch_i, radius)) {
+                px_rgb = if (!insideRoundedRect(xi, yi, om + 1, om + 1, cw_i - 2, ch_i - 2, radius - 1))
+                    card_border
+                else
+                    card_bg;
+            }
+            const idx = (y * img_w + x) * channels;
+            buf[idx] = px_rgb[0];
+            buf[idx + 1] = px_rgb[1];
+            buf[idx + 2] = px_rgb[2];
+            if (channels == 4) buf[idx + 3] = 255;
+        }
+    }
+}
+
+fn renderAnsiCardMacosRgb(gpa: std.mem.Allocator, grid: *const AnsiGrid, out_w: *u32, out_h: *u32) ?[]u8 {
+    if (comptime os_tag != .macos) return null;
+    const cf = c.dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", c.RTLD_LAZY) orelse return null;
+    const cg = c.dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", c.RTLD_LAZY) orelse return null;
+    const ct = c.dlopen("/System/Library/Frameworks/CoreText.framework/CoreText", c.RTLD_LAZY) orelse return null;
+
+    const kCFStringEncodingUTF8: u32 = 0x08000100;
+    const cfRelease: *const fn (*anyopaque) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(cf, "CFRelease") orelse return null));
+    const cfStrCreate: *const fn (?*anyopaque, [*:0]const u8, u32) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(cf, "CFStringCreateWithCString") orelse return null));
+    const cfDictCreate: *const fn (?*anyopaque, [*]const *anyopaque, [*]const *anyopaque, isize, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(cf, "CFDictionaryCreate") orelse return null));
+    const cfAttrCreate: *const fn (?*anyopaque, *anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(cf, "CFAttributedStringCreate") orelse return null));
+    const cf_true_sym = c.dlsym(cf, "kCFBooleanTrue") orelse return null;
+    const cf_key_cb = c.dlsym(cf, "kCFTypeDictionaryKeyCallBacks");
+    const cf_val_cb = c.dlsym(cf, "kCFTypeDictionaryValueCallBacks");
+
+    const csDeviceRgb: *const fn () callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(cg, "CGColorSpaceCreateDeviceRGB") orelse return null));
+    const ctxCreate: *const fn (*anyopaque, usize, usize, usize, usize, *anyopaque, u32) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(cg, "CGBitmapContextCreate") orelse return null));
+    const ctxSetFillRgb: *const fn (*anyopaque, f64, f64, f64, f64) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(cg, "CGContextSetRGBFillColor") orelse return null));
+    const ctxSetTextPos: *const fn (*anyopaque, f64, f64) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(cg, "CGContextSetTextPosition") orelse return null));
+
+    const fontCreate: *const fn (*anyopaque, f64, ?*const anyopaque) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(ct, "CTFontCreateWithName") orelse return null));
+    const lineCreate: *const fn (*anyopaque) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(ct, "CTLineCreateWithAttributedString") orelse return null));
+    const lineDraw: *const fn (*anyopaque, *anyopaque) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(ct, "CTLineDraw") orelse return null));
+    const lineBounds: *const fn (*anyopaque, ?*f64, ?*f64, ?*f64) callconv(.c) f64 =
+        @ptrCast(@alignCast(c.dlsym(ct, "CTLineGetTypographicBounds") orelse return null));
+    const k_font_sym = c.dlsym(ct, "kCTFontAttributeName") orelse return null;
+    const k_fgctx_sym = c.dlsym(ct, "kCTForegroundColorFromContextAttributeName") orelse return null;
+
+    const cf_true: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(cf_true_sym))).*;
+    const k_font: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(k_font_sym))).*;
+    const k_fgctx: *anyopaque = @as(*const *anyopaque, @ptrCast(@alignCast(k_fgctx_sym))).*;
+
+    const font_name = cfStrCreate(null, "Menlo", kCFStringEncodingUTF8) orelse return null;
+    defer cfRelease(font_name);
+    const font_name_bold = cfStrCreate(null, "Menlo-Bold", kCFStringEncodingUTF8) orelse return null;
+    defer cfRelease(font_name_bold);
+
+    const font_reg = fontCreate(font_name, 18.0, null) orelse return null;
+    defer cfRelease(font_reg);
+    const font_bold = fontCreate(font_name_bold, 18.0, null) orelse font_reg;
+    defer if (font_bold != font_reg) cfRelease(font_bold);
+
+    const keys_reg = [2]*anyopaque{ k_font, k_fgctx };
+    const vals_reg = [2]*anyopaque{ font_reg, cf_true };
+    const attrs_reg = cfDictCreate(null, &keys_reg, &vals_reg, 2, cf_key_cb, cf_val_cb) orelse return null;
+    defer cfRelease(attrs_reg);
+
+    const keys_bold = [2]*anyopaque{ k_font, k_fgctx };
+    const vals_bold = [2]*anyopaque{ font_bold, cf_true };
+    const attrs_bold = cfDictCreate(null, &keys_bold, &vals_bold, 2, cf_key_cb, cf_val_cb) orelse return null;
+    defer cfRelease(attrs_bold);
+
+    // Measure monospace cell width for Menlo 18pt.
+    var cell_w: usize = 11;
+    if (cfStrCreate(null, "M", kCFStringEncodingUTF8)) |m_str| {
+        defer cfRelease(m_str);
+        if (cfAttrCreate(null, m_str, attrs_reg)) |m_attr| {
+            defer cfRelease(m_attr);
+            if (lineCreate(m_attr)) |m_line| {
+                defer cfRelease(m_line);
+                const adv = lineBounds(m_line, null, null, null);
+                if (adv >= 6.0 and adv <= 32.0) cell_w = @intFromFloat(@ceil(adv));
+            }
+        }
+    }
+    const cell_h: usize = 24;
+    const outer_margin: usize = 20;
+    const pad_x: usize = 24;
+    const pad_y: usize = 20;
+    const radius: isize = 10;
+
+    const card_w = grid.max_cols * cell_w + pad_x * 2;
+    const card_h = grid.rows.items.len * cell_h + pad_y * 2;
+    const img_w = card_w + outer_margin * 2;
+    const img_h = card_h + outer_margin * 2;
+
+    const rgba = gpa.alloc(u8, img_w * img_h * 4) catch return null;
+    defer gpa.free(rgba);
+
+    fillCleanCardBg(rgba, 4, img_w, img_h, outer_margin, card_w, card_h, radius);
+
+    const text_x0 = outer_margin + pad_x;
+    const text_y0 = outer_margin + pad_y;
+    for (grid.rows.items, 0..) |row, r| {
+        for (row.items, 0..) |cell, col| {
+            drawCellGeomRgba(rgba, img_w, img_h, text_x0 + col * cell_w, text_y0 + r * cell_h, cell_w, cell_h, cell);
+        }
+    }
+
+    const cs = csDeviceRgb() orelse return null;
+    defer cfRelease(cs);
+    const ctx = ctxCreate(rgba.ptr, img_w, img_h, 8, img_w * 4, cs, 0x4001) orelse return null;
+    defer cfRelease(ctx);
+
+    var run_buf: std.ArrayList(u8) = .empty;
+    defer run_buf.deinit(gpa);
+
+    for (grid.rows.items, 0..) |row, r| {
+        const baseline_y: f64 = @floatFromInt(img_h - (text_y0 + (r + 1) * cell_h) + 6);
+        var col: usize = 0;
+        while (col < row.items.len) {
+            const c0 = row.items[col];
+            if (isGeometricCp(c0.cp)) {
+                col += 1;
+                continue;
+            }
+            run_buf.clearRetainingCapacity();
+            const start_col = col;
+            while (col < row.items.len) : (col += 1) {
+                const cc = row.items[col];
+                if (isGeometricCp(cc.cp) or !rgbEq(cc.fg, c0.fg) or cc.bold != c0.bold) break;
+                var utf8: [4]u8 = undefined;
+                const n = std.unicode.utf8Encode(cc.cp, &utf8) catch continue;
+                run_buf.appendSlice(gpa, utf8[0..n]) catch break;
+            }
+            if (run_buf.items.len == 0) continue;
+            run_buf.append(gpa, 0) catch continue;
+            const zslice: [*:0]const u8 = @ptrCast(run_buf.items.ptr);
+            const cf_s = cfStrCreate(null, zslice, kCFStringEncodingUTF8) orelse continue;
+            defer cfRelease(cf_s);
+            const attr_dict = if (c0.bold) attrs_bold else attrs_reg;
+            const attr_s = cfAttrCreate(null, cf_s, attr_dict) orelse continue;
+            defer cfRelease(attr_s);
+            const line = lineCreate(attr_s) orelse continue;
+            defer cfRelease(line);
+
+            ctxSetFillRgb(
+                ctx,
+                @as(f64, @floatFromInt(c0.fg[0])) / 255.0,
+                @as(f64, @floatFromInt(c0.fg[1])) / 255.0,
+                @as(f64, @floatFromInt(c0.fg[2])) / 255.0,
+                1.0,
+            );
+            ctxSetTextPos(ctx, @floatFromInt(text_x0 + start_col * cell_w), baseline_y);
+            lineDraw(line, ctx);
+        }
+    }
+
+    const rgb = gpa.alloc(u8, img_w * img_h * 3) catch return null;
+    const npx = img_w * img_h;
+    for (0..npx) |p| {
+        rgb[p * 3] = rgba[p * 4];
+        rgb[p * 3 + 1] = rgba[p * 4 + 1];
+        rgb[p * 3 + 2] = rgba[p * 4 + 2];
+    }
+    out_w.* = @intCast(img_w);
+    out_h.* = @intCast(img_h);
+    return rgb;
+}
+
+fn swapRB4(buf: []u8) void {
+    var i: usize = 0;
+    while (i + 3 < buf.len) : (i += 4) {
+        const tmp = buf[i];
+        buf[i] = buf[i + 2];
+        buf[i + 2] = tmp;
+    }
+}
+
+fn renderAnsiCardCairoRgb(gpa: std.mem.Allocator, grid: *const AnsiGrid, out_w: *u32, out_h: *u32) ?[]u8 {
+    if (comptime !(os_tag == .linux or util.is_bsd)) return null;
+    const TextExtents = extern struct {
+        x_bearing: f64,
+        y_bearing: f64,
+        width: f64,
+        height: f64,
+        x_advance: f64,
+        y_advance: f64,
+    };
+
+    const h = c.dlopen("libcairo.so.2", c.RTLD_LAZY) orelse c.dlopen("libcairo.so", c.RTLD_LAZY) orelse return null;
+    const surfCreate: *const fn ([*]u8, c_int, c_int, c_int, c_int) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_image_surface_create_for_data") orelse return null));
+    const surfFlush: *const fn (*anyopaque) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_surface_flush") orelse return null));
+    const surfDestroy: *const fn (*anyopaque) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_surface_destroy") orelse return null));
+    const crCreate: *const fn (*anyopaque) callconv(.c) ?*anyopaque =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_create") orelse return null));
+    const crDestroy: *const fn (*anyopaque) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_destroy") orelse return null));
+    const selFont: *const fn (*anyopaque, [*:0]const u8, c_int, c_int) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_select_font_face") orelse return null));
+    const setSize: *const fn (*anyopaque, f64) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_set_font_size") orelse return null));
+    const textExt: *const fn (*anyopaque, [*:0]const u8, *TextExtents) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_text_extents") orelse return null));
+    const setSrcRgb: *const fn (*anyopaque, f64, f64, f64) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_set_source_rgb") orelse return null));
+    const moveTo: *const fn (*anyopaque, f64, f64) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_move_to") orelse return null));
+    const showText: *const fn (*anyopaque, [*:0]const u8) callconv(.c) void =
+        @ptrCast(@alignCast(c.dlsym(h, "cairo_show_text") orelse return null));
+
+    // Measure cell width using a 1x1 scratch surface.
+    var scratch: [4]u8 = .{ 0, 0, 0, 255 };
+    var cell_w: usize = 11;
+    if (surfCreate(&scratch, 0, 1, 1, 4)) |msurf| {
+        defer surfDestroy(msurf);
+        if (crCreate(msurf)) |mcr| {
+            defer crDestroy(mcr);
+            selFont(mcr, "monospace", 0, 0);
+            setSize(mcr, 18.0);
+            var ext = std.mem.zeroes(TextExtents);
+            textExt(mcr, "M", &ext);
+            if (ext.x_advance >= 6.0 and ext.x_advance <= 32.0) {
+                cell_w = @intFromFloat(@ceil(ext.x_advance));
+            }
+        }
+    }
+
+    const cell_h: usize = 24;
+    const outer_margin: usize = 20;
+    const pad_x: usize = 24;
+    const pad_y: usize = 20;
+    const radius: isize = 10;
+
+    const card_w = grid.max_cols * cell_w + pad_x * 2;
+    const card_h = grid.rows.items.len * cell_h + pad_y * 2;
+    const img_w = card_w + outer_margin * 2;
+    const img_h = card_h + outer_margin * 2;
+
+    const bgra = gpa.alloc(u8, img_w * img_h * 4) catch return null;
+    defer gpa.free(bgra);
+
+    fillCleanCardBg(bgra, 4, img_w, img_h, outer_margin, card_w, card_h, radius);
+
+    const text_x0 = outer_margin + pad_x;
+    const text_y0 = outer_margin + pad_y;
+    for (grid.rows.items, 0..) |row, r| {
+        for (row.items, 0..) |cell, col| {
+            drawCellGeomRgba(bgra, img_w, img_h, text_x0 + col * cell_w, text_y0 + r * cell_h, cell_w, cell_h, cell);
+        }
+    }
+    swapRB4(bgra);
+
+    const surf = surfCreate(bgra.ptr, 0, @intCast(img_w), @intCast(img_h), @intCast(img_w * 4)) orelse return null;
+    defer surfDestroy(surf);
+    const cr = crCreate(surf) orelse return null;
+    defer crDestroy(cr);
+    setSize(cr, 18.0);
+
+    var run_buf: std.ArrayList(u8) = .empty;
+    defer run_buf.deinit(gpa);
+    var cur_bold: ?bool = null;
+
+    for (grid.rows.items, 0..) |row, r| {
+        const baseline_y: f64 = @floatFromInt(text_y0 + (r + 1) * cell_h - 6);
+        var col: usize = 0;
+        while (col < row.items.len) {
+            const c0 = row.items[col];
+            if (isGeometricCp(c0.cp)) {
+                col += 1;
+                continue;
+            }
+            run_buf.clearRetainingCapacity();
+            const start_col = col;
+            while (col < row.items.len) : (col += 1) {
+                const cc = row.items[col];
+                if (isGeometricCp(cc.cp) or !rgbEq(cc.fg, c0.fg) or cc.bold != c0.bold) break;
+                var utf8: [4]u8 = undefined;
+                const n = std.unicode.utf8Encode(cc.cp, &utf8) catch continue;
+                run_buf.appendSlice(gpa, utf8[0..n]) catch break;
+            }
+            if (run_buf.items.len == 0) continue;
+            run_buf.append(gpa, 0) catch continue;
+
+            if (cur_bold == null or cur_bold.? != c0.bold) {
+                selFont(cr, "monospace", 0, if (c0.bold) 1 else 0);
+                setSize(cr, 18.0);
+                cur_bold = c0.bold;
+            }
+            setSrcRgb(
+                cr,
+                @as(f64, @floatFromInt(c0.fg[0])) / 255.0,
+                @as(f64, @floatFromInt(c0.fg[1])) / 255.0,
+                @as(f64, @floatFromInt(c0.fg[2])) / 255.0,
+            );
+            moveTo(cr, @floatFromInt(text_x0 + start_col * cell_w), baseline_y);
+            showText(cr, @ptrCast(run_buf.items.ptr));
+        }
+    }
+    surfFlush(surf);
+
+    const rgb = gpa.alloc(u8, img_w * img_h * 3) catch return null;
+    const npx = img_w * img_h;
+    for (0..npx) |p| {
+        rgb[p * 3] = bgra[p * 4 + 2];
+        rgb[p * 3 + 1] = bgra[p * 4 + 1];
+        rgb[p * 3 + 2] = bgra[p * 4];
+    }
+    out_w.* = @intCast(img_w);
+    out_h.* = @intCast(img_h);
+    return rgb;
+}
+
+fn renderAnsiCardWindowsRgb(gpa: std.mem.Allocator, grid: *const AnsiGrid, out_w: *u32, out_h: *u32) ?[]u8 {
+    if (comptime os_tag != .windows) return null;
+    const k32 = struct {
+        extern "kernel32" fn LoadLibraryA([*:0]const u8) callconv(.winapi) ?*anyopaque;
+        extern "kernel32" fn GetProcAddress(*anyopaque, [*:0]const u8) callconv(.winapi) ?*anyopaque;
+    };
+    const BITMAPINFOHEADER = extern struct {
+        biSize: u32,
+        biWidth: i32,
+        biHeight: i32,
+        biPlanes: u16,
+        biBitCount: u16,
+        biCompression: u32,
+        biSizeImage: u32,
+        biXPelsPerMeter: i32,
+        biYPelsPerMeter: i32,
+        biClrUsed: u32,
+        biClrImportant: u32,
+    };
+    const BITMAPINFO = extern struct {
+        bmiHeader: BITMAPINFOHEADER,
+        bmiColors: [1]u32,
+    };
+    const SIZE = extern struct { cx: i32, cy: i32 };
+
+    const gdi = k32.LoadLibraryA("gdi32.dll") orelse return null;
+    const createDC: *const fn (?*anyopaque) callconv(.winapi) ?*anyopaque =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "CreateCompatibleDC") orelse return null));
+    const deleteDC: *const fn (*anyopaque) callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "DeleteDC") orelse return null));
+    const createDIB: *const fn (?*anyopaque, *const BITMAPINFO, u32, *?*anyopaque, ?*anyopaque, u32) callconv(.winapi) ?*anyopaque =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "CreateDIBSection") orelse return null));
+    const selectObj: *const fn (*anyopaque, *anyopaque) callconv(.winapi) ?*anyopaque =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "SelectObject") orelse return null));
+    const deleteObj: *const fn (*anyopaque) callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "DeleteObject") orelse return null));
+    const createFont: *const fn (i32, i32, i32, i32, i32, u32, u32, u32, u32, u32, u32, u32, u32, [*:0]const u8) callconv(.winapi) ?*anyopaque =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "CreateFontA") orelse return null));
+    const setBkMode: *const fn (*anyopaque, c_int) callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "SetBkMode") orelse return null));
+    const setTextColor: *const fn (*anyopaque, u32) callconv(.winapi) u32 =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "SetTextColor") orelse return null));
+    const textOutW: *const fn (*anyopaque, i32, i32, [*]const u16, i32) callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "TextOutW") orelse return null));
+    const getExtentA: *const fn (*anyopaque, [*]const u8, i32, *SIZE) callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "GetTextExtentPoint32A") orelse return null));
+    const gdiFlush: *const fn () callconv(.winapi) c_int =
+        @ptrCast(@alignCast(k32.GetProcAddress(gdi, "GdiFlush") orelse return null));
+
+    const hdc = createDC(null) orelse return null;
+    defer _ = deleteDC(hdc);
+    const font_reg = createFont(-18, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0x31, "Consolas") orelse return null;
+    defer _ = deleteObj(font_reg);
+    const font_bold = createFont(-18, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0x31, "Consolas") orelse font_reg;
+    defer if (font_bold != font_reg) {
+        _ = deleteObj(font_bold);
+    };
+
+    const old_font = selectObj(hdc, font_reg);
+    defer if (old_font) |of| {
+        _ = selectObj(hdc, of);
+    };
+    var cell_w: usize = 10;
+    var sz = SIZE{ .cx = 0, .cy = 0 };
+    if (getExtentA(hdc, "M", 1, &sz) != 0 and sz.cx >= 6 and sz.cx <= 32) {
+        cell_w = @intCast(sz.cx);
+    }
+
+    const cell_h: usize = 22;
+    const outer_margin: usize = 20;
+    const pad_x: usize = 24;
+    const pad_y: usize = 20;
+    const radius: isize = 10;
+
+    const card_w = grid.max_cols * cell_w + pad_x * 2;
+    const card_h = grid.rows.items.len * cell_h + pad_y * 2;
+    const img_w = card_w + outer_margin * 2;
+    const img_h = card_h + outer_margin * 2;
+
+    var bmi = BITMAPINFO{
+        .bmiHeader = .{
+            .biSize = @sizeOf(BITMAPINFOHEADER),
+            .biWidth = @intCast(img_w),
+            .biHeight = -@as(i32, @intCast(img_h)),
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = 0,
+            .biSizeImage = 0,
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        },
+        .bmiColors = .{0},
+    };
+    var bits_opt: ?*anyopaque = null;
+    const hbmp = createDIB(hdc, &bmi, 0, &bits_opt, null, 0) orelse return null;
+    defer _ = deleteObj(hbmp);
+    const bits_ptr = bits_opt orelse return null;
+    const old_bmp = selectObj(hdc, hbmp);
+    defer if (old_bmp) |ob| {
+        _ = selectObj(hdc, ob);
+    };
+
+    const bgra: []u8 = @as([*]u8, @ptrCast(bits_ptr))[0 .. img_w * img_h * 4];
+    fillCleanCardBg(bgra, 4, img_w, img_h, outer_margin, card_w, card_h, radius);
+
+    const text_x0 = outer_margin + pad_x;
+    const text_y0 = outer_margin + pad_y;
+    for (grid.rows.items, 0..) |row, r| {
+        for (row.items, 0..) |cell, col| {
+            drawCellGeomRgba(bgra, img_w, img_h, text_x0 + col * cell_w, text_y0 + r * cell_h, cell_w, cell_h, cell);
+        }
+    }
+    swapRB4(bgra);
+
+    _ = setBkMode(hdc, 1); // TRANSPARENT
+    var run_buf: std.ArrayList(u8) = .empty;
+    defer run_buf.deinit(gpa);
+    var utf16_buf: std.ArrayList(u16) = .empty;
+    defer utf16_buf.deinit(gpa);
+
+    for (grid.rows.items, 0..) |row, r| {
+        var col: usize = 0;
+        while (col < row.items.len) {
+            const c0 = row.items[col];
+            if (isGeometricCp(c0.cp)) {
+                col += 1;
+                continue;
+            }
+            run_buf.clearRetainingCapacity();
+            const start_col = col;
+            while (col < row.items.len) : (col += 1) {
+                const cc = row.items[col];
+                if (isGeometricCp(cc.cp) or !rgbEq(cc.fg, c0.fg) or cc.bold != c0.bold) break;
+                var utf8: [4]u8 = undefined;
+                const n = std.unicode.utf8Encode(cc.cp, &utf8) catch continue;
+                run_buf.appendSlice(gpa, utf8[0..n]) catch break;
+            }
+            if (run_buf.items.len == 0) continue;
+            utf16_buf.resize(gpa, run_buf.items.len) catch continue;
+            const u16_len = std.unicode.utf8ToUtf16Le(utf16_buf.items, run_buf.items) catch continue;
+            _ = selectObj(hdc, if (c0.bold) font_bold else font_reg);
+            const colorref: u32 = @as(u32, c0.fg[0]) | (@as(u32, c0.fg[1]) << 8) | (@as(u32, c0.fg[2]) << 16);
+            _ = setTextColor(hdc, colorref);
+            _ = textOutW(hdc, @intCast(text_x0 + start_col * cell_w), @intCast(text_y0 + r * cell_h + 2), utf16_buf.items.ptr, @intCast(u16_len));
+        }
+    }
+    _ = gdiFlush();
+
+    const rgb = gpa.alloc(u8, img_w * img_h * 3) catch return null;
+    const npx = img_w * img_h;
+    for (0..npx) |p| {
+        rgb[p * 3] = bgra[p * 4 + 2];
+        rgb[p * 3 + 1] = bgra[p * 4 + 1];
+        rgb[p * 3 + 2] = bgra[p * 4];
+    }
+    out_w.* = @intCast(img_w);
+    out_h.* = @intCast(img_h);
+    return rgb;
+}
+
+fn renderAnsiCardPortableRgb(gpa: std.mem.Allocator, grid: *const AnsiGrid, out_w: *u32, out_h: *u32) ?[]u8 {
+    const cell_w: usize = 10;
+    const cell_h: usize = 18;
+    const outer_margin: usize = 20;
+    const pad_x: usize = 24;
+    const pad_y: usize = 20;
+    const radius: isize = 10;
+
+    const card_w = grid.max_cols * cell_w + pad_x * 2;
+    const card_h = grid.rows.items.len * cell_h + pad_y * 2;
+    const img_w = card_w + outer_margin * 2;
+    const img_h = card_h + outer_margin * 2;
+
+    const rgb = gpa.alloc(u8, img_w * img_h * 3) catch return null;
+    fillCleanCardBg(rgb, 3, img_w, img_h, outer_margin, card_w, card_h, radius);
+
+    const text_x0 = outer_margin + pad_x;
+    const text_y0 = outer_margin + pad_y;
+    for (grid.rows.items, 0..) |row, r| {
+        for (row.items, 0..) |cell, col| {
+            drawCell(rgb, img_w, img_h, text_x0 + col * cell_w, text_y0 + r * cell_h, cell);
+        }
+    }
+    out_w.* = @intCast(img_w);
+    out_h.* = @intCast(img_h);
+    return rgb;
+}
+
 pub fn saveAnsiCard(gpa: std.mem.Allocator, ansi: []const u8, path: []const u8, err_out: []u8) bool {
     var grid = parseAnsiGrid(gpa, ansi) catch {
         _ = types.bufPrintZ(err_out, "out of memory parsing ANSI output", .{});
@@ -1157,83 +1876,24 @@ pub fn saveAnsiCard(gpa: std.mem.Allocator, ansi: []const u8, path: []const u8, 
         return false;
     }
 
-    const cell_w: usize = 16;
-    const cell_h: usize = 20;
-    const outer_margin: usize = 24;
-    const pad_x: usize = 24;
-    const pad_y: usize = 16;
-    const titlebar_h: usize = 34;
-    const radius: isize = 12;
-
-    const card_w = grid.max_cols * cell_w + pad_x * 2;
-    const card_h = titlebar_h + grid.rows.items.len * cell_h + pad_y * 2;
-    const img_w = card_w + outer_margin * 2;
-    const img_h = card_h + outer_margin * 2;
-
-    const rgb = gpa.alloc(u8, img_w * img_h * 3) catch {
+    var img_w: u32 = 0;
+    var img_h: u32 = 0;
+    const native_rgb = if (comptime os_tag == .macos)
+        renderAnsiCardMacosRgb(gpa, &grid, &img_w, &img_h)
+    else if (comptime os_tag == .linux or util.is_bsd)
+        renderAnsiCardCairoRgb(gpa, &grid, &img_w, &img_h)
+    else if (comptime os_tag == .windows)
+        renderAnsiCardWindowsRgb(gpa, &grid, &img_w, &img_h)
+    else
+        null;
+    const rgb = native_rgb orelse
+        renderAnsiCardPortableRgb(gpa, &grid, &img_w, &img_h) orelse {
         _ = types.bufPrintZ(err_out, "out of memory allocating canvas", .{});
         return false;
     };
     defer gpa.free(rgb);
 
-    // Outer gradient background + rounded card + border + titlebar (fast span fill on middle rows)
-    const r_u: usize = @intCast(radius);
-    const om: isize = @intCast(outer_margin);
-    const cw_i: isize = @intCast(card_w);
-    const ch_i: isize = @intCast(card_h);
-    for (0..img_h) |y| {
-        const t: f32 = if (img_h > 1) @as(f32, @floatFromInt(y)) / @as(f32, @floatFromInt(img_h - 1)) else 0.0;
-        const bg_grad = blendRgb(canvas_top, canvas_bot, t);
-        const in_middle = y >= outer_margin + r_u and y < outer_margin + card_h - r_u;
-        if (in_middle) {
-            fillRect(rgb, img_w, img_h, 0, y, outer_margin, 1, bg_grad);
-            fillRect(rgb, img_w, img_h, outer_margin, y, 1, 1, card_border);
-            const inner_col = if (y < outer_margin + titlebar_h) titlebar_bg else card_bg;
-            fillRect(rgb, img_w, img_h, outer_margin + 1, y, card_w - 2, 1, inner_col);
-            fillRect(rgb, img_w, img_h, outer_margin + card_w - 1, y, 1, 1, card_border);
-            fillRect(rgb, img_w, img_h, outer_margin + card_w, y, outer_margin, 1, bg_grad);
-            continue;
-        }
-        for (0..img_w) |x| {
-            const xi: isize = @intCast(x);
-            const yi: isize = @intCast(y);
-            var px_rgb = bg_grad;
-            if (insideRoundedRect(xi, yi, om, om, cw_i, ch_i, radius)) {
-                const inside_inner = insideRoundedRect(xi, yi, om + 1, om + 1, cw_i - 2, ch_i - 2, radius - 1);
-                if (!inside_inner) {
-                    px_rgb = card_border;
-                } else if (y < outer_margin + titlebar_h) {
-                    px_rgb = titlebar_bg;
-                } else {
-                    px_rgb = card_bg;
-                }
-            }
-            const idx = (y * img_w + x) * 3;
-            rgb[idx] = px_rgb[0];
-            rgb[idx + 1] = px_rgb[1];
-            rgb[idx + 2] = px_rgb[2];
-        }
-    }
-
-    // Traffic-light window dots
-    const dot_y: isize = @intCast(outer_margin + 17);
-    drawCircle(rgb, img_w, img_h, @intCast(outer_margin + 18), dot_y, 6, .{ 0xff, 0x5f, 0x56 });
-    drawCircle(rgb, img_w, img_h, @intCast(outer_margin + 38), dot_y, 6, .{ 0xff, 0xbd, 0x2e });
-    drawCircle(rgb, img_w, img_h, @intCast(outer_margin + 58), dot_y, 6, .{ 0x27, 0xc9, 0x3f });
-
-    // Subtle divider under titlebar
-    fillRect(rgb, img_w, img_h, outer_margin + 1, outer_margin + titlebar_h, card_w - 2, 1, card_border);
-
-    // Render ANSI cell grid
-    const text_x0 = outer_margin + pad_x;
-    const text_y0 = outer_margin + titlebar_h + pad_y;
-    for (grid.rows.items, 0..) |row, r| {
-        for (row.items, 0..) |cell, col| {
-            drawCell(rgb, img_w, img_h, text_x0 + col * cell_w, text_y0 + r * cell_h, cell);
-        }
-    }
-
-    const png = encodePngRgb(gpa, rgb, @intCast(img_w), @intCast(img_h)) catch {
+    const png = encodePngRgb(gpa, rgb, img_w, img_h) catch {
         _ = types.bufPrintZ(err_out, "failed to encode PNG", .{});
         return false;
     };
@@ -1316,4 +1976,13 @@ test "buildKittySeq and buildIterm2Seq format protocol payloads and parseAnsiGri
     try std.testing.expectEqual(@as(usize, 2), grid.rows.items[0].items.len);
     try std.testing.expectEqual(@as(u21, 'O'), grid.rows.items[0].items[0].cp);
     try std.testing.expectEqual(@as(u21, 'K'), grid.rows.items[0].items[1].cp);
+}
+
+test "detectProtocolFromEnv falls back to halfblock inside tmux and screen" {
+    try std.testing.expectEqual(types.ImageProtocol.kitty, detectProtocolFromEnv(.auto, true, "", "", "1", "", "", "", "xterm-256color"));
+    try std.testing.expectEqual(types.ImageProtocol.halfblock, detectProtocolFromEnv(.auto, true, "/tmp/tmux-1000/default,1,0", "", "1", "", "", "", "xterm-256color"));
+    try std.testing.expectEqual(types.ImageProtocol.halfblock, detectProtocolFromEnv(.auto, true, "", "1234.pts", "", "", "w0t0p0", "iTerm.app", "screen-256color"));
+    try std.testing.expectEqual(types.ImageProtocol.halfblock, detectProtocolFromEnv(.auto, true, "", "", "", "", "", "", "tmux-256color"));
+    try std.testing.expectEqual(types.ImageProtocol.kitty, detectProtocolFromEnv(.kitty, true, "/tmp/tmux", "", "", "", "", "", "tmux-256color"));
+    try std.testing.expectEqual(types.ImageProtocol.halfblock, detectProtocolFromEnv(.auto, false, "", "", "1", "", "", "", "xterm-kitty"));
 }

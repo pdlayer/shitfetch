@@ -955,8 +955,8 @@ pub fn render(
     logo_lines: []const types.LogoLine,
     info_lines: []const types.InfoLine,
     key_color_in: []const u8,
-) void {
-    renderEx(settings, logo_lines, info_lines, key_color_in, null);
+) bool {
+    return renderEx(settings, logo_lines, info_lines, key_color_in, null);
 }
 
 pub fn renderEx(
@@ -965,11 +965,11 @@ pub fn renderEx(
     info_lines: []const types.InfoLine,
     key_color_in: []const u8,
     proto_img: ?image.ProtoImage,
-) void {
+) bool {
     var id_user: [128]u8 = undefined;
     var id_host: [128]u8 = undefined;
     util.identity(&id_user, &id_host);
-    renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, .{
+    return renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, .{
         .left = types.cstrSlice(&id_user),
         .right = types.cstrSlice(&id_host),
     }, proto_img);
@@ -981,8 +981,8 @@ pub fn renderWithHeader(
     info_lines: []const types.InfoLine,
     key_color_in: []const u8,
     header: types.HeaderPair,
-) void {
-    renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, header, null);
+) bool {
+    return renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, header, null);
 }
 
 pub fn renderWithHeaderEx(
@@ -992,7 +992,7 @@ pub fn renderWithHeaderEx(
     key_color_in: []const u8,
     header: types.HeaderPair,
     proto_img: ?image.ProtoImage,
-) void {
+) bool {
     var out = StdoutBuf{};
     defer out.flush();
 
@@ -1127,10 +1127,13 @@ pub fn renderWithHeaderEx(
         var save_err: [256]u8 = @splat(0);
         if (!image.saveAnsiCard(std.heap.c_allocator, cap.items, types.cstrSlice(&settings.save_path), &save_err)) {
             var ebuf: [320]u8 = undefined;
-            const emsg = std.fmt.bufPrint(&ebuf, "shitfetch: save: {s}\n", .{types.cstrSlice(&save_err)}) catch return;
-            util.writeStderr(emsg);
+            if (std.fmt.bufPrint(&ebuf, "shitfetch: save: {s}\n", .{types.cstrSlice(&save_err)})) |emsg| {
+                util.writeStderr(emsg);
+            } else |_| {}
+            return false;
         }
     }
+    return true;
 }
 
 test "formatValue colors percentage tokens by threshold" {

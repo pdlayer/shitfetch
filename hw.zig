@@ -608,13 +608,13 @@ fn collectCpuInfo(info: *CpuInfo) void {
     }
 }
 
-pub fn runCpu(gpa: std.mem.Allocator, settings: *const types.Settings) void {
+pub fn runCpu(gpa: std.mem.Allocator, settings: *const types.Settings) u8 {
     var info = CpuInfo{};
     collectCpuInfo(&info);
 
-    const lines = gpa.alloc(types.InfoLine, 16) catch return;
+    const lines = gpa.alloc(types.InfoLine, 16) catch return 1;
     defer gpa.free(lines);
-    const logo_lines = gpa.alloc(types.LogoLine, 64) catch return;
+    const logo_lines = gpa.alloc(types.LogoLine, 64) catch return 1;
     defer gpa.free(logo_lines);
 
     var key_color_buf: [32]u8 = @splat(0);
@@ -655,10 +655,10 @@ pub fn runCpu(gpa: std.mem.Allocator, settings: *const types.Settings) void {
         addKv(lines, &count, key_color, sep, "family", s);
     }
 
-    render_mod.renderWithHeader(settings, logo_lines[0..logo_count], lines[0..count], key_color, .{
+    return if (render_mod.renderWithHeader(settings, logo_lines[0..logo_count], lines[0..count], key_color, .{
         .left = "cpu",
         .right = info.vendor.label(),
-    });
+    })) 0 else 1;
 }
 
 const GpuExtra = struct {
@@ -1236,8 +1236,8 @@ fn readLinuxGpuExtra(extra: *GpuExtra) void {
     readLinuxNvml(extra);
 }
 
-pub fn runGpu(gpa: std.mem.Allocator, settings: *const types.Settings) void {
-    const data = gpa.create(types.Data) catch return;
+pub fn runGpu(gpa: std.mem.Allocator, settings: *const types.Settings) u8 {
+    const data = gpa.create(types.Data) catch return 1;
     defer gpa.destroy(data);
     data.* = std.mem.zeroes(types.Data);
 
@@ -1256,9 +1256,9 @@ pub fn runGpu(gpa: std.mem.Allocator, settings: *const types.Settings) void {
     const sep_raw = types.cstrSlice(&settings.separator);
     const sep = if (sep_raw.len > 0) sep_raw else ": ";
 
-    const lines = gpa.alloc(types.InfoLine, 20) catch return;
+    const lines = gpa.alloc(types.InfoLine, 20) catch return 1;
     defer gpa.free(lines);
-    const logo_lines = gpa.alloc(types.LogoLine, 64) catch return;
+    const logo_lines = gpa.alloc(types.LogoLine, 64) catch return 1;
     defer gpa.free(logo_lines);
 
     var key_color_buf: [32]u8 = @splat(0);
@@ -1367,10 +1367,10 @@ pub fn runGpu(gpa: std.mem.Allocator, settings: *const types.Settings) void {
         }
     }
 
-    render_mod.renderWithHeader(settings, logo_lines[0..logo_count], lines[0..count], key_color, .{
+    return if (render_mod.renderWithHeader(settings, logo_lines[0..logo_count], lines[0..count], key_color, .{
         .left = "gpu",
         .right = vendor.label(),
-    });
+    })) 0 else 1;
 }
 
 test "x86Microarch, detectVendor, lookupGpuSpec, and formatCacheLine return accurate values" {
