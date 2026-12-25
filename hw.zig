@@ -773,23 +773,26 @@ const gpu_specs = [_]GpuSpec{
     .{ .match = "RX 580", .vid = 0x1002, .did = 0x67df, .arch = "Polaris 20", .chip = "Ellesmere", .process = "14 nm", .cores = "2304 shaders", .mem_type = "GDDR5", .bus_bits = 256, .tdp_w = 185 },
     .{ .match = "RX 570", .vid = 0x1002, .did = 0x67df, .arch = "Polaris 20", .chip = "Ellesmere", .process = "14 nm", .cores = "2048 shaders", .mem_type = "GDDR5", .bus_bits = 256, .tdp_w = 150 },
     .{ .match = "RX 5700 XT", .vid = 0x1002, .did = 0x731f, .arch = "RDNA 1", .chip = "Navi 10", .process = "7 nm", .cores = "2560 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 225 },
+    .{ .match = "RX 5700", .vid = 0x1002, .did = 0x731f, .arch = "RDNA 1", .chip = "Navi 10", .process = "7 nm", .cores = "2304 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 180 },
     .{ .match = "RX 5600 XT", .vid = 0x1002, .did = 0x731f, .arch = "RDNA 1", .chip = "Navi 10", .process = "7 nm", .cores = "2304 shaders", .mem_type = "GDDR6", .bus_bits = 192, .tdp_w = 150 },
     .{ .match = "RX 6600 XT", .vid = 0x1002, .did = 0x73ff, .arch = "RDNA 2", .chip = "Navi 23", .process = "7 nm", .cores = "2048 shaders", .mem_type = "GDDR6", .bus_bits = 128, .tdp_w = 160 },
     .{ .match = "RX 6600", .vid = 0x1002, .did = 0x73ff, .arch = "RDNA 2", .chip = "Navi 23", .process = "7 nm", .cores = "1792 shaders", .mem_type = "GDDR6", .bus_bits = 128, .tdp_w = 132 },
     .{ .match = "RX 6700 XT", .vid = 0x1002, .did = 0x73df, .arch = "RDNA 2", .chip = "Navi 22", .process = "7 nm", .cores = "2560 shaders", .mem_type = "GDDR6", .bus_bits = 192, .tdp_w = 230 },
     .{ .match = "RX 6800 XT", .vid = 0x1002, .did = 0x73bf, .arch = "RDNA 2", .chip = "Navi 21", .process = "7 nm", .cores = "4608 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 300 },
+    .{ .match = "RX 6800", .vid = 0x1002, .did = 0x73bf, .arch = "RDNA 2", .chip = "Navi 21", .process = "7 nm", .cores = "3840 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 250 },
     .{ .match = "RX 6900 XT", .vid = 0x1002, .did = 0x73bf, .arch = "RDNA 2", .chip = "Navi 21", .process = "7 nm", .cores = "5120 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 300 },
     .{ .match = "RX 7600", .vid = 0x1002, .did = 0x7480, .arch = "RDNA 3", .chip = "Navi 33", .process = "6 nm", .cores = "2048 shaders", .mem_type = "GDDR6", .bus_bits = 128, .tdp_w = 165 },
     .{ .match = "RX 7700 XT", .vid = 0x1002, .did = 0x747e, .arch = "RDNA 3", .chip = "Navi 32", .process = "5 nm", .cores = "3456 shaders", .mem_type = "GDDR6", .bus_bits = 192, .tdp_w = 245 },
     .{ .match = "RX 7800 XT", .vid = 0x1002, .did = 0x747e, .arch = "RDNA 3", .chip = "Navi 32", .process = "5 nm", .cores = "3840 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 263 },
     .{ .match = "RX 7900 XTX", .vid = 0x1002, .did = 0x744c, .arch = "RDNA 3", .chip = "Navi 31", .process = "5 nm", .cores = "6144 shaders", .mem_type = "GDDR6", .bus_bits = 384, .tdp_w = 355 },
     .{ .match = "RX 7900 XT", .vid = 0x1002, .did = 0x744c, .arch = "RDNA 3", .chip = "Navi 31", .process = "5 nm", .cores = "5376 shaders", .mem_type = "GDDR6", .bus_bits = 320, .tdp_w = 315 },
+    .{ .match = "RX 7900 GRE", .vid = 0x1002, .did = 0x744c, .arch = "RDNA 3", .chip = "Navi 31", .process = "5 nm", .cores = "5120 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 260 },
     .{ .match = "RX 9070 XT", .vid = 0x1002, .did = 0x7550, .arch = "RDNA 4", .chip = "Navi 48", .process = "4 nm", .cores = "4096 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 304 },
     .{ .match = "RX 9070", .vid = 0x1002, .did = 0x7550, .arch = "RDNA 4", .chip = "Navi 48", .process = "4 nm", .cores = "3584 shaders", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 220 },
     .{ .match = "RX 9060 XT", .vid = 0x1002, .did = 0x7590, .arch = "RDNA 4", .chip = "Navi 44", .process = "4 nm", .cores = "2048 shaders", .mem_type = "GDDR6", .bus_bits = 128, .tdp_w = 160 },
     .{ .match = "RX 9060", .vid = 0x1002, .did = 0x7590, .arch = "RDNA 4", .chip = "Navi 44", .process = "4 nm", .cores = "1792 shaders", .mem_type = "GDDR6", .bus_bits = 128, .tdp_w = 132 },
     // Intel Arc
-    .{ .match = "Arc A380", .vid = 0x8086, .did = 0x56a5, .arch = "Alchemist", .chip = "DG2-128", .process = "6 nm", .cores = "1024 EU", .mem_type = "GDDR6", .bus_bits = 96, .tdp_w = 75 },
+    .{ .match = "Arc A380", .vid = 0x8086, .did = 0x56a5, .arch = "Alchemist", .chip = "DG2-128", .process = "6 nm", .cores = "128 EU (1024 shading)", .mem_type = "GDDR6", .bus_bits = 96, .tdp_w = 75 },
     .{ .match = "Arc A580", .vid = 0x8086, .did = 0x56a2, .arch = "Alchemist", .chip = "DG2-512", .process = "6 nm", .cores = "3072 shading", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 185 },
     .{ .match = "Arc A750", .vid = 0x8086, .did = 0x56a1, .arch = "Alchemist", .chip = "DG2-512", .process = "6 nm", .cores = "3584 shading", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 225 },
     .{ .match = "Arc A770", .vid = 0x8086, .did = 0x56a0, .arch = "Alchemist", .chip = "DG2-512", .process = "6 nm", .cores = "4096 shading", .mem_type = "GDDR6", .bus_bits = 256, .tdp_w = 225 },
@@ -818,15 +821,69 @@ const gpu_specs = [_]GpuSpec{
     .{ .match = "Apple M1", .vid = 0x106b, .did = 0, .arch = "Apple AGX G13", .chip = "M1", .process = "5 nm", .cores = "7-8 cores", .mem_type = "Unified", .bus_bits = 0, .tdp_w = 0 },
 };
 
-fn lookupGpuSpec(model: []const u8, vid: u16, did: u16) ?GpuSpec {
-    // Match by exact model substring first (disambiguates shared PCI IDs like Polaris/Navi).
-    for (gpu_specs) |sp| {
-        if (containsInsensitive(model, sp.match)) return sp;
+fn isVariantQualifier(tok: []const u8) bool {
+    const quals = [_][]const u8{
+        "ti", "super", "xt", "xtx", "gre", "se", "le", "gt", "gts",
+        "pro", "max", "ultra", "m", "laptop", "mobile",
+    };
+    for (quals) |q| {
+        if (util.eqlInsensitive(tok, q)) return true;
     }
-    if (vid != 0 and did != 0) {
-        for (gpu_specs) |sp| {
-            if (sp.vid == vid and sp.did == did) return sp;
+    return false;
+}
+
+fn matchModelToken(model: []const u8, pattern: []const u8) bool {
+    if (pattern.len == 0 or model.len < pattern.len) return false;
+    var i: usize = 0;
+    while (i + pattern.len <= model.len) : (i += 1) {
+        var matched = true;
+        for (0..pattern.len) |j| {
+            if (std.ascii.toLower(model[i + j]) != std.ascii.toLower(pattern[j])) {
+                matched = false;
+                break;
+            }
         }
+        if (!matched) continue;
+        // Require word boundaries on both sides (blocks "RX 570" matching "RX 5700").
+        if (i > 0 and std.ascii.isAlphanumeric(model[i - 1])) continue;
+        const end = i + pattern.len;
+        if (end < model.len and std.ascii.isAlphanumeric(model[end])) continue;
+        // Reject when followed by a variant qualifier token (blocks "GTX 1650" matching "GTX 1650 Ti").
+        var k = end;
+        while (k < model.len and (model[k] == ' ' or model[k] == '-')) : (k += 1) {}
+        var t_end = k;
+        while (t_end < model.len and std.ascii.isAlphanumeric(model[t_end])) : (t_end += 1) {}
+        if (t_end > k and isVariantQualifier(model[k..t_end])) continue;
+        return true;
+    }
+    return false;
+}
+
+fn lookupGpuSpec(model: []const u8, vid: u16, did: u16) ?GpuSpec {
+    // Never substitute desktop specs for mobile/laptop GPUs.
+    if (containsInsensitive(model, "laptop") or containsInsensitive(model, "mobile") or containsInsensitive(model, "max-q")) {
+        return null;
+    }
+    var best: ?GpuSpec = null;
+    for (gpu_specs) |sp| {
+        if (matchModelToken(model, sp.match)) {
+            if (best == null or sp.match.len > best.?.match.len) {
+                best = sp;
+            }
+        }
+    }
+    if (best != null) return best;
+    // Safe PCI ID fallback: only when (vid, did) is unique in the table AND model is missing/generic.
+    if (vid != 0 and did != 0 and (model.len == 0 or std.mem.eql(u8, model, "unknown") or containsInsensitive(model, "vga") or containsInsensitive(model, "3d controller"))) {
+        var found: ?GpuSpec = null;
+        var count: usize = 0;
+        for (gpu_specs) |sp| {
+            if (sp.vid == vid and sp.did == did) {
+                found = sp;
+                count += 1;
+            }
+        }
+        if (count == 1) return found;
     }
     return null;
 }
@@ -1370,6 +1427,29 @@ test "x86Microarch, detectVendor, lookupGpuSpec, and formatCacheLine return accu
     const rx9060 = lookupGpuSpec("AMD Radeon RX 9060", 0, 0).?;
     try std.testing.expectEqualStrings("Navi 44", rx9060.chip);
     try std.testing.expectEqualStrings("1792 shaders", rx9060.cores);
+
+    const rx5700xt = lookupGpuSpec("AMD Radeon RX 5700 XT", 0x1002, 0x731f).?;
+    try std.testing.expectEqualStrings("Navi 10", rx5700xt.chip);
+    try std.testing.expectEqualStrings("2560 shaders", rx5700xt.cores);
+
+    const rx5700 = lookupGpuSpec("AMD Radeon RX 5700", 0x1002, 0x731f).?;
+    try std.testing.expectEqualStrings("Navi 10", rx5700.chip);
+    try std.testing.expectEqualStrings("2304 shaders", rx5700.cores);
+
+    const rx6800 = lookupGpuSpec("AMD Radeon RX 6800", 0x1002, 0x73bf).?;
+    try std.testing.expectEqualStrings("Navi 21", rx6800.chip);
+    try std.testing.expectEqualStrings("3840 shaders", rx6800.cores);
+
+    const rx7900gre = lookupGpuSpec("AMD Radeon RX 7900 GRE", 0x1002, 0x744c).?;
+    try std.testing.expectEqualStrings("Navi 31", rx7900gre.chip);
+    try std.testing.expectEqualStrings("5120 shaders", rx7900gre.cores);
+
+    try std.testing.expect(lookupGpuSpec("NVIDIA GeForce RTX 4070 Laptop GPU", 0x10de, 0x2820) == null);
+    try std.testing.expect(lookupGpuSpec("NVIDIA GeForce GTX 1650 Ti", 0x10de, 0x1f95) == null);
+    try std.testing.expect(lookupGpuSpec("AMD Radeon RX 6950 XT", 0x1002, 0x73bf) == null);
+
+    const arca380 = lookupGpuSpec("Intel Arc A380", 0, 0).?;
+    try std.testing.expectEqualStrings("128 EU (1024 shading)", arca380.cores);
 
     var buf: [128]u8 = undefined;
     try std.testing.expectEqualStrings("L1d 32 KiB, L1i 32 KiB, L2 512 KiB, L3 16 MiB", formatCacheLine(32768, 32768, 524288, 16777216, &buf));
