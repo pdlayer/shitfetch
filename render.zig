@@ -6,6 +6,7 @@ const detect_git = @import("detect_git.zig");
 const git_scan = @import("git_scan.zig");
 const git_store = @import("git_store.zig");
 const uwu = @import("uwu.zig");
+const image = @import("image.zig");
 
 fn formatValue(out: []u8, value: []const u8, value_color: []const u8) void {
     if (out.len == 0) return;
@@ -121,6 +122,10 @@ fn customTokenValue(name: []const u8, data: *const types.Data, user: []const u8,
     if (std.mem.eql(u8, name, "locale") or std.mem.eql(u8, name, "lang")) return types.cstrSlice(&data.locale);
     if (std.mem.eql(u8, name, "ip") or std.mem.eql(u8, name, "local_ip") or std.mem.eql(u8, name, "local-ip"))
         return types.cstrSlice(&data.local_ip);
+    if (std.mem.eql(u8, name, "battery") or std.mem.eql(u8, name, "bat"))
+        return types.cstrSlice(&data.battery);
+    if (std.mem.eql(u8, name, "media") or std.mem.eql(u8, name, "player") or std.mem.eql(u8, name, "song") or std.mem.eql(u8, name, "music"))
+        return types.cstrSlice(&data.media);
     return "";
 }
 
@@ -261,6 +266,8 @@ fn defaultModuleKey(module: types.Module) []const u8 {
         .display => "display",
         .locale => "locale",
         .local_ip => "local ip",
+        .battery => "battery",
+        .media => "media",
     };
 }
 
@@ -282,6 +289,8 @@ fn moduleValue(module: types.Module, data: *const types.Data) []const u8 {
         .display => types.cstrSlice(&data.display),
         .locale => types.cstrSlice(&data.locale),
         .local_ip => types.cstrSlice(&data.local_ip),
+        .battery => types.cstrSlice(&data.battery),
+        .media => types.cstrSlice(&data.media),
         .disk => types.cstrSlice(&data.disk),
     };
 }
@@ -375,6 +384,9 @@ pub fn buildInfoLines(
 
         if (entry.module == .display and std.mem.eql(u8, types.cstrSlice(&data.display), "unknown"))
             continue;
+        if ((entry.module == .battery and data.battery[0] == 0) or
+            (entry.module == .media and data.media[0] == 0))
+            continue;
 
         var entry_key_color_resolved: [32]u8 = undefined;
         const ekc_spec = types.cstrSlice(&entry.key_color);
@@ -443,6 +455,7 @@ fn gitModuleKey(m: types.GitModule) []const u8 {
         .loc => "loc",
         .size => "size",
         .license => "license",
+        .activity => "activity",
     };
 }
 
@@ -875,6 +888,9 @@ pub fn buildGitInfoLines(
                     addLine(lines, &count, effective_key_color, entry_separator, effective_value_color, key, lic, null, settings.show_perf, perf_ms);
                 }
             },
+            .activity => {
+                addActivityHeatmapLines(settings, lines, &count, effective_key_color, entry_separator, effective_value_color, data, perf_ms);
+            },
         }
     }
     if (settings.uwu) uwu.applyToInfoLines(lines[0..count]);
@@ -884,6 +900,8 @@ pub fn buildGitInfoLines(
 const StdoutBuf = struct {
     buf: [16384]u8 = undefined,
     pos: usize = 0,
+    capture: ?*std.ArrayList(u8) = null,
+    cap_gpa: ?std.mem.Allocator = null,
 
     fn flush(self: *StdoutBuf) void {
         if (self.pos > 0) {
@@ -893,6 +911,9 @@ const StdoutBuf = struct {
     }
 
     fn writeAll(self: *StdoutBuf, bytes: []const u8) void {
+        if (self.capture) |cap| {
+            cap.appendSlice(self.cap_gpa.?, bytes) catch {};
+        }
         if (bytes.len >= self.buf.len) {
             self.flush();
             util.writeStdout(bytes);
@@ -904,6 +925,9 @@ const StdoutBuf = struct {
     }
 
     fn writeByte(self: *StdoutBuf, b: u8) void {
+        if (self.capture) |cap| {
+            cap.append(self.cap_gpa.?, b) catch {};
+        }
         if (self.pos >= self.buf.len) self.flush();
         self.buf[self.pos] = b;
         self.pos += 1;
@@ -932,13 +956,23 @@ pub fn render(
     info_lines: []const types.InfoLine,
     key_color_in: []const u8,
 ) void {
+    renderEx(settings, logo_lines, info_lines, key_color_in, null);
+}
+
+pub fn renderEx(
+    settings: *const types.Settings,
+    logo_lines: []const types.LogoLine,
+    info_lines: []const types.InfoLine,
+    key_color_in: []const u8,
+    proto_img: ?image.ProtoImage,
+) void {
     var id_user: [128]u8 = undefined;
     var id_host: [128]u8 = undefined;
     util.identity(&id_user, &id_host);
-    renderWithHeader(settings, logo_lines, info_lines, key_color_in, .{
+    renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, .{
         .left = types.cstrSlice(&id_user),
         .right = types.cstrSlice(&id_host),
-    });
+    }, proto_img);
 }
 
 pub fn renderWithHeader(
@@ -948,8 +982,26 @@ pub fn renderWithHeader(
     key_color_in: []const u8,
     header: types.HeaderPair,
 ) void {
+    renderWithHeaderEx(settings, logo_lines, info_lines, key_color_in, header, null);
+}
+
+pub fn renderWithHeaderEx(
+    settings: *const types.Settings,
+    logo_lines: []const types.LogoLine,
+    info_lines: []const types.InfoLine,
+    key_color_in: []const u8,
+    header: types.HeaderPair,
+    proto_img: ?image.ProtoImage,
+) void {
     var out = StdoutBuf{};
     defer out.flush();
+
+    var cap: std.ArrayList(u8) = .empty;
+    defer cap.deinit(std.heap.c_allocator);
+    if (settings.save_path[0] != 0) {
+        out.capture = &cap;
+        out.cap_gpa = std.heap.c_allocator;
+    }
 
     var max_logo: usize = 0;
     for (logo_lines) |l| {
@@ -1003,11 +1055,25 @@ pub fn renderWithHeader(
     const rows = @max(logo_lines.len, right_rows);
     const logo_top: usize = if (logo_lines.len > 0 and rows > logo_lines.len) (rows - logo_lines.len) / 2 else 0;
 
+    if (proto_img != null and rows > 0) {
+        var r_i: usize = 0;
+        while (r_i < rows) : (r_i += 1) util.writeStdout("\n");
+        var up_buf: [32]u8 = undefined;
+        const up = std.fmt.bufPrint(&up_buf, "\x1b[{d}A", .{rows}) catch "";
+        if (up.len > 0) util.writeStdout(up);
+    }
+
     for (0..rows) |i| {
         const has_logo = logo_lines.len > 0 and i >= logo_top and (i - logo_top) < logo_lines.len;
         const logo_row = if (has_logo) i - logo_top else 0;
         const has_info = i >= header_rows and (i - header_rows) < info_lines.len;
 
+        if (proto_img) |pimg| {
+            if (has_logo and i == logo_top) {
+                out.flush();
+                util.writeStdout(pimg.seq);
+            }
+        }
         if (has_logo) out.writeAll(types.cstrSlice(&logo_lines[logo_row].text));
 
         if (settings.show_header and has_logo and i < header_rows and (settings.template != .mini or i == 0)) {
@@ -1056,6 +1122,15 @@ pub fn renderWithHeader(
         }
         out.writeByte('\n');
     }
+    out.flush();
+    if (settings.save_path[0] != 0) {
+        var save_err: [256]u8 = @splat(0);
+        if (!image.saveAnsiCard(std.heap.c_allocator, cap.items, types.cstrSlice(&settings.save_path), &save_err)) {
+            var ebuf: [320]u8 = undefined;
+            const emsg = std.fmt.bufPrint(&ebuf, "shitfetch: save: {s}\n", .{types.cstrSlice(&save_err)}) catch return;
+            util.writeStderr(emsg);
+        }
+    }
 }
 
 test "formatValue colors percentage tokens by threshold" {
@@ -1065,6 +1140,83 @@ test "formatValue colors percentage tokens by threshold" {
 
     formatValue(&out, "(%{85})", "39");
     try std.testing.expectEqualStrings("(\x1b[31m85%\x1b[39m)", types.cstrSlice(&out));
+}
+
+fn contribLevel(count: u32, max_day: u32) u3 {
+    if (count == 0) return 0;
+    if (max_day <= 4) return @intCast(@min(count, 4));
+    const r = @sqrt(@as(f32, @floatFromInt(count)) / @as(f32, @floatFromInt(max_day)));
+    if (r <= 0.25) return 1;
+    if (r <= 0.50) return 2;
+    if (r <= 0.75) return 3;
+    return 4;
+}
+
+fn addActivityHeatmapLines(
+    settings: *const types.Settings,
+    lines: []types.InfoLine,
+    count: *usize,
+    key_color: []const u8,
+    separator: []const u8,
+    value_color: []const u8,
+    data: *const detect_git.GitData,
+    perf_ms: f64,
+) void {
+    const repo = if (data.repo) |*r| r else return;
+    if (repo.contrib_len == 0) return;
+
+    const total_weeks: usize = (repo.contrib_len + 6) / 7;
+    const show_weeks: usize = @min(total_weeks, 20);
+    const start_week: usize = total_weeks - show_weeks;
+
+    var max_day: u32 = 0;
+    const scan_start = start_week * 7;
+    if (scan_start < repo.contrib_len) {
+        for (repo.contrib_days[scan_start..repo.contrib_len]) |c| {
+            if (c > max_day) max_day = c;
+        }
+    }
+
+    const level_rgb = [5][3]u8{
+        .{ 42, 48, 58 },
+        .{ 14, 68, 41 },
+        .{ 0, 109, 50 },
+        .{ 38, 166, 65 },
+        .{ 57, 211, 83 },
+    };
+
+    const pad_len = "activity".len + separator.len;
+    const suffix: []const u8 = if (repo.commits_capped) "+" else "";
+
+    for (0..7) |d| {
+        var row_buf: [512]u8 = undefined;
+        var rw: std.Io.Writer = .fixed(row_buf[0 .. row_buf.len - 1]);
+        var last_fg: u8 = 0xFF;
+
+        var w = start_week;
+        while (w < total_weeks) : (w += 1) {
+            const idx = w * 7 + d;
+            if (idx >= repo.contrib_len) {
+                rw.writeAll("  ") catch break;
+                continue;
+            }
+            const lvl = contribLevel(repo.contrib_days[idx], max_day);
+            if (last_fg != lvl) {
+                const rgb = level_rgb[lvl];
+                rw.print("\x1b[38;2;{d};{d};{d}m", .{ rgb[0], rgb[1], rgb[2] }) catch break;
+                last_fg = lvl;
+            }
+            rw.writeAll("■ ") catch break;
+        }
+        rw.writeAll("\x1b[0m") catch {};
+
+        if (d == 0) {
+            rw.print("\x1b[38;5;244m({d}{s}/yr)\x1b[0m", .{ repo.contrib_year_total, suffix }) catch {};
+            addLine(lines, count, key_color, separator, value_color, "activity", rw.buffered(), null, settings.show_perf, perf_ms);
+        } else {
+            addRawContinuationLine(lines, count, pad_len, rw.buffered());
+        }
+    }
 }
 
 test "formatRelativeAge and formatHumanBytes handle singular and plural grammar" {
@@ -1114,4 +1266,15 @@ test "buildDisplayLanguages folds tail into Other so percentages sum to 100" {
     for (out[0..n]) |l| sum += l.percentage;
     try std.testing.expectApproxEqAbs(@as(f64, 100.0), sum, 1e-6);
     try std.testing.expectApproxEqAbs(@as(f64, 1.8), out[4].percentage, 1e-6);
+}
+
+test "contribLevel computes accurate intensity buckets" {
+    try std.testing.expectEqual(@as(u3, 0), contribLevel(0, 10));
+    try std.testing.expectEqual(@as(u3, 1), contribLevel(1, 3));
+    try std.testing.expectEqual(@as(u3, 3), contribLevel(3, 3));
+    // With sqrt scaling (max=16): 1->0.25 (1), 4->0.50 (2), 9->0.75 (3), 16->1.0 (4)
+    try std.testing.expectEqual(@as(u3, 1), contribLevel(1, 16));
+    try std.testing.expectEqual(@as(u3, 2), contribLevel(4, 16));
+    try std.testing.expectEqual(@as(u3, 3), contribLevel(9, 16));
+    try std.testing.expectEqual(@as(u3, 4), contribLevel(16, 16));
 }

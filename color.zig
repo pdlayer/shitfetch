@@ -839,6 +839,107 @@ pub fn resolve(spec: []const u8, logo_color: []const u8, out: []u8) bool {
     return false;
 }
 
+fn parseSgrToken(s: []const u8, idx: *usize) ?u32 {
+    if (idx.* >= s.len) return null;
+    var val: u32 = 0;
+    var any = false;
+    while (idx.* < s.len) {
+        const ch = s[idx.*];
+        if (ch == ';') {
+            idx.* += 1;
+            break;
+        }
+        if (ch >= '0' and ch <= '9') {
+            val = val *| 10 +| (ch - '0');
+            any = true;
+        }
+        idx.* += 1;
+    }
+    return if (any) val else 0;
+}
+
+pub fn indexedRgb(k: u8) [3]u8 {
+    const base16 = [16][3]u8{
+        .{ 0x29, 0x2b, 0x30 },
+        .{ 0xcd, 0x40, 0x42 },
+        .{ 0x38, 0xac, 0x63 },
+        .{ 0xcf, 0xa8, 0x42 },
+        .{ 0x42, 0x7b, 0xd8 },
+        .{ 0xb6, 0x58, 0xb2 },
+        .{ 0x32, 0x9f, 0xac },
+        .{ 0xc6, 0xcb, 0xd0 },
+        .{ 0x64, 0x69, 0x74 },
+        .{ 0xff, 0x63, 0x69 },
+        .{ 0x63, 0xdf, 0x82 },
+        .{ 0xff, 0xdc, 0x65 },
+        .{ 0x62, 0x9b, 0xff },
+        .{ 0xec, 0x8c, 0xed },
+        .{ 0x69, 0xdf, 0xe8 },
+        .{ 0xf1, 0xf3, 0xf5 },
+    };
+    if (k < 16) return base16[k];
+    if (k >= 232) {
+        const g: u8 = @intCast(8 + (@as(u16, k) - 232) * 10);
+        return .{ g, g, g };
+    }
+    const v: u16 = k - 16;
+    const r_idx = v / 36;
+    const g_idx = (v / 6) % 6;
+    const b_idx = v % 6;
+    const cube = struct {
+        fn c(x: u16) u8 {
+            return if (x == 0) 0 else @intCast(55 + x * 40);
+        }
+    }.c;
+    return .{ cube(r_idx), cube(g_idx), cube(b_idx) };
+}
+
+pub fn sgrToRgb(sgr: []const u8) [3]u8 {
+    var bold = false;
+    var rgb = [3]u8{ 0xe1, 0xe5, 0xeb };
+    var idx: usize = 0;
+    while (parseSgrToken(sgr, &idx)) |val| {
+        if (val == 0) {
+            bold = false;
+            rgb = .{ 0xe1, 0xe5, 0xeb };
+        } else if (val == 1) {
+            bold = true;
+        } else if (val >= 30 and val <= 37) {
+            const k: u8 = @intCast((val - 30) + @as(u32, if (bold) 8 else 0));
+            rgb = indexedRgb(k);
+        } else if (val >= 90 and val <= 97) {
+            rgb = indexedRgb(@intCast((val - 90) + 8));
+        } else if (val == 39) {
+            rgb = .{ 0xe1, 0xe5, 0xeb };
+        } else if (val == 38) {
+            const kind = parseSgrToken(sgr, &idx) orelse break;
+            if (kind == 5) {
+                const n = parseSgrToken(sgr, &idx) orelse break;
+                rgb = indexedRgb(@intCast(@min(n, 255)));
+            } else if (kind == 2) {
+                const r = parseSgrToken(sgr, &idx) orelse break;
+                const g = parseSgrToken(sgr, &idx) orelse break;
+                const b = parseSgrToken(sgr, &idx) orelse break;
+                rgb = .{
+                    @intCast(@min(r, 255)),
+                    @intCast(@min(g, 255)),
+                    @intCast(@min(b, 255)),
+                };
+            }
+        }
+    }
+    return rgb;
+}
+
+pub fn shadeRgb(rgb: [3]u8, factor: f32) [3]u8 {
+    const f: f32 = if (std.math.isNan(factor)) 0.0 else std.math.clamp(factor, 0.0, 1.5);
+    return .{
+        @intFromFloat(std.math.clamp(4.0 + @as(f32, @floatFromInt(rgb[0])) * f, 0.0, 255.0)),
+        @intFromFloat(std.math.clamp(4.0 + @as(f32, @floatFromInt(rgb[1])) * f, 0.0, 255.0)),
+        @intFromFloat(std.math.clamp(4.0 + @as(f32, @floatFromInt(rgb[2])) * f, 0.0, 255.0)),
+    };
+}
+
 test "paletteForOs and resolve match C behavior" {
     const arch_pal = paletteForOs("arch");
     try std.testing.expectEqualStrings("36", arch_pal[0]);
@@ -860,4 +961,20 @@ test "paletteForOs and resolve match C behavior" {
     try std.testing.expectEqualStrings("38;5;208", types.cstrSlice(&buf));
 
     try std.testing.expect(!resolve("not-a-color", "36", &buf));
+}
+
+test "sgrToRgb and shadeRgb convert standard, 256, and truecolor codes" {
+    try std.testing.expectEqual([3]u8{ 0x32, 0x9f, 0xac }, sgrToRgb("36"));
+    try std.testing.expectEqual([3]u8{ 0x69, 0xdf, 0xe8 }, sgrToRgb("1;36"));
+    try std.testing.expectEqual([3]u8{ 0xff, 0x63, 0x69 }, sgrToRgb("91"));
+    // 208 = 16 + 192 -> r=5 (255), g=2 (135), b=0 (0)
+    try std.testing.expectEqual([3]u8{ 255, 135, 0 }, sgrToRgb("38;5;208"));
+    // 240 -> 8 + 8*10 = 88
+    try std.testing.expectEqual([3]u8{ 88, 88, 88 }, sgrToRgb("38;5;240"));
+    try std.testing.expectEqual([3]u8{ 10, 20, 30 }, sgrToRgb("38;2;10;20;30"));
+    try std.testing.expectEqual([3]u8{ 0xe1, 0xe5, 0xeb }, sgrToRgb("39"));
+
+    try std.testing.expectEqual([3]u8{ 4, 4, 4 }, shadeRgb(.{ 0, 0, 0 }, 0.5));
+    try std.testing.expectEqual([3]u8{ 104, 54, 4 }, shadeRgb(.{ 200, 100, 0 }, 0.5));
+    try std.testing.expectEqual([3]u8{ 4, 4, 4 }, shadeRgb(.{ 200, 100, 0 }, std.math.nan(f32)));
 }

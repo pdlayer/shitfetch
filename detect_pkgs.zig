@@ -120,30 +120,50 @@ const FileMeta = struct {
 };
 
 fn statMeta(path: []const u8) ?FileMeta {
-    if (builtin.os.tag != .linux) return null;
+    if (builtin.os.tag == .windows) return null;
     if (path.len == 0 or path.len >= types.max_path) return null;
     var zbuf: [types.max_path]u8 = undefined;
     @memcpy(zbuf[0..path.len], path);
     zbuf[path.len] = 0;
-    var stx: std.os.linux.Statx = undefined;
-    if (std.os.linux.errno(std.os.linux.statx(std.os.linux.AT.FDCWD, zbuf[0..path.len :0], 0, .{
-        .TYPE = true,
-        .INO = true,
-        .SIZE = true,
-        .MTIME = true,
-    }, &stx)) != .SUCCESS) return null;
-    const ftype = stx.mode & 0o170000;
-    // Compose dev from major/minor identically to linux makedev
-    const dev: u64 = (@as(u64, stx.dev_major) << 32) | @as(u64, stx.dev_minor);
-    return .{
-        .dev = dev,
-        .ino = stx.ino,
-        .size = stx.size,
-        .mtime_sec = stx.mtime.sec,
-        .mtime_nsec = stx.mtime.nsec,
-        .is_reg = ftype == 0o100000,
-        .is_dir = ftype == 0o040000,
-    };
+
+    if (builtin.os.tag == .linux) {
+        var stx: std.os.linux.Statx = undefined;
+        if (std.os.linux.errno(std.os.linux.statx(std.os.linux.AT.FDCWD, zbuf[0..path.len :0], 0, .{
+            .TYPE = true,
+            .INO = true,
+            .SIZE = true,
+            .MTIME = true,
+        }, &stx)) != .SUCCESS) return null;
+        const ftype = stx.mode & 0o170000;
+        // Compose dev from major/minor identically to linux makedev
+        const dev: u64 = (@as(u64, stx.dev_major) << 32) | @as(u64, stx.dev_minor);
+        return .{
+            .dev = dev,
+            .ino = stx.ino,
+            .size = stx.size,
+            .mtime_sec = stx.mtime.sec,
+            .mtime_nsec = stx.mtime.nsec,
+            .is_reg = ftype == 0o100000,
+            .is_dir = ftype == 0o040000,
+        };
+    }
+
+    if (comptime builtin.os.tag == .macos) {
+        var st: std.c.Stat = undefined;
+        if (util.posix.stat(zbuf[0..path.len :0], &st) != 0) return null;
+        if (st.size < 0) return null;
+        const ftype = @as(u32, @intCast(st.mode)) & 0o170000;
+        return .{
+            .dev = @bitCast(@as(i64, st.dev)),
+            .ino = @intCast(st.ino),
+            .size = @intCast(st.size),
+            .mtime_sec = @intCast(st.mtimespec.sec),
+            .mtime_nsec = @intCast(st.mtimespec.nsec),
+            .is_reg = ftype == 0o100000,
+            .is_dir = ftype == 0o040000,
+        };
+    }
+    return null;
 }
 
 const pkg_cache_magic: u32 = 0x434B5053;
@@ -888,30 +908,59 @@ fn countHomebrew(home: []const u8) i32 {
         "/home/linuxbrew/.linuxbrew/opt",
         types.bufPrintZ(&b2, "{s}/homebrew/opt", .{home}),
         "/usr/local/opt",
+        "/opt/homebrew/opt",
     };
+    var total: i32 = 0;
     for (opt_paths) |p| {
         const n = countNonhiddenDirEntries(p);
-        if (n > 0) return n;
+        if (n > 0) {
+            total = n;
+            break;
+        }
     }
     const cellar_paths = [_][]const u8{
         types.bufPrintZ(&b1, "{s}/.linuxbrew/Cellar", .{home}),
         "/home/linuxbrew/.linuxbrew/Cellar",
         types.bufPrintZ(&b2, "{s}/homebrew/Cellar", .{home}),
         "/usr/local/Cellar",
+        "/opt/homebrew/Cellar",
     };
-    for (cellar_paths) |p| {
-        const n = countHomebrewCellarPath(p);
-        if (n > 0) return n;
+    if (total == 0) {
+        for (cellar_paths) |p| {
+            const n = countHomebrewCellarPath(p);
+            if (n > 0) {
+                total = n;
+                break;
+            }
+        }
     }
-    return -1;
+    const cask_paths = [_][]const u8{
+        "/opt/homebrew/Caskroom",
+        "/usr/local/Caskroom",
+        types.bufPrintZ(&b1, "{s}/homebrew/Caskroom", .{home}),
+    };
+    for (cask_paths) |p| {
+        const n = countHomebrewCellarPath(p);
+        if (n > 0) {
+            total += n;
+            break;
+        }
+    }
+    return if (total > 0) total else -1;
 }
 
 fn detectHomebrew(home: []const u8) bool {
     var pbuf: [types.max_path]u8 = undefined;
     if (util.fileExists(types.bufPrintZ(&pbuf, "{s}/.linuxbrew/opt", .{home})) or
         util.fileExists("/home/linuxbrew/.linuxbrew/opt")) return true;
-    return util.fileExists(types.bufPrintZ(&pbuf, "{s}/homebrew/opt", .{home})) or
-        util.fileExists("/usr/local/opt");
+    if (util.fileExists(types.bufPrintZ(&pbuf, "{s}/homebrew/opt", .{home})) or
+        util.fileExists("/usr/local/opt") or
+        util.fileExists("/opt/homebrew/opt") or
+        util.fileExists("/opt/homebrew/Cellar") or
+        util.fileExists("/usr/local/Cellar") or
+        util.fileExists("/opt/homebrew/Caskroom") or
+        util.fileExists("/usr/local/Caskroom")) return true;
+    return false;
 }
 
 fn countRpmCached(db_path: []const u8) i32 {
@@ -1024,6 +1073,18 @@ fn countKpkg() i32 {
     return countNonhiddenDirEntries("/var/cache/kpkg/installed");
 }
 fn countMacports() i32 {
+    const db_path = "/opt/local/var/macports/registry/registry.db";
+    if (statMeta(db_path)) |meta| {
+        if (meta.is_reg) {
+            if (pkgCacheLookup(db_path, meta)) |cached| return cached;
+            if (detect_rpm.countSqliteTable(std.heap.c_allocator, db_path, "ports")) |n| {
+                if (n > 0) {
+                    pkgCacheStore(db_path, meta, n);
+                    return n;
+                }
+            }
+        }
+    }
     return countHomebrewCellarPath("/opt/local/var/macports/software");
 }
 

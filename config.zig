@@ -549,6 +549,8 @@ pub fn moduleFromName(name: []const u8) ?types.Module {
     if (std.mem.eql(u8, name, "display")) return .display;
     if (std.mem.eql(u8, name, "locale") or std.mem.eql(u8, name, "lang")) return .locale;
     if (std.mem.eql(u8, name, "local_ip") or std.mem.eql(u8, name, "local-ip") or std.mem.eql(u8, name, "ip")) return .local_ip;
+    if (std.mem.eql(u8, name, "battery") or std.mem.eql(u8, name, "bat")) return .battery;
+    if (std.mem.eql(u8, name, "media") or std.mem.eql(u8, name, "player") or std.mem.eql(u8, name, "song") or std.mem.eql(u8, name, "music")) return .media;
     return null;
 }
 
@@ -868,6 +870,10 @@ pub fn gitModuleFromName(raw: []const u8) ?types.GitModule {
         .{ "loc", .loc },
         .{ "size", .size },
         .{ "license", .license },
+        .{ "activity", .activity },
+        .{ "heatmap", .activity },
+        .{ "graph", .activity },
+        .{ "contributions", .activity },
     };
     for (map) |m| {
         if (std.mem.eql(u8, low, m[0])) return m[1];

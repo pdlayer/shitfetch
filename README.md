@@ -1,14 +1,18 @@
 # shitfetch
 
-Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), FreeBSD, NetBSD, OpenBSD, DragonFly BSD, and Windows.
+Minimal Zig 0.17.1 system fetch tool for Linux, Android (Termux), macOS, FreeBSD, NetBSD, OpenBSD, DragonFly BSD, and Windows.
 
-Reads OS, hardware, display, disk, and package information directly from local
-databases and system APIs with zero C-header build dependencies. Supports
-built-in and custom ASCII logos, live spinning logos (`--spin`), Wavefront
-`.obj` 3D models (`--obj`) with `.mtl` materials and optional PNG textures
-(loaded lazily via `dlopen` of `libpng`), and a pure-Zig git/repository fetch
-mode (`-g` / `--git`) that inspects `.git`, packfiles, `.gitignore`, code/comment
-LOC, dependencies, and licenses without spawning `git`.
+Reads OS, hardware, display, disk, battery, media, and package information
+directly from local databases and system APIs with zero C-header build
+dependencies. Supports built-in and custom ASCII logos, live 3D voxel DDA
+raycasted spinning logos (`--spin`), Wavefront `.obj` 3D models (`--obj`) with
+`.mtl` materials and optional PNG textures (loaded lazily via `dlopen` of
+`libpng`), deep hardware fetch modes (`--cpu`, `--gpu`), image logos (`--image`
+with Kitty Graphics Protocol, iTerm2 OSC 1337, and truecolor half-block fallback
+via `--image-protocol`), PNG terminal card export (`--save PATH.png`), and a
+pure-Zig git/repository fetch mode (`-g` / `--git`) that inspects `.git`,
+packfiles, `.gitignore`, code/comment LOC, dependencies, licenses, and a
+53-week `activity` contribution heatmap without spawning `git`.
 
 ## Build & Install
 
@@ -41,6 +45,19 @@ make
 make PREFIX="$PREFIX" install
 ```
 
+### macOS
+
+Requires `zig` (`0.17.1`) on macOS. Detection uses native sysctl, Mach,
+IOKit, CoreGraphics, and CoreFoundation APIs via `dlopen`; no Xcode or C
+headers are required.
+
+```sh
+git clone https://github.com/pdlayer/shitfetch
+cd shitfetch
+zig build -Doptimize=ReleaseSafe
+./zig-out/bin/shitfetch
+```
+
 ### Windows
 
 Requires `zig` (`0.17.1`). Run from a Command Prompt:
@@ -71,6 +88,12 @@ shitfetch --spin=y --spin-shade=braille --spin-speed=1.5
 shitfetch --obj model.obj
 shitfetch --obj model.obj --spin
 shitfetch --fire
+shitfetch --cpu
+shitfetch --gpu
+shitfetch --gpu -l nvidia
+shitfetch --image photo.png
+shitfetch --image photo.png --image-protocol kitty
+shitfetch --save card.png
 shitfetch -g --qr
 shitfetch --qr=https://ziglang.org --spin
 shitfetch --uwu
@@ -80,7 +103,7 @@ shitfetch --uwu
 
 Config file search paths:
 - `$XDG_CONFIG_HOME/shitfetch/config.jsonc`
-- `~/.config/shitfetch/config.jsonc` (Linux / Termux)
+- `~/.config/shitfetch/config.jsonc` (Linux / Termux / macOS)
 - `%APPDATA%\shitfetch\config.jsonc` (Windows)
 
 The format is strict JSONC (`//` and `/* ... */` comments allowed):
@@ -96,7 +119,8 @@ The format is strict JSONC (`//` and `/* ... */` comments allowed):
   },
   "modules": [
     "os", "host", "kernel", "uptime",
-    "packages", "shell", "display", "cpu", "gpu", "memory", "disk"
+    "packages", "shell", "display", "cpu", "gpu", "memory", "disk",
+    "battery", "media"
   ],
   "disk": {
     "all": true,

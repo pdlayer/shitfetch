@@ -16,6 +16,7 @@
         "detect_display.zig",
         "detect_git.zig",
         "detect_gpu.zig",
+        "detect_macos.zig",
         "detect_pkgs.zig",
         "detect_rpm.zig",
         "fire.zig",

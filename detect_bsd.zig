@@ -498,21 +498,12 @@ fn recordBsdMount(
 
     const used = if (total_bytes > avail_bytes) total_bytes - avail_bytes else 0;
     const pct: u32 = @intFromFloat((@as(f64, @floatFromInt(used)) * 100.0) / @as(f64, @floatFromInt(total_bytes)));
-    const gib: u64 = 1024 * 1024 * 1024;
     const idx = data.disk_count;
     data.disk_count += 1;
     seen_fsid[idx] = fsid;
     types.copyZ(&data.disk_mounts[idx], mnt);
 
-    if (settings.disk_show_fs) {
-        _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}}) - {s}", .{
-            used / gib, total_bytes / gib, pct, fstype,
-        });
-    } else {
-        _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}})", .{
-            used / gib, total_bytes / gib, pct,
-        });
-    }
+    detect_disk.formatDiskUsage(&data.disk_values[idx], used, total_bytes, pct, settings.disk_show_fs, fstype);
 }
 
 pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {

@@ -75,7 +75,8 @@ pub fn collectGitData(gpa: std.mem.Allocator, settings: *const types.Settings) !
         modEnabled(settings, .created) or
         modEnabled(settings, .updated) or
         modEnabled(settings, .authors) or
-        modEnabled(settings, .contributors);
+        modEnabled(settings, .contributors) or
+        modEnabled(settings, .activity);
     const need_pending = modEnabled(settings, .pending);
     const need_features = modEnabled(settings, .deps) or
         modEnabled(settings, .build) or

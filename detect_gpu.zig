@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const types = @import("types.zig");
 const util = @import("util.zig");
 const detect_bsd = @import("detect_bsd.zig");
+const detect_macos = @import("detect_macos.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const DISPLAY_DEVICE_MIRRORING_DRIVER: u32 = 0x00000008;
@@ -182,6 +183,11 @@ pub fn detectGpu(data: *types.Data) void {
         } else {
             types.copyZ(&data.gpu, "unknown");
         }
+        return;
+    }
+
+    if (comptime util.is_macos) {
+        detect_macos.detectGpu(data);
         return;
     }
 

@@ -19,6 +19,10 @@ pub fn build(b: *std.Build) void {
         .name = "shitfetch",
         .root_module = root_module,
     });
+    if (target.result.os.tag == .macos) {
+        exe.rdynamic = true;
+        exe.forceUndefinedSymbol("_shitfetch_mr_dump");
+    }
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);

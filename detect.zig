@@ -7,6 +7,9 @@ const detect_gpu = @import("detect_gpu.zig");
 const detect_display = @import("detect_display.zig");
 const detect_pkgs = @import("detect_pkgs.zig");
 const detect_bsd = @import("detect_bsd.zig");
+const detect_macos = @import("detect_macos.zig");
+const detect_battery = @import("detect_battery.zig");
+const detect_media = @import("detect_media.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const HKEY = *anyopaque;
@@ -120,13 +123,13 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "advapi32" fn RegCloseKey(HKEY) callconv(.winapi) i32;
     extern "iphlpapi" fn GetAdaptersAddresses(u32, u32, ?*anyopaque, ?*IP_ADAPTER_ADDRESSES, *u32) callconv(.winapi) u32;
 } else struct {
-    const AF_INET: if (util.is_bsd) u8 else u16 = 2;
+    const AF_INET: if (util.is_bsd or util.is_macos) u8 else u16 = 2;
     const IFF_UP: c_uint = 1;
     const IFF_LOOPBACK: c_uint = 8;
     const DT_DIR: u8 = 4;
-    const LC_CTYPE: c_int = if (util.is_bsd) 2 else 0;
+    const LC_CTYPE: c_int = if (util.is_bsd or util.is_macos) 2 else 0;
 
-    const SockAddr = if (util.is_bsd) extern struct {
+    const SockAddr = if (util.is_bsd or util.is_macos) extern struct {
         sa_len: u8,
         sa_family: u8,
         sa_data: [14]u8,
@@ -135,7 +138,7 @@ const c = if (builtin.os.tag == .windows) struct {
         sa_data: [14]u8,
     };
 
-    const SockAddrIn = if (util.is_bsd) extern struct {
+    const SockAddrIn = if (util.is_bsd or util.is_macos) extern struct {
         sin_len: u8,
         sin_family: u8,
         sin_port: u16,
@@ -369,6 +372,11 @@ fn detectUptime(out: []u8) void {
         formatDuration(c.GetTickCount64() / 1000, out);
         return;
     }
+    if (comptime util.is_macos) {
+        const sec = detect_macos.uptimeSeconds();
+        if (sec > 0) formatDuration(@intCast(sec), out);
+        return;
+    }
     if (comptime util.is_bsd) {
         const sec = detect_bsd.uptimeSeconds();
         if (sec > 0) formatDuration(@intCast(sec), out);
@@ -423,6 +431,10 @@ fn formatInitName(raw: []const u8, out: []u8) bool {
 fn detectInit(out: []u8) void {
     if (builtin.os.tag == .windows) {
         types.copyZ(out, "Service Control Manager");
+        return;
+    }
+    if (comptime util.is_macos) {
+        detect_macos.detectInit(out);
         return;
     }
     if (comptime util.is_bsd) {
@@ -569,6 +581,11 @@ fn detectShell(out: []u8) void {
         return;
     }
 
+    if (comptime util.is_macos) {
+        detect_macos.detectShell(out);
+        return;
+    }
+
     var psh: [256]u8 = undefined;
     if (readPasswdShell(&psh)) {
         types.copyZ(out, util.basename(types.cstrSlice(&psh)));
@@ -617,6 +634,10 @@ fn detectDewmFromEnv() ?[]const u8 {
 fn detectDewm(out: []u8) void {
     if (builtin.os.tag == .windows) {
         types.copyZ(out, "Explorer");
+        return;
+    }
+    if (comptime util.is_macos) {
+        detect_macos.detectDewm(out);
         return;
     }
     const session_type = getenvSlice("XDG_SESSION_TYPE");
@@ -717,6 +738,12 @@ fn detectTerm(out: []u8) void {
         return;
     }
 
+    if (comptime util.is_macos) {
+        if (getenvSlice("TERM_PROGRAM")) |tp| {
+            types.copyZ(out, detect_macos.prettifyTermProgram(tp) orelse tp);
+            return;
+        }
+    }
     if (getenvSlice("EST_TTY") != null) {
         types.copyZ(out, "est");
         return;
@@ -981,6 +1008,10 @@ fn detectCpu(out: []u8) void {
         return;
     }
 
+    if (comptime util.is_macos) {
+        detect_macos.detectCpu(out);
+        return;
+    }
     if (comptime util.is_bsd) {
         detect_bsd.detectHost(out);
         return;
@@ -1145,6 +1176,10 @@ fn detectMemorySwap(mem_out: []u8, swap_out: []u8) void {
         return;
     }
 
+    if (comptime util.is_macos) {
+        detect_macos.detectMemorySwap(mem_out, swap_out);
+        return;
+    }
     if (comptime util.is_bsd) {
         detect_bsd.detectMemorySwap(mem_out, swap_out);
         return;
@@ -1224,6 +1259,10 @@ fn detectHost(out: []u8) void {
         if (c.GetComputerNameA(out.ptr, &size) == 0) types.copyZ(out, "unknown");
         return;
     }
+    if (comptime util.is_macos) {
+        detect_macos.detectHost(out);
+        return;
+    }
     if (comptime util.is_bsd) {
         detect_bsd.detectHost(out);
         return;
@@ -1292,6 +1331,10 @@ fn detectKernel(out: []u8) void {
         } else {
             types.copyZ(out, "unknown");
         }
+        return;
+    }
+    if (comptime util.is_macos) {
+        detect_macos.detectKernel(out);
         return;
     }
     if (comptime util.is_bsd) {
@@ -1398,9 +1441,18 @@ pub fn collectData(gpa: std.mem.Allocator, settings: *const types.Settings, data
 
     data.* = std.mem.zeroes(types.Data);
 
+    var async_media: detect_media.AsyncMedia = if (comptime util.is_macos) blk: {
+        if (settings.module_enabled[@backingInt(types.Module.media)]) {
+            break :blk detect_media.startAsync();
+        }
+        break :blk .{};
+    } else .{};
+
     if (perf) t0 = util.nowMs();
     if (builtin.os.tag == .windows) {
         readWindowsOs(&data.os_id, &data.os_pretty);
+    } else if (comptime util.is_macos) {
+        detect_macos.detectOs(&data.os_id, &data.os_pretty);
     } else if (comptime util.is_bsd) {
         detect_bsd.detectOs(&data.os_id, &data.os_pretty);
     } else {
@@ -1473,6 +1525,11 @@ pub fn collectData(gpa: std.mem.Allocator, settings: *const types.Settings, data
             if (settings.module_enabled[@backingInt(types.Module.memory)]) data.module_time_ms[@backingInt(types.Module.memory)] = dt;
             if (settings.module_enabled[@backingInt(types.Module.swap)]) data.module_time_ms[@backingInt(types.Module.swap)] = dt;
         }
+    }
+    if (settings.module_enabled[@backingInt(types.Module.battery)]) {
+        if (perf) t0 = util.nowMs();
+        detect_battery.detectBattery(&data.battery);
+        if (perf) data.module_time_ms[@backingInt(types.Module.battery)] = util.nowMs() - t0;
     } else {
         types.copyZ(&data.memory, "unknown");
         types.copyZ(&data.swap, "unknown");
@@ -1516,8 +1573,26 @@ pub fn collectData(gpa: std.mem.Allocator, settings: *const types.Settings, data
         if (perf) data.module_time_ms[@backingInt(types.Module.local_ip)] = util.nowMs() - t0;
     } else types.copyZ(&data.local_ip, "unknown");
 
+    if (settings.module_enabled[@backingInt(types.Module.battery)]) {
+        if (perf) t0 = util.nowMs();
+        detect_battery.detectBattery(&data.battery);
+        if (perf) data.module_time_ms[@backingInt(types.Module.battery)] = util.nowMs() - t0;
+    } else data.battery[0] = 0;
+
+    if (settings.module_enabled[@backingInt(types.Module.media)]) {
+        if (perf) t0 = util.nowMs();
+        if (comptime util.is_macos) {
+            detect_media.finishAsync(&async_media, &data.media);
+        } else {
+            detect_media.detectMedia(&data.media);
+        }
+        if (perf) data.module_time_ms[@backingInt(types.Module.media)] = util.nowMs() - t0;
+    } else data.media[0] = 0;
+
     if (data.os_pretty[0] == 0) types.copyZ(&data.os_pretty, "unknown");
-    if (data.os_id[0] == 0) types.copyZ(&data.os_id, "linux");
+    if (data.os_id[0] == 0) {
+        if (comptime util.is_macos) types.copyZ(&data.os_id, "macos") else types.copyZ(&data.os_id, "linux");
+    }
     if (data.gpu[0] == 0) types.copyZ(&data.gpu, "unknown");
     if (data.display[0] == 0) types.copyZ(&data.display, "unknown");
     if (data.locale[0] == 0) types.copyZ(&data.locale, "unknown");
@@ -1540,6 +1615,11 @@ pub fn refreshLive(settings: *const types.Settings, data: *types.Data) void {
             if (settings.module_enabled[@backingInt(types.Module.memory)]) data.module_time_ms[@backingInt(types.Module.memory)] = dt;
             if (settings.module_enabled[@backingInt(types.Module.swap)]) data.module_time_ms[@backingInt(types.Module.swap)] = dt;
         }
+    }
+    if (settings.module_enabled[@backingInt(types.Module.battery)]) {
+        if (perf) t0 = util.nowMs();
+        detect_battery.detectBattery(&data.battery);
+        if (perf) data.module_time_ms[@backingInt(types.Module.battery)] = util.nowMs() - t0;
     }
 }
 

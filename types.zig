@@ -39,8 +39,10 @@ pub const Module = enum(c_int) {
     display = 14,
     locale = 15,
     local_ip = 16,
+    battery = 17,
+    media = 18,
 
-    pub const count = 17;
+    pub const count = 19;
 };
 
 pub const GitModule = enum(c_int) {
@@ -62,8 +64,9 @@ pub const GitModule = enum(c_int) {
     loc = 15,
     size = 16,
     license = 17,
+    activity = 18,
 
-    pub const count = 18;
+    pub const count = 19;
 };
 
 pub const HeaderPair = struct {
@@ -132,6 +135,21 @@ pub const SpinShade = enum(c_int) {
         if (std.mem.eql(u8, value, "ascii")) return .ascii;
         if (std.mem.eql(u8, value, "braille")) return .braille;
         if (std.mem.eql(u8, value, "blocks")) return .blocks;
+        return null;
+    }
+};
+
+pub const ImageProtocol = enum(c_int) {
+    auto = 0,
+    kitty = 1,
+    iterm2 = 2,
+    halfblock = 3,
+
+    pub fn parse(value: []const u8) ?ImageProtocol {
+        if (std.mem.eql(u8, value, "auto")) return .auto;
+        if (std.mem.eql(u8, value, "kitty")) return .kitty;
+        if (std.mem.eql(u8, value, "iterm2") or std.mem.eql(u8, value, "iterm")) return .iterm2;
+        if (std.mem.eql(u8, value, "halfblock") or std.mem.eql(u8, value, "halfblocks") or std.mem.eql(u8, value, "blocks")) return .halfblock;
         return null;
     }
 };
@@ -212,6 +230,9 @@ pub const Settings = extern struct {
     fire: bool,
     qr_enabled: bool,
     qr_text: [272]u8,
+    image_path: [max_path]u8,
+    image_protocol: ImageProtocol,
+    save_path: [max_path]u8,
 };
 
 pub const InfoLine = extern struct {
@@ -261,6 +282,8 @@ pub const Data = extern struct {
     display: [128]u8,
     locale: [128]u8,
     local_ip: [64]u8,
+    battery: [128]u8,
+    media: [256]u8,
     module_time_ms: [Module.count]f64,
 };
 
@@ -302,7 +325,7 @@ pub const default_module_order = [_]Module{
     .os,       .host,     .kernel,  .init, .uptime,
     .packages, .shell,    .display, .dewm, .term,
     .cpu,      .gpu,      .memory,  .swap, .disk,
-    .locale,   .local_ip,
+    .locale,   .local_ip, .battery, .media,
 };
 
 pub const mini_module_order = [_]Module{
@@ -336,7 +359,7 @@ pub const default_git_module_order = [_]GitModule{
     .project, .version, .created,      .languages, .deps,
     .build,   .ci,      .docker,       .python,    .authors,
     .pending, .updated, .contributors, .repo,      .commits,
-    .loc,     .size,    .license,
+    .loc,     .size,    .license,     .activity,
 };
 
 pub const mini_git_module_order = [_]GitModule{

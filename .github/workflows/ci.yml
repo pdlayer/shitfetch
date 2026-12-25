@@ -91,6 +91,38 @@ jobs:
           .\zig-out\bin\shitfetch.exe --help
           .\zig-out\bin\shitfetch.exe -l none
 
+  macos:
+    needs: fmt-and-check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Run unit tests (Debug)
+        run: zig build test -Doptimize=Debug --summary all
+
+      - name: Run unit tests (ReleaseSafe)
+        run: zig build test -Doptimize=ReleaseSafe --summary all
+
+      - name: Build ReleaseSafe binary
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Smoke test binary
+        run: |
+          ./zig-out/bin/shitfetch --version
+          ./zig-out/bin/shitfetch --help
+          ./zig-out/bin/shitfetch --no-config
+          ./zig-out/bin/shitfetch --no-config --perf
+          ./zig-out/bin/shitfetch -l none --no-config
+          ./zig-out/bin/shitfetch -l macos -t mini --no-config
+          ./zig-out/bin/shitfetch -g --no-config
+          ./zig-out/bin/shitfetch --qr --no-config
+          ./zig-out/bin/shitfetch --uwu --no-config
+          ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+
   cross-compile:
     needs: fmt-and-check
     runs-on: ubuntu-latest
@@ -101,6 +133,8 @@ jobs:
           - x86_64-linux-gnu
           - aarch64-linux-gnu
           - x86_64-windows-gnu
+          - x86_64-macos
+          - aarch64-macos
           - x86_64-freebsd
           - aarch64-freebsd
           - x86_64-netbsd

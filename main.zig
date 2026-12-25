@@ -10,6 +10,15 @@ const detect_git = @import("detect_git.zig");
 const spin = @import("spin.zig");
 const qr = @import("qr.zig");
 const fire = @import("fire.zig");
+const detect_media = @import("detect_media.zig");
+const hw = @import("hw.zig");
+const image = @import("image.zig");
+
+export fn shitfetch_mr_dump(a: ?*anyopaque, b: ?*anyopaque) callconv(.c) void {
+    if (comptime @import("builtin").os.tag == .macos) {
+        detect_media.shitfetch_mr_dump(a, b);
+    }
+}
 
 const help_str =
     \\shitfetch - fast, minimal system fetch
@@ -21,7 +30,12 @@ const help_str =
     \\  -h, --help        show help
     \\  -v, --version     show version
     \\  -g, --git [PATH]  show git/repository info (defaults to .)
+    \\      --cpu         show detailed CPU architecture info
+    \\      --gpu         show detailed GPU hardware info
     \\  -l, --logo NAME   set logo name (or none)
+    \\      --image PATH  render an image as the logo (Kitty, iTerm2, or half-blocks)
+    \\      --image-protocol MODE  image mode (auto, kitty, iterm2, halfblock)
+    \\      --save PATH   export output as a PNG terminal card
     \\      --obj PATH    render a Wavefront .obj 3D mesh as the logo
     \\  -t, --template    set template (default or mini)
     \\      --modules CSV set module order, e.g. os,kernel,shell,local-ip
@@ -306,6 +320,9 @@ pub fn main(init: std.process.Init) u8 {
     var requested_logo: [64]u8 = @splat(0);
     var logo_set = false;
     var requested_obj: ?[]const u8 = null;
+    var requested_image: ?[]const u8 = null;
+    var requested_image_proto: ?types.ImageProtocol = null;
+    var requested_save: ?[]const u8 = null;
     var requested_modules: ?[]const u8 = null;
     var config_path: ?[]const u8 = null;
     var explicit_config = false;
@@ -317,6 +334,8 @@ pub fn main(init: std.process.Init) u8 {
     var qr_text: ?[]const u8 = null;
     var git_mode = false;
     var git_path: ?[]const u8 = null;
+    var cpu_mode = false;
+    var gpu_mode = false;
 
     var i: usize = 1;
     while (i < args_list.len) : (i += 1) {
@@ -375,6 +394,60 @@ pub fn main(init: std.process.Init) u8 {
                 return 1;
             }
             requested_obj = arg[6..];
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--image")) {
+            if (i + 1 >= args_list.len or args_list[i + 1].len == 0) {
+                writeErr("shitfetch: missing value for --image\n");
+                return 1;
+            }
+            i += 1;
+            requested_image = args_list[i];
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "--image=")) {
+            if (arg.len == 8) {
+                writeErr("shitfetch: missing value for --image\n");
+                return 1;
+            }
+            requested_image = arg[8..];
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--image-protocol")) {
+            if (i + 1 >= args_list.len or args_list[i + 1].len == 0) {
+                writeErr("shitfetch: missing value for --image-protocol\n");
+                return 1;
+            }
+            i += 1;
+            requested_image_proto = types.ImageProtocol.parse(args_list[i]) orelse {
+                printErr("shitfetch: unknown image protocol: {s}\n", .{args_list[i]});
+                return 1;
+            };
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "--image-protocol=")) {
+            const val = arg[17..];
+            requested_image_proto = types.ImageProtocol.parse(val) orelse {
+                printErr("shitfetch: unknown image protocol: {s}\n", .{val});
+                return 1;
+            };
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--save")) {
+            if (i + 1 >= args_list.len or args_list[i + 1].len == 0) {
+                writeErr("shitfetch: missing value for --save\n");
+                return 1;
+            }
+            i += 1;
+            requested_save = args_list[i];
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "--save=")) {
+            if (arg.len == 7) {
+                writeErr("shitfetch: missing value for --save\n");
+                return 1;
+            }
+            requested_save = arg[7..];
             continue;
         }
         if (std.mem.eql(u8, arg, "-t") or std.mem.eql(u8, arg, "--template")) {
@@ -458,6 +531,14 @@ pub fn main(init: std.process.Init) u8 {
             fire_set = true;
             continue;
         }
+        if (std.mem.eql(u8, arg, "--cpu")) {
+            cpu_mode = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--gpu")) {
+            gpu_mode = true;
+            continue;
+        }
         if (std.mem.eql(u8, arg, "--qr")) {
             qr_set = true;
             if (i + 1 < args_list.len and args_list[i + 1].len > 0 and args_list[i + 1][0] != '-') {
@@ -539,7 +620,19 @@ pub fn main(init: std.process.Init) u8 {
     if (spin_set.fps) settings.spin.fps = spin_cli.fps;
     if (spin_set.ramp) types.copyZ(&settings.spin.ramp, types.cstrSlice(&spin_cli.ramp));
     if (requested_obj) |op| types.copyZ(&settings.spin.obj_path, op);
+    if (requested_image) |ip| types.copyZ(&settings.image_path, ip);
+    if (requested_image_proto) |pp| settings.image_protocol = pp;
+    if (requested_save) |sp| types.copyZ(&settings.save_path, sp);
     spin.clampSpin(&settings.spin);
+
+    if (cpu_mode) {
+        hw.runCpu(gpa, settings);
+        return 0;
+    }
+    if (gpu_mode) {
+        hw.runGpu(gpa, settings);
+        return 0;
+    }
 
     if (settings.git.enabled) {
         const git_data = detect_git.collectGitData(gpa, settings) catch {
@@ -581,10 +674,29 @@ pub fn main(init: std.process.Init) u8 {
         };
         defer gpa.free(logo_lines);
 
-        const info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info_lines);
+        var info_count = render_mod.buildGitInfoLines(settings, key_color, git_data, info_lines);
         var logo_count: usize = 0;
+        var effective_key: []const u8 = key_color;
+        var img_accent: [32]u8 = @splat(0);
+        var proto_img: ?image.ProtoImage = null;
+        defer if (proto_img) |p| gpa.free(p.seq);
 
-        if (settings.show_logo and settings.fire) {
+        if (settings.show_logo and settings.image_path[0] != 0) {
+            var img_err: [256]u8 = @splat(0);
+            const total_rows = info_count +
+                (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
+                (if (settings.show_ansi) @as(usize, 3) else 0);
+            const req_proto: types.ImageProtocol = if (settings.save_path[0] != 0 and settings.image_protocol == .auto) .halfblock else settings.image_protocol;
+            logo_count = image.loadImageLogo(gpa, types.cstrSlice(&settings.image_path), req_proto, total_rows, logo_lines, &img_accent, &proto_img, &img_err);
+            if (logo_count == 0) {
+                if (img_err[0] != 0) printErr("shitfetch: image: {s}\n", .{types.cstrSlice(&img_err)});
+                return 1;
+            }
+            if (std.mem.eql(u8, types.cstrSlice(&settings.key_color_spec), "logo") and img_accent[0] != 0) {
+                effective_key = types.cstrSlice(&img_accent);
+                info_count = render_mod.buildGitInfoLines(settings, effective_key, git_data, info_lines);
+            }
+        } else if (settings.show_logo and settings.fire) {
             const total_rows = info_count +
                 (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
                 (if (settings.show_ansi) @as(usize, 3) else 0);
@@ -605,10 +717,10 @@ pub fn main(init: std.process.Init) u8 {
             logo_count = logo.loadLogoEx(gpa, settings, git_data.primaryLangKey(), logo_lines, .lang);
         }
 
-        render_mod.renderWithHeader(settings, logo_lines[0..logo_count], info_lines[0..info_count], key_color, .{
+        render_mod.renderWithHeaderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, .{
             .left = git_data.repoName(),
             .right = git_data.branchName(),
-        });
+        }, proto_img);
         return 0;
     }
 
@@ -653,10 +765,29 @@ pub fn main(init: std.process.Init) u8 {
     };
     defer gpa.free(logo_lines);
 
-    const info_count = render_mod.buildInfoLines(settings, key_color, data, info_lines);
+    var info_count = render_mod.buildInfoLines(settings, key_color, data, info_lines);
     var logo_count: usize = 0;
+    var effective_key: []const u8 = key_color;
+    var img_accent: [32]u8 = @splat(0);
+    var proto_img: ?image.ProtoImage = null;
+    defer if (proto_img) |p| gpa.free(p.seq);
 
-    if (settings.show_logo and settings.fire) {
+    if (settings.show_logo and settings.image_path[0] != 0) {
+        var img_err: [256]u8 = @splat(0);
+        const total_rows = info_count +
+            (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
+            (if (settings.show_ansi) @as(usize, 3) else 0);
+        const req_proto: types.ImageProtocol = if (settings.save_path[0] != 0 and settings.image_protocol == .auto) .halfblock else settings.image_protocol;
+        logo_count = image.loadImageLogo(gpa, types.cstrSlice(&settings.image_path), req_proto, total_rows, logo_lines, &img_accent, &proto_img, &img_err);
+        if (logo_count == 0) {
+            if (img_err[0] != 0) printErr("shitfetch: image: {s}\n", .{types.cstrSlice(&img_err)});
+            return 1;
+        }
+        if (std.mem.eql(u8, types.cstrSlice(&settings.key_color_spec), "logo") and img_accent[0] != 0) {
+            effective_key = types.cstrSlice(&img_accent);
+            info_count = render_mod.buildInfoLines(settings, effective_key, data, info_lines);
+        }
+    } else if (settings.show_logo and settings.fire) {
         const total_rows = info_count +
             (if (settings.show_header) (if (settings.template == .mini) @as(usize, 1) else 2) else 0) +
             (if (settings.show_ansi) @as(usize, 3) else 0);
@@ -677,7 +808,7 @@ pub fn main(init: std.process.Init) u8 {
         logo_count = logo.loadLogo(gpa, settings, types.cstrSlice(&data.os_id), logo_lines);
     }
 
-    render_mod.render(settings, logo_lines[0..logo_count], info_lines[0..info_count], key_color);
+    render_mod.renderEx(settings, logo_lines[0..logo_count], info_lines[0..info_count], effective_key, proto_img);
     return 0;
 }
 
@@ -699,6 +830,10 @@ test {
     _ = @import("detect_pkgs.zig");
     _ = @import("detect.zig");
     _ = @import("detect_bsd.zig");
+    _ = @import("detect_battery.zig");
+    _ = @import("detect_media.zig");
+    _ = @import("hw.zig");
+    _ = @import("image.zig");
     _ = @import("git_store.zig");
     _ = @import("git_scan.zig");
     _ = @import("git_detect.zig");

@@ -295,16 +295,23 @@ fn readWholeFile(gpa: std.mem.Allocator, path: []const u8, max_bytes: usize) ?[]
         }
         return buf;
     } else {
-        var stx: std.os.linux.Statx = undefined;
+        var len: usize = 0;
         if (builtin.os.tag == .linux) {
+            var stx: std.os.linux.Statx = undefined;
             if (std.os.linux.errno(std.os.linux.statx(std.os.linux.AT.FDCWD, zpath, 0, .{ .TYPE = true, .SIZE = true }, &stx)) != .SUCCESS)
                 return null;
             if ((stx.mode & 0o170000) != 0o100000 or stx.size == 0 or stx.size > max_bytes) return null;
+            len = @intCast(stx.size);
+        } else {
+            var st: std.c.Stat = undefined;
+            if (util.posix.stat(zpath, &st) != 0) return null;
+            const ftype = @as(u32, @intCast(st.mode)) & 0o170000;
+            if (ftype != 0o100000 or st.size <= 0 or @as(u64, @intCast(st.size)) > max_bytes) return null;
+            len = @intCast(st.size);
         }
         const fd = c.open(zpath, util.O_RDONLY | util.O_CLOEXEC);
         if (fd < 0) return null;
         defer _ = c.close(fd);
-        const len: usize = @intCast(stx.size);
         const buf = gpa.alloc(u8, len) catch return null;
         var off: usize = 0;
         while (off < len) {
@@ -549,7 +556,20 @@ fn ensureLibpng() bool {
     if (builtin.os.tag == .windows) return false;
     if (!g_png_tried) {
         g_png_tried = true;
-        const libs = [_][*:0]const u8{ "libpng16.so.16", "libpng16.so", "libpng.so" };
+        const libs: []const [*:0]const u8 = if (comptime builtin.os.tag == .macos)
+            &.{
+                "libpng16.16.dylib",
+                "libpng16.dylib",
+                "libpng.dylib",
+                "/opt/homebrew/lib/libpng16.16.dylib",
+                "/opt/homebrew/lib/libpng16.dylib",
+                "/usr/local/lib/libpng16.16.dylib",
+                "/usr/local/lib/libpng16.dylib",
+                "/opt/local/lib/libpng16.16.dylib",
+                "/opt/local/lib/libpng16.dylib",
+            }
+        else
+            &.{ "libpng16.so.16", "libpng16.so", "libpng.so" };
         for (libs) |lib| {
             const h = c.dlopen(lib, c.RTLD_LAZY) orelse continue;
             const s1 = c.dlsym(h, "png_image_begin_read_from_memory");
@@ -627,6 +647,48 @@ fn tryLoadPng(gpa: std.mem.Allocator, path: []const u8, out: *Tex) bool {
     };
     downsampleTexture(out);
     return true;
+}
+
+pub const RgbaImage = struct {
+    rgba: []u8,
+    width: u32,
+    height: u32,
+};
+
+pub fn loadPngRgba(gpa: std.mem.Allocator, path: []const u8) ?RgbaImage {
+    if (!ensureLibpng()) return null;
+    const file_buf = readWholeFile(gpa, path, max_png_bytes) orelse return null;
+    defer gpa.free(file_buf);
+
+    var img = std.mem.zeroes(PngImage);
+    img.version = 1; // PNG_IMAGE_VERSION
+    if (g_png_begin.?(&img, file_buf.ptr, file_buf.len) == 0) return null;
+    if (img.width == 0 or img.height == 0 or img.width > max_png_dim or img.height > max_png_dim) {
+        g_png_free.?(&img);
+        return null;
+    }
+    img.format = 3; // PNG_FORMAT_RGBA
+    const byte_len = std.math.mul(usize, std.math.mul(usize, img.width, img.height) catch {
+        g_png_free.?(&img);
+        return null;
+    }, 4) catch {
+        g_png_free.?(&img);
+        return null;
+    };
+    const buf = gpa.alloc(u8, byte_len) catch {
+        g_png_free.?(&img);
+        return null;
+    };
+    if (g_png_finish.?(&img, null, buf.ptr, 0, null) == 0) {
+        gpa.free(buf);
+        g_png_free.?(&img);
+        return null;
+    }
+    return .{
+        .rgba = buf,
+        .width = img.width,
+        .height = img.height,
+    };
 }
 
 fn loadTextureForMtl(gpa: std.mem.Allocator, mesh: *Mesh, obj_dir: []const u8, mtl_dir: []const u8, map_kd: []const u8) c_int {

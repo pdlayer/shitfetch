@@ -12,6 +12,11 @@ prints a compact system summary alongside an ASCII logo or a Wavefront
 It supports
 .BR Linux ,
 .B Android (Termux) ,
+.BR macOS ,
+.BR FreeBSD ,
+.BR NetBSD ,
+.BR OpenBSD ,
+.BR DragonFly " BSD,"
 and
 .BR Windows ,
 reading system and package data directly from local files, package databases,
@@ -49,6 +54,33 @@ Use
 to disable logo output.
 Also accepted as
 .BI \-\-logo= NAME\fR.
+.TP
+.B \-\-cpu
+Display detailed CPU information (microarchitecture, cores/threads, clock speed,
+L1/L2/L3 cache, ISA features, family/model/stepping) alongside a vendor logo.
+.TP
+.B \-\-gpu
+Display detailed GPU information (architecture, chip, process, shaders/CUDA/cores,
+memory/VRAM, board partner, PCIe link, PCI ID, driver, and live sensors where
+available) alongside a vendor logo.
+.TP
+.BI \-\-image " PATH"
+Render an image file as the logo using Kitty Graphics Protocol, iTerm2 inline
+images (OSC 1337), or truecolor half-blocks as a fallback.
+Also accepted as
+.BI \-\-image= PATH\fR.
+.TP
+.BI \-\-image\-protocol " MODE"
+Select the image rendering protocol for
+.BR \-\-image :
+.BR auto " (default), " kitty ", " iterm2 ", or " halfblock .
+Also accepted as
+.BI \-\-image\-protocol= MODE\fR.
+.TP
+.BI \-\-save " PATH"
+Export the rendered ANSI output as a rounded terminal card PNG image.
+Also accepted as
+.BI \-\-save= PATH\fR.
 .TP
 .BI \-\-obj " PATH"
 Load a Wavefront
@@ -154,7 +186,7 @@ Shading renderer:
 .B auto
 uses
 .B braille
-for
+for extruded 3D voxel logos and
 .B \-\-obj
 meshes.
 .B ascii
@@ -196,8 +228,10 @@ Full logo, ANSI color swatches, and modules:
 .BR swap ,
 .BR disk ,
 .BR locale ,
+.BR local-ip ,
+.BR battery ,
 and
-.BR local-ip .
+.BR media .
 .TP
 .B mini
 Compact logo, no color swatches, and modules:
@@ -228,8 +262,16 @@ Supported module names:
 .BR swap ,
 .BR disk ,
 .BR locale ,
+.BR local-ip ,
+.BR battery ,
 and
-.BR local-ip .
+.BR media .
+.PP
+.B battery
+and
+.B media
+auto-hide when unavailable (e.g. desktops without a battery or when no media is
+playing).
 .PP
 Aliases:
 .BR pkgs
@@ -241,7 +283,11 @@ Aliases:
 .BR lang
 .RB ( locale ),
 .BR ip " / " local_ip
-.RB ( local-ip ).
+.RB ( local-ip ),
+.BR bat
+.RB ( battery ),
+.BR player " / " song " / " music
+.RB ( media ).
 .PP
 In
 .B \-g
@@ -263,8 +309,9 @@ In
 .BR commits ,
 .BR loc ,
 .BR size ,
+.BR license ,
 and
-.BR license .
+.BR activity " (" heatmap " / " graph " / " contributions ).
 In
 .B \-g
 mode,
@@ -304,7 +351,7 @@ User configuration file when
 is set.
 .TP
 .B ~/.config/shitfetch/config.jsonc
-Default user configuration file on Linux and Android (Termux).
+Default user configuration file on Linux, Android (Termux), macOS, and BSD.
 .TP
 .B %APPDATA%\\shitfetch\\config.jsonc
 Default user configuration file on Windows (falls back to
@@ -337,6 +384,10 @@ shitfetch \-g
 shitfetch \-g /path/to/repo \-t mini
 shitfetch \-\-spin
 shitfetch \-\-obj model.obj \-\-spin
+shitfetch \-\-cpu
+shitfetch \-\-gpu
+shitfetch \-\-image photo.png
+shitfetch \-\-save card.png
 .fi
 .SH SEE ALSO
 .BR shitfetch (5),

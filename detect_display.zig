@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
 const util = @import("util.zig");
+const detect_macos = @import("detect_macos.zig");
 
 // Native Linux DRM UAPI definitions (zero libdrm header dependency).
 const drm = struct {
@@ -188,7 +189,7 @@ const win = if (builtin.os.tag == .windows) struct {
     extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
 };
 
-fn getMonitorName(edid: []const u8, out: []u8) void {
+pub fn getMonitorName(edid: []const u8, out: []u8) void {
     if (out.len == 0) return;
     out[0] = 0;
     if (edid.len < 128) return;
@@ -421,6 +422,11 @@ pub fn detectDisplay(gpa: std.mem.Allocator, id: []u8, out: []u8) void {
         } else {
             types.copyZ(out, "unknown");
         }
+        return;
+    }
+
+    if (comptime util.is_macos) {
+        detect_macos.detectDisplay(id, out);
         return;
     }
 

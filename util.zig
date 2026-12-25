@@ -7,6 +7,8 @@ pub const is_bsd = switch (builtin.os.tag) {
     else => false,
 };
 
+pub const is_macos = builtin.os.tag == .macos;
+
 pub const O_RDONLY: c_int = 0;
 pub const O_WRONLY: c_int = 1;
 pub const O_CREAT: c_int = if (builtin.os.tag == .windows) 0 else @bitCast(@as(u32, @bitCast(std.c.O{ .CREAT = true })));
@@ -16,7 +18,19 @@ pub const CLOCK_REALTIME: c_int = if (builtin.os.tag == .windows) 0 else @intCas
 pub const CLOCK_MONOTONIC: c_int = if (builtin.os.tag == .windows) 0 else @intCast(@backingInt(std.c.CLOCK.MONOTONIC));
 
 pub const posix = if (builtin.os.tag == .windows) struct {} else struct {
-    pub const passwd = extern struct {
+    pub const passwd = if (builtin.os.tag == .macos) extern struct {
+        pw_name: ?[*:0]const u8,
+        pw_passwd: ?[*:0]const u8,
+        pw_uid: u32,
+        pw_gid: u32,
+        pw_change: i64,
+        pw_class: ?[*:0]const u8,
+        pw_gecos: ?[*:0]const u8,
+        pw_dir: ?[*:0]const u8,
+        pw_shell: ?[*:0]const u8,
+        pw_expire: i64,
+        pw_fields: c_int,
+    } else extern struct {
         pw_name: ?[*:0]const u8,
         pw_passwd: ?[*:0]const u8,
         pw_uid: u32,
@@ -37,6 +51,27 @@ pub const posix = if (builtin.os.tag == .windows) struct {} else struct {
         extern "c" fn __getpwuid50(uid: u32) ?*passwd;
         extern "c" fn __setlocale50(category: c_int, locale: ?[*:0]const u8) ?[*:0]const u8;
         extern "c" fn __posix_rename(old: [*:0]const u8, new: [*:0]const u8) c_int;
+    } else if (builtin.os.tag == .macos) struct {
+        const __stat50 = std.c.stat;
+        const inode64 = struct {
+            extern "c" fn @"lstat$INODE64"(path: [*:0]const u8, buf: *std.c.Stat) c_int;
+            extern "c" fn @"opendir$INODE64"(name: [*:0]const u8) ?*std.c.DIR;
+            extern "c" fn @"readdir$INODE64"(dirp: *std.c.DIR) ?*std.c.dirent;
+        };
+        const plain = struct {
+            extern "c" fn lstat(path: [*:0]const u8, buf: *std.c.Stat) c_int;
+            extern "c" fn opendir(name: [*:0]const u8) ?*std.c.DIR;
+            extern "c" fn readdir(dirp: *std.c.DIR) ?*std.c.dirent;
+        };
+        const lstat = if (builtin.cpu.arch == .x86_64) inode64.@"lstat$INODE64" else plain.lstat;
+        const opendir = if (builtin.cpu.arch == .x86_64) inode64.@"opendir$INODE64" else plain.opendir;
+        const readdir = if (builtin.cpu.arch == .x86_64) inode64.@"readdir$INODE64" else plain.readdir;
+        extern "c" fn closedir(dirp: *std.c.DIR) c_int;
+        extern "c" fn clock_gettime(clk_id: c_int, tp: *std.c.timespec) c_int;
+        extern "c" fn nanosleep(req: *const std.c.timespec, rem: ?*std.c.timespec) c_int;
+        extern "c" fn getpwuid(uid: u32) ?*passwd;
+        extern "c" fn setlocale(category: c_int, locale: ?[*:0]const u8) ?[*:0]const u8;
+        extern "c" fn rename(old: [*:0]const u8, new: [*:0]const u8) c_int;
     } else struct {
         const __stat50 = std.c.stat;
         extern "c" fn lstat(path: [*:0]const u8, buf: *std.c.Stat) c_int;
@@ -60,6 +95,7 @@ pub const posix = if (builtin.os.tag == .windows) struct {} else struct {
     pub const getpwuid = if (builtin.os.tag == .netbsd) raw.__getpwuid50 else raw.getpwuid;
     pub const setlocale = if (builtin.os.tag == .netbsd) raw.__setlocale50 else raw.setlocale;
     pub const rename = if (builtin.os.tag == .netbsd) raw.__posix_rename else raw.rename;
+    pub const realpath = std.c.realpath;
 };
 
 const c = if (builtin.os.tag == .windows) struct {
@@ -436,6 +472,45 @@ pub fn writeStdout(bytes: []const u8) void {
 
 pub fn writeStderr(bytes: []const u8) void {
     writeFd(2, bytes);
+}
+
+pub fn containsInsensitive(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0 or hay.len < needle.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var matched = true;
+        for (0..needle.len) |j| {
+            if (std.ascii.toLower(hay[i + j]) != std.ascii.toLower(needle[j])) {
+                matched = false;
+                break;
+            }
+        }
+        if (matched) return true;
+    }
+    return false;
+}
+
+pub fn eqlInsensitive(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |ca, cb| {
+        if (std.ascii.toLower(ca) != std.ascii.toLower(cb)) return false;
+    }
+    return true;
+}
+
+pub fn readSmallFile(path: [*:0]const u8, buf: []u8) ?[]const u8 {
+    if (comptime builtin.os.tag == .windows) return null;
+    const fc = struct {
+        extern "c" fn open(p: [*:0]const u8, flags: c_int, ...) c_int;
+        extern "c" fn read(fd: c_int, b: [*]u8, count: usize) isize;
+        extern "c" fn close(fd: c_int) c_int;
+    };
+    const fd = fc.open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return null;
+    defer _ = fc.close(fd);
+    const n = fc.read(fd, buf.ptr, buf.len);
+    if (n <= 0) return null;
+    return std.mem.trim(u8, buf[0..@intCast(n)], " \t\r\n");
 }
 
 test "strlower, trim, basename, and nowMs" {

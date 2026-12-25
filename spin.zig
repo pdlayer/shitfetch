@@ -11,13 +11,10 @@ const obj = @import("obj.zig");
 const uwu = @import("uwu.zig");
 const qr = @import("qr.zig");
 
-const spin_layers: usize = 5;
-const spin_cam_mul: f32 = 7.0;
-const spin_cam_pad: f32 = 5.0;
+const spin_cam_mul: f32 = 4.2;
+const spin_cam_pad: f32 = 2.0;
 const spin_spec_power: f32 = 8.0;
-const spin_normal_flat: f32 = 1.5;
 const spin_dither_floor: f32 = 0.35;
-const spin_max_span: i32 = 6;
 const spin_min_cols: i32 = 12;
 const spin_min_rows: i32 = 6;
 const spin_rgb: u8 = 0xFE;
@@ -74,26 +71,22 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn ioctl(fd: c_int, req: c_ulong, ...) c_int;
 };
 
-const SpinPoint = struct {
-    x: f32,
-    y: f32,
-    z: f32,
-    nx: f32,
-    ny: f32,
-    nz: f32,
-    color_idx: u8,
+const VoxelFace = enum(u3) {
+    pos_z = 0,
+    neg_z = 1,
+    pos_x = 2,
+    neg_x = 3,
+    pos_y = 4,
+    neg_y = 5,
 };
 
-const SpinModel = struct {
-    points: []SpinPoint = &.{},
-    count: usize = 0,
-    radius: f32 = 0,
-    ext_x: f32 = 0,
-    ext_y: f32 = 0,
-    ext_z: f32 = 0,
+const VoxelGrid = struct {
+    cells: []u32 = &.{},
+    w: i32 = 0,
+    h: i32 = 0,
 
-    fn deinit(self: *SpinModel, gpa: std.mem.Allocator) void {
-        if (self.points.len > 0) gpa.free(self.points);
+    fn deinit(self: *VoxelGrid, gpa: std.mem.Allocator) void {
+        if (self.cells.len > 0) gpa.free(self.cells);
         self.* = .{};
     }
 };
@@ -202,41 +195,46 @@ pub fn setKeepFrame(v: bool) void {
     g_keep_frame = v;
 }
 
-fn asciiDensity(cp: u32) f32 {
-    const ch: u8 = @intCast(cp);
-    const tiers = [_]struct { chars: []const u8, w: f32 }{
-        .{ .chars = ".'`,^\"", .w = 0.12 },
-        .{ .chars = ":;_-~!iIl|/\\", .w = 0.22 },
-        .{ .chars = "()[]{}<>=+?*rcvxzsenaoutfjy", .w = 0.38 },
-        .{ .chars = "1723459JLCTYZFVP", .w = 0.52 },
-        .{ .chars = "680kbdpqhmwgHSUXAEGKNRDOQ&%", .w = 0.70 },
-        .{ .chars = "#$MW@B", .w = 0.95 },
-    };
-    for (tiers) |t| {
-        if (std.mem.indexOfScalar(u8, t.chars, ch) != null) return t.w;
-    }
-    return 0.55;
+fn brailleMask(dx: i32, dy: i32) u8 {
+    if (dy == 3) return if (dx == 0) 64 else 128;
+    const b: u8 = if (dx == 1) 8 else 1;
+    if (dy == 1) return b * 2;
+    if (dy == 2) return b * 4;
+    return b;
 }
 
-fn glyphDensity(cp: u32) f32 {
-    const quadrants = [10]f32{ 0.25, 0.25, 0.25, 0.75, 0.5, 0.75, 0.75, 0.25, 0.5, 0.75 };
-    if (cp == 0 or cp == ' ' or cp == '\t' or cp == 0x00A0) return 0.0;
-    if (cp > ' ' and cp < 0x7F) return asciiDensity(cp);
-    if (cp >= 0x2800 and cp <= 0x28FF) {
-        const bits: u8 = @truncate(cp);
-        return @as(f32, @floatFromInt(@popCount(bits))) / 8.0;
+fn glyphInk(cp: u32, dx: i32, dy: i32) bool {
+    if (cp == 0 or cp == ' ' or cp == '\t' or cp == 0x00A0 or cp == 0x2800) return false;
+    if (cp > 0x2800 and cp <= 0x28FF) return ((cp - 0x2800) & brailleMask(dx, dy)) != 0;
+    if (cp == 0x2580) return dy < 2;
+    if (cp >= 0x2581 and cp <= 0x2588) return dy >= 4 - @divTrunc(@as(i32, @intCast(cp - 0x2580 + 1)), 2);
+    if (cp >= 0x2589 and cp <= 0x258F) return dx == 0 or cp <= 0x258B;
+    if (cp == 0x2590 or cp == 0x2595) return dx == 1;
+    if (cp == 0x2594) return dy == 0;
+    if (cp >= 0x2596 and cp <= 0x259F) {
+        const masks = [10]u8{ 4, 8, 1, 13, 9, 7, 11, 2, 6, 14 };
+        const mask = masks[cp - 0x2596];
+        const bit: u8 = (if (dx == 1) @as(u8, 2) else @as(u8, 1)) * (if (dy >= 2) @as(u8, 4) else @as(u8, 1));
+        return (bit & mask) != 0;
     }
-    if (cp == 0x2580 or cp == 0x2590) return 0.5;
-    if (cp >= 0x2581 and cp <= 0x2588) return @as(f32, @floatFromInt(cp - 0x2580)) / 8.0;
-    if (cp >= 0x2589 and cp <= 0x258F) return @as(f32, @floatFromInt(0x2590 - cp)) / 8.0;
-    if (cp == 0x2591) return 0.25;
-    if (cp == 0x2592) return 0.5;
-    if (cp == 0x2593) return 0.75;
-    if (cp == 0x2594 or cp == 0x2595) return 0.125;
-    if (cp >= 0x2596 and cp <= 0x259F) return quadrants[cp - 0x2596];
-    if (cp >= 0x2500 and cp <= 0x257F) return 0.35;
-    if (cp >= 0x25A0 and cp <= 0x25FF) return 0.6;
-    return 0.55;
+    if (cp == '.' or cp == ',') return dy >= 2 and dx == 0;
+    if (cp == '\'' or cp == '`') return dy < 2 and dx == 0;
+    if (cp == ':') return dx == 0 and (dy == 1 or dy == 3);
+    if (cp == '_') return dy == 3;
+    if (cp == '-' or cp == 0x2500 or cp == 0x2501) return dy == 2;
+    if (cp == '|' or cp == 0x2502) return dx == 0;
+    if (cp == '/') return dx == 1 or dy >= 2;
+    if (cp == '\\') return dx == 0 or dy >= 2;
+    return cp > 32;
+}
+
+fn glyphWeight(cp: u32) f32 {
+    if (cp == 0x2591) return 105.0 / 256.0;
+    if (cp == 0x2592) return 165.0 / 256.0;
+    if (cp == 0x2593) return 212.0 / 256.0;
+    if (cp == '+' or cp == '=') return 215.0 / 256.0;
+    if (cp == 'o' or cp == '*') return 226.0 / 256.0;
+    return 1.0;
 }
 
 fn visibleWidth(s: []const u8) usize {
@@ -282,99 +280,79 @@ fn vecNorm(x: *f32, y: *f32, z: *f32) void {
     z.* /= len;
 }
 
-fn heightAt(h: []const f32, rows: usize, cols: usize, row: isize, col: isize) f32 {
-    if (row < 0 or col < 0 or @as(usize, @intCast(row)) >= rows or @as(usize, @intCast(col)) >= cols)
-        return 0.0;
-    return h[@as(usize, @intCast(row)) * cols + @as(usize, @intCast(col))];
+fn nonzero(d: f32) f32 {
+    if (@abs(d) > 1e-6) return d;
+    return if (d < 0.0) -1e-6 else 1e-6;
 }
 
-fn autoDepth(h: []const f32) f32 {
-    var sum: f64 = 0.0;
-    var sumsq: f64 = 0.0;
-    var used: usize = 0;
-    for (h) |v| {
-        if (v <= 0.0) continue;
-        sum += v;
-        sumsq += @as(f64, v) * @as(f64, v);
-        used += 1;
-    }
-    if (used == 0) return 3.0;
-    const mean = sum / @as(f64, @floatFromInt(used));
-    const variance = sumsq / @as(f64, @floatFromInt(used)) - mean * mean;
-    const stddev: f32 = if (variance > 0.0) @floatCast(@sqrt(variance)) else 0.0;
-    return 1.0 + 4.0 * (1.0 - @min(@as(f32, 1.0), stddev / 0.25));
-}
-
-fn addPoint(model: *SpinModel, x: f32, y: f32, z: f32, nx_in: f32, ny_in: f32, nz_in: f32, color_idx: u8) void {
-    var nx = nx_in;
-    var ny = ny_in;
-    var nz = nz_in;
-    vecNorm(&nx, &ny, &nz);
-    model.points[model.count] = .{ .x = x, .y = y, .z = z, .nx = nx, .ny = ny, .nz = nz, .color_idx = color_idx };
-    model.count += 1;
-    const r = @sqrt(x * x + y * y + z * z);
-    if (r > model.radius) model.radius = r;
-    if (@abs(x) > model.ext_x) model.ext_x = @abs(x);
-    if (@abs(y) > model.ext_y) model.ext_y = @abs(y);
-    if (@abs(z) > model.ext_z) model.ext_z = @abs(z);
-}
-
-fn buildModel(gpa: std.mem.Allocator, grid: *const types.LogoGrid, spin: *const types.SpinSettings, out: *SpinModel) bool {
+fn buildVoxelGrid(gpa: std.mem.Allocator, grid: *const types.LogoGrid, palette: *const [9][32]u8, out: *VoxelGrid) bool {
     out.* = .{};
     const cells = grid.cells orelse return false;
-    const n = grid.rows * grid.cols;
-    const h = gpa.alloc(f32, n) catch return false;
-    defer gpa.free(h);
+    if (grid.rows == 0 or grid.cols == 0) return false;
+    if (grid.rows > types.max_logo_lines or grid.cols > types.max_logo_cols) return false;
 
-    var nonempty: usize = 0;
-    for (0..n) |i| {
-        h[i] = glyphDensity(cells[i].cp);
-        if (h[i] > 0.0) nonempty += 1;
-    }
-    if (nonempty == 0) return false;
+    var pal_rgb: [9][3]u8 = undefined;
+    for (0..9) |i| pal_rgb[i] = color.sgrToRgb(types.cstrSlice(&palette[i]));
 
-    const depth = clampf(if (spin.depth > 0.0) spin.depth else autoDepth(h), 0.1, 10.0);
-    out.points = gpa.alloc(SpinPoint, nonempty * (spin_layers + 4)) catch return false;
+    const stride: usize = grid.cols * 2;
+    const full_h: usize = grid.rows * 4;
+    const raw = gpa.alloc(u32, stride * full_h) catch return false;
+    defer gpa.free(raw);
+    @memset(raw, 0);
+
+    var minx: usize = stride;
+    var miny: usize = full_h;
+    var maxx: usize = 0;
+    var maxy: usize = 0;
+    var any = false;
 
     for (0..grid.rows) |row| {
         for (0..grid.cols) |col| {
-            const d = h[row * grid.cols + col];
-            if (d <= 0.0) continue;
-            const hz = d * depth;
-            const wx = @as(f32, @floatFromInt(col)) - @as(f32, @floatFromInt(grid.cols - 1)) * 0.5;
-            const wy = (@as(f32, @floatFromInt(grid.rows - 1)) * 0.5 - @as(f32, @floatFromInt(row))) * 2.0;
-            const ci = cells[row * grid.cols + col].color_idx;
-            const r_i: isize = @intCast(row);
-            const c_i: isize = @intCast(col);
+            const cell = cells[row * grid.cols + col];
+            const cp: u32 = cell.cp;
+            if (cp == 0 or cp == ' ' or cp == '\t' or cp == 0x00A0 or cp == 0x2800) continue;
+            const ci: usize = @min(@as(usize, cell.color_idx), 8);
+            const w = glyphWeight(cp);
+            const rgb = if (w < 1.0) color.shadeRgb(pal_rgb[ci], w) else pal_rgb[ci];
+            const packed_col: u32 = 0x01000000 | (@as(u32, rgb[0]) << 16) | (@as(u32, rgb[1]) << 8) | @as(u32, rgb[2]);
 
-            const dhx = heightAt(h, grid.rows, grid.cols, r_i, c_i + 1) - heightAt(h, grid.rows, grid.cols, r_i, c_i - 1);
-            const dhy = heightAt(h, grid.rows, grid.cols, r_i - 1, c_i) - heightAt(h, grid.rows, grid.cols, r_i + 1, c_i);
-            const open_l = heightAt(h, grid.rows, grid.cols, r_i, c_i - 1) <= 0.0;
-            const open_r = heightAt(h, grid.rows, grid.cols, r_i, c_i + 1) <= 0.0;
-            const open_u = heightAt(h, grid.rows, grid.cols, r_i - 1, c_i) <= 0.0;
-            const open_d = heightAt(h, grid.rows, grid.cols, r_i + 1, c_i) <= 0.0;
-
-            if (!open_l and !open_r and !open_u and !open_d) {
-                for (0..spin_layers) |k| {
-                    const t = @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(spin_layers - 1));
-                    const z = -hz * 0.5 + t * hz;
-                    if (z < 0.0) {
-                        addPoint(out, wx, wy, z, -dhx, -dhy, -spin_normal_flat, ci);
+            var dy: i32 = 0;
+            while (dy < 4) : (dy += 1) {
+                var dx: i32 = 0;
+                while (dx < 2) : (dx += 1) {
+                    if (!glyphInk(cp, dx, dy)) continue;
+                    const px = col * 2 + @as(usize, @intCast(dx));
+                    const py = row * 4 + @as(usize, @intCast(dy));
+                    raw[py * stride + px] = packed_col;
+                    if (!any) {
+                        minx = px;
+                        maxx = px;
+                        miny = py;
+                        maxy = py;
+                        any = true;
                     } else {
-                        addPoint(out, wx, wy, z, dhx, dhy, spin_normal_flat, ci);
+                        if (px < minx) minx = px;
+                        if (px > maxx) maxx = px;
+                        if (py < miny) miny = py;
+                        if (py > maxy) maxy = py;
                     }
                 }
-                continue;
             }
-            addPoint(out, wx, wy, -hz * 0.5, -dhx, -dhy, -spin_normal_flat, ci);
-            addPoint(out, wx, wy, hz * 0.5, dhx, dhy, spin_normal_flat, ci);
-            if (open_l) addPoint(out, wx, wy, 0.0, -1.0, 0.0, 0.0, ci);
-            if (open_r) addPoint(out, wx, wy, 0.0, 1.0, 0.0, 0.0, ci);
-            if (open_u) addPoint(out, wx, wy, 0.0, 0.0, 1.0, 0.0, ci);
-            if (open_d) addPoint(out, wx, wy, 0.0, 0.0, -1.0, 0.0, ci);
         }
     }
-    if (out.radius <= 1e-3) out.radius = 1.0;
+
+    if (!any) return false;
+
+    const w_u = maxx - minx + 1;
+    const h_u = maxy - miny + 1;
+    const compacted = gpa.alloc(u32, w_u * h_u) catch return false;
+    for (0..h_u) |yy| {
+        const src_off = (miny + yy) * stride + minx;
+        @memcpy(compacted[yy * w_u .. (yy + 1) * w_u], raw[src_off .. src_off + w_u]);
+    }
+    out.cells = compacted;
+    out.w = @intCast(w_u);
+    out.h = @intCast(h_u);
     return true;
 }
 
@@ -592,23 +570,6 @@ pub fn clampSpin(spin: *types.SpinSettings) void {
     if (spin.ramp[0] == 0) types.copyZ(&spin.ramp, types.spin_ramp_default);
 }
 
-fn detectShade(grid: *const types.LogoGrid) types.SpinShade {
-    const cells = grid.cells orelse return .ascii;
-    var total: usize = 0;
-    var braille: usize = 0;
-    var blocks: usize = 0;
-    for (0..grid.rows * grid.cols) |i| {
-        const cp = cells[i].cp;
-        if (cp == 0 or cp == ' ') continue;
-        total += 1;
-        if (cp >= 0x2800 and cp <= 0x28FF) braille += 1 else if (cp >= 0x2580 and cp <= 0x259F) blocks += 1;
-    }
-    if (total == 0) return .ascii;
-    if (braille * 2 >= total) return .braille;
-    if (blocks * 2 >= total) return .blocks;
-    return .ascii;
-}
-
 fn shadeSubdivision(shade: types.SpinShade) struct { x: i32, y: i32 } {
     return switch (shade) {
         .braille => .{ .x = 2, .y = 4 },
@@ -647,79 +608,164 @@ fn decodeRamp(ramp: []const u8, out: *[64]u32) usize {
     return count;
 }
 
-fn renderFrame(f: *SpinFrame, model: *const SpinModel, spin: *const types.SpinSettings, ax: f32, ay: f32, az: f32, cam: f32, k1: f32) void {
+fn renderVoxelFrame(f: *SpinFrame, vg: *const VoxelGrid, spin: *const types.SpinSettings, ax: f32, ay: f32, az: f32) void {
+    @memset(f.ch, ' ');
+    @memset(f.color, spin_empty);
+    if (vg.w <= 0 or vg.h <= 0 or vg.cells.len == 0) return;
+
     const sub = f.sub_x > 1 or f.sub_y > 1;
-    const width = f.cols * f.sub_x;
-    const height = f.rows * f.sub_y;
-    const sinx = @sin(ax);
-    const cosx = @cos(ax);
-    const siny = @sin(ay);
-    const cosy = @cos(ay);
-    const sinz = @sin(az);
-    const cosz = @cos(az);
-    const cx = @as(f32, @floatFromInt(width)) * 0.5;
-    const cy = @as(f32, @floatFromInt(height)) * 0.5;
-    const fx: f32 = @floatFromInt(f.sub_x);
-    const fy: f32 = @as(f32, @floatFromInt(f.sub_y)) * 0.5;
+    const sw = f.cols * f.sub_x;
+    const sh = f.rows * f.sub_y;
+    const fw: f32 = @floatFromInt(vg.w);
+    const fh: f32 = @floatFromInt(vg.h);
+    const span = @max(fw, fh);
+    const depth = if (spin.depth > 0.0) @max(@as(f32, 1.0), span * 0.08 * spin.depth) else @max(@as(f32, 2.0), span * 0.16);
+    const dist = span * 3.8;
+
+    const y_aspect = (2.0 * @as(f32, @floatFromInt(f.sub_x))) / @as(f32, @floatFromInt(f.sub_y));
+    const vis_min = @min(@as(f32, @floatFromInt(sw)), @as(f32, @floatFromInt(sh)) * y_aspect);
+    const scale = (span * 1.13) / @max(@as(f32, 1.0), vis_min);
+
+    const sy = @sin(ay);
+    const cy = @cos(ay);
+    const sp = @sin(ax);
+    const cp = @cos(ax);
+    const sz = @sin(az);
+    const cz = @cos(az);
+
+    const fwd = [3]f32{ sy * cp, sp, -cy * cp };
+    const r0 = [3]f32{ cy, 0.0, sy };
+    const d0 = [3]f32{ -sy * sp, cp, cy * sp };
+    const right = [3]f32{
+        r0[0] * cz + d0[0] * sz,
+        r0[1] * cz + d0[1] * sz,
+        r0[2] * cz + d0[2] * sz,
+    };
+    const down = [3]f32{
+        d0[0] * cz - r0[0] * sz,
+        d0[1] * cz - r0[1] * sz,
+        d0[2] * cz - r0[2] * sz,
+    };
+
+    const ox = fw * 0.5 - fwd[0] * dist;
+    const oy = fh * 0.5 - fwd[1] * dist;
+    const oz = depth * 0.5 - fwd[2] * dist;
 
     const lv = lightVector(spin.light);
-    var hx = lv[0];
-    var hy = lv[1];
-    var hz = lv[2] - 1.0;
-    vecNorm(&hx, &hy, &hz);
+    const face_normals = [6][3]f32{
+        .{ 0.0, 0.0, 1.0 }, // pos_z
+        .{ 0.0, 0.0, -1.0 }, // neg_z
+        .{ 1.0, 0.0, 0.0 }, // pos_x
+        .{ -1.0, 0.0, 0.0 }, // neg_x
+        .{ 0.0, 1.0, 0.0 }, // pos_y (bottom)
+        .{ 0.0, -1.0, 0.0 }, // neg_y (top)
+    };
+    var face_light: [6]f32 = undefined;
+    for (0..6) |fi| {
+        const n = face_normals[fi];
+        const nx_c = n[0] * right[0] + n[1] * right[1] + n[2] * right[2];
+        const ny_c = -(n[0] * down[0] + n[1] * down[1] + n[2] * down[2]);
+        const nz_c = n[0] * fwd[0] + n[1] * fwd[1] + n[2] * fwd[2];
+        const ndotl = @max(@as(f32, 0.0), nx_c * lv[0] + ny_c * lv[1] + nz_c * lv[2]);
+        face_light[fi] = if (fi < 2)
+            0.58 + 0.42 * ndotl
+        else if (fi < 4)
+            0.36 + 0.40 * ndotl
+        else
+            0.48 + 0.36 * ndotl;
+    }
 
     var ramp_cps: [64]u32 = undefined;
     const ramp_len = decodeRamp(types.cstrSlice(&spin.ramp), &ramp_cps);
+    const inv_dist = 1.0 / dist;
+    const half_sw = @as(f32, @floatFromInt(sw)) * 0.5;
+    const half_sh = @as(f32, @floatFromInt(sh)) * 0.5;
+    const w_u: usize = @intCast(vg.w);
 
-    @memset(f.ch, ' ');
-    @memset(f.color, spin_empty);
-    @memset(f.zbuf, 0.0);
+    var py: i32 = 0;
+    while (py < sh) : (py += 1) {
+        const v = (@as(f32, @floatFromInt(py)) + 0.5 - half_sh) * y_aspect * scale;
+        const v_s = v * inv_dist;
+        const row_dx = fwd[0] + v_s * down[0];
+        const row_dy = fwd[1] + v_s * down[1];
+        const row_dz = fwd[2] + v_s * down[2];
+        const row_off: usize = @as(usize, @intCast(py)) * @as(usize, @intCast(sw));
 
-    for (model.points[0..model.count]) |p| {
-        const xr = p.x * cosz + p.y * sinz;
-        const yr = p.y * cosz - p.x * sinz;
-        const nxr = p.nx * cosz + p.ny * sinz;
-        const nyr = p.ny * cosz - p.nx * sinz;
-        const y1 = yr * cosx - p.z * sinx;
-        const z1 = yr * sinx + p.z * cosx;
-        const x2 = xr * cosy + z1 * siny;
-        const z2 = -xr * siny + z1 * cosy;
-        const ny1 = nyr * cosx - p.nz * sinx;
-        const nz1 = nyr * sinx + p.nz * cosx;
-        const nx2 = nxr * cosy + nz1 * siny;
-        const nz2 = -nxr * siny + nz1 * cosy;
-        const denom = z2 + cam;
-        if (denom <= 1.0) continue;
-        const ooz = 1.0 / denom;
-        var sx: i32 = @intFromFloat(cx + fx * k1 * ooz * x2);
-        var sy: i32 = @intFromFloat(cy - fy * k1 * ooz * y1);
+        var px: i32 = 0;
+        while (px < sw) : (px += 1) {
+            const u = (@as(f32, @floatFromInt(px)) + 0.5 - half_sw) * scale;
+            const u_s = u * inv_dist;
+            const dx = nonzero(row_dx + u_s * right[0]);
+            const dy = nonzero(row_dy + u_s * right[1]);
+            const dz = nonzero(row_dz + u_s * right[2]);
+            const inv_dx = 1.0 / dx;
+            const inv_dy = 1.0 / dy;
+            const inv_dz = 1.0 / dz;
 
-        const ndotl = @max(@as(f32, 0.0), nx2 * lv[0] + ny1 * lv[1] + nz2 * lv[2]);
-        const ndoth = @max(@as(f32, 0.0), nx2 * hx + ny1 * hy + nz2 * hz);
-        const bright = clampf(0.15 + 0.65 * ndotl + 0.35 * std.math.pow(f32, ndoth, spin_spec_power), 0.0, 1.0);
-        const ink: u32 = if (sub)
-            @intFromFloat(bright * 255.0)
-        else
-            ramp_cps[@intFromFloat(bright * @as(f32, @floatFromInt(ramp_len - 1)))];
+            const ax0 = -ox * inv_dx;
+            const ax1 = (fw - ox) * inv_dx;
+            const ay0 = -oy * inv_dy;
+            const ay1 = (fh - oy) * inv_dy;
+            const az0 = -oz * inv_dz;
+            const az1 = (depth - oz) * inv_dz;
 
-        const span_x = std.math.clamp(@as(i32, @intFromFloat(k1 * ooz * fx + 0.999)), 1, spin_max_span * f.sub_x);
-        const span_y = std.math.clamp(@as(i32, @intFromFloat(k1 * ooz * fy + 0.999)), 1, spin_max_span * f.sub_y);
-        sx -= @divTrunc(span_x - 1, 2);
-        sy -= @divTrunc(span_y - 1, 2);
+            const tx_min = @min(ax0, ax1);
+            const tx_max = @max(ax0, ax1);
+            const ty_min = @min(ay0, ay1);
+            const ty_max = @max(ay0, ay1);
+            const tz_min = @min(az0, az1);
+            const tz_max = @max(az0, az1);
 
-        var dy: i32 = 0;
-        while (dy < span_y) : (dy += 1) {
-            const py = sy + dy;
-            if (py < 0 or py >= height) continue;
-            var dx: i32 = 0;
-            while (dx < span_x) : (dx += 1) {
-                const px = sx + dx;
-                if (px < 0 or px >= width) continue;
-                const idx: usize = @as(usize, @intCast(py)) * @as(usize, @intCast(width)) + @as(usize, @intCast(px));
-                if (ooz <= f.zbuf[idx]) continue;
-                f.zbuf[idx] = ooz;
-                f.ch[idx] = ink;
-                f.color[idx] = p.color_idx;
+            var t = @max(tx_min, @max(ty_min, tz_min)) + 1e-4;
+            const t_exit = @min(tx_max, @min(ty_max, tz_max));
+            if (t >= t_exit) continue;
+
+            var face: VoxelFace = if (tx_min >= ty_min and tx_min >= tz_min)
+                (if (dx > 0.0) .neg_x else .pos_x)
+            else if (ty_min >= tz_min)
+                (if (dy > 0.0) .neg_y else .pos_y)
+            else
+                (if (dz > 0.0) .neg_z else .pos_z);
+
+            var x = std.math.clamp(@as(i32, @intFromFloat(@floor(ox + t * dx))), 0, vg.w - 1);
+            var y = std.math.clamp(@as(i32, @intFromFloat(@floor(oy + t * dy))), 0, vg.h - 1);
+            const step_x: i32 = if (dx > 0.0) 1 else -1;
+            const step_y: i32 = if (dy > 0.0) 1 else -1;
+            var next_x = (@as(f32, @floatFromInt(if (dx > 0.0) x + 1 else x)) - ox) * inv_dx;
+            var next_y = (@as(f32, @floatFromInt(if (dy > 0.0) y + 1 else y)) - oy) * inv_dy;
+            const delta_x = @abs(inv_dx);
+            const delta_y = @abs(inv_dy);
+
+            while (x >= 0 and x < vg.w and y >= 0 and y < vg.h and t < t_exit) {
+                const val = vg.cells[@as(usize, @intCast(y)) * w_u + @as(usize, @intCast(x))];
+                if (val != 0) {
+                    const base_rgb = [3]u8{
+                        @truncate(val >> 16),
+                        @truncate(val >> 8),
+                        @truncate(val),
+                    };
+                    const light = face_light[@intFromEnum(face)];
+                    const shaded = color.shadeRgb(base_rgb, light);
+                    const idx = row_off + @as(usize, @intCast(px));
+                    f.color[idx] = spin_rgb;
+                    @memcpy(f.rgb[idx * 3 .. idx * 3 + 3], &shaded);
+                    f.ch[idx] = if (sub)
+                        @intFromFloat(clampf(light, 0.0, 1.0) * 255.0)
+                    else
+                        ramp_cps[@intFromFloat(clampf(light, 0.0, 1.0) * @as(f32, @floatFromInt(ramp_len - 1)))];
+                    break;
+                }
+                if (next_x < next_y) {
+                    x += step_x;
+                    t = next_x;
+                    next_x += delta_x;
+                    face = if (step_x > 0) .neg_x else .pos_x;
+                } else {
+                    y += step_y;
+                    t = next_y;
+                    next_y += delta_y;
+                    face = if (step_y > 0) .neg_y else .pos_y;
+                }
             }
         }
     }
@@ -743,6 +789,7 @@ fn sampleTex(tex: *const obj.Tex, u_in: f32, v_in: f32, shade: f32, out: *[3]u8)
 fn renderMeshFrame(
     f: *SpinFrame,
     mesh: *const obj.Mesh,
+    palette_rgb: *const [obj.max_colors][3]u8,
     spin: *const types.SpinSettings,
     use_textures: bool,
     ax: f32,
@@ -927,7 +974,11 @@ fn renderMeshFrame(
                     @memcpy(f.rgb[idx * 3 .. idx * 3 + 3], &rgb_px);
                     f.color[idx] = spin_rgb;
                 } else {
-                    f.color[idx] = if (tri.color_idx < obj.max_colors) tri.color_idx else 0;
+                    const ci: usize = if (tri.color_idx < obj.max_colors) tri.color_idx else 0;
+                    const lit = 0.25 + 0.75 * bright;
+                    const shaded = color.shadeRgb(palette_rgb[ci], lit);
+                    @memcpy(f.rgb[idx * 3 .. idx * 3 + 3], &shaded);
+                    f.color[idx] = spin_rgb;
                 }
             }
         }
@@ -963,6 +1014,10 @@ fn cellGlyph(f: *const SpinFrame, row: i32, col: i32, color_out: *u8, rgb_out: *
 
     var mask: u32 = 0;
     var sum: u32 = 0;
+    var r_sum: u32 = 0;
+    var g_sum: u32 = 0;
+    var b_sum: u32 = 0;
+    var rgb_hits: u32 = 0;
     var lit: i32 = 0;
     var best: f32 = 0.0;
 
@@ -983,17 +1038,29 @@ fn cellGlyph(f: *const SpinFrame, row: i32, col: i32, color_out: *u8, rgb_out: *
                 const shift: u5 = @intCast(sy * @as(usize, @intCast(f.sub_x)) + sx);
                 mask |= @as(u32, 1) << shift;
             }
-            if (f.zbuf[idx] > best) {
+            if (f.color[idx] == spin_rgb) {
+                r_sum += f.rgb[idx * 3];
+                g_sum += f.rgb[idx * 3 + 1];
+                b_sum += f.rgb[idx * 3 + 2];
+                rgb_hits += 1;
+            } else if (f.zbuf[idx] > best) {
                 best = f.zbuf[idx];
                 color_out.* = f.color[idx];
-                if (f.color[idx] == spin_rgb) {
-                    rgb_out.* = f.rgb[idx * 3 ..][0..3].*;
-                }
             }
         }
     }
 
     if (lit == 0) return 0;
+    if (rgb_hits > 0) {
+        color_out.* = spin_rgb;
+        rgb_out.* = .{
+            @intCast(r_sum / rgb_hits),
+            @intCast(g_sum / rgb_hits),
+            @intCast(b_sum / rgb_hits),
+        };
+        if (f.sub_x == 1 and f.sub_y == 1) return f.ch[base_y * width + base_x];
+        return if (is_braille) 0x2800 + mask else blocks[mask & 0xF];
+    }
     if (f.sub_x == 1 and f.sub_y == 1) return f.ch[base_y * width + base_x];
     if (lit < f.sub_x * f.sub_y) {
         return if (is_braille) 0x2800 + mask else blocks[mask & 0xF];
@@ -1254,21 +1321,6 @@ fn projectionScaleObj(mesh: *const obj.Mesh, cols: i32, rows: i32, cam: f32) f32
     return front * fit;
 }
 
-fn projectionScaleExtents(ext_x: f32, ext_y: f32, ext_z: f32, radius: f32, cols: i32, rows: i32, cam: f32, axis: types.SpinAxis) f32 {
-    var wide = @sqrt(ext_x * ext_x + ext_z * ext_z);
-    var tall = @sqrt(ext_y * ext_y + ext_z * ext_z);
-    if ((@backingInt(axis) & @backingInt(types.SpinAxis.z)) != 0) {
-        const diag = @sqrt(ext_x * ext_x + ext_y * ext_y);
-        wide = @max(wide, diag);
-        tall = @max(tall, diag);
-    }
-    wide = @max(wide, 1e-3);
-    tall = @max(tall, 1e-3);
-    const front = @max(@as(f32, 1.0), cam - radius);
-    const fit = @min(@as(f32, @floatFromInt(cols)) * 0.5 / wide, @as(f32, @floatFromInt(rows)) / tall);
-    return front * fit;
-}
-
 pub fn spinRun(gpa: std.mem.Allocator, settings: *const types.Settings, data: *types.Data, key_color_in: []const u8) bool {
     return spinRunEx(gpa, settings, data, null, key_color_in);
 }
@@ -1286,12 +1338,13 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
 
     const use_obj = settings.spin.obj_path[0] != 0;
     var spin = settings.spin;
+    if (spin.shade == .auto) spin.shade = .braille;
     var grid = std.mem.zeroes(types.LogoGrid);
     defer logo.freeLogoGrid(&grid);
     var mesh = std.mem.zeroes(obj.Mesh);
     defer obj.freeMesh(&mesh);
-    var model = SpinModel{};
-    defer model.deinit(gpa);
+    var voxel_grid = VoxelGrid{};
+    defer voxel_grid.deinit(gpa);
     var frame = SpinFrame{};
     defer frame.deinit(gpa);
 
@@ -1299,10 +1352,11 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
     defer gpa.destroy(palette);
     palette.* = std.mem.zeroes([obj.max_colors][32]u8);
 
+    const palette_rgb = gpa.create([obj.max_colors][3]u8) catch return false;
+    defer gpa.destroy(palette_rgb);
+    palette_rgb.* = std.mem.zeroes([obj.max_colors][3]u8);
+
     var palette_count: usize = 0;
-    var ext_x: f32 = 0;
-    var ext_y: f32 = 0;
-    var ext_z: f32 = 0;
     var radius: f32 = 1.0;
 
     if (use_obj) {
@@ -1314,11 +1368,8 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
             return false;
         }
         buildObjPalette(settings, logo_id, &mesh, palette, logo_src);
+        for (0..obj.max_colors) |i| palette_rgb[i] = color.sgrToRgb(types.cstrSlice(&palette[i]));
         palette_count = obj.max_colors;
-        if (spin.shade == .auto) spin.shade = .braille;
-        ext_x = mesh.ext_x;
-        ext_y = mesh.ext_y;
-        ext_z = mesh.ext_z;
         radius = mesh.radius;
     } else if (settings.qr_enabled) {
         var qr_buf: [512]u8 = undefined;
@@ -1333,22 +1384,12 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
         if (!qr.fillLogoGrid(&qrm, &qr_pal, &grid)) return false;
         for (0..9) |i| palette[i] = grid.palette[i];
         palette_count = 9;
-        if (spin.shade == .auto) spin.shade = .braille;
-        if (!buildModel(gpa, &grid, &spin, &model)) return false;
-        ext_x = model.ext_x;
-        ext_y = model.ext_y;
-        ext_z = model.ext_z;
-        radius = model.radius;
+        if (!buildVoxelGrid(gpa, &grid, &grid.palette, &voxel_grid)) return false;
     } else {
         if (!logo.loadLogoGridEx(gpa, settings, logo_id, &grid, logo_src)) return false;
         for (0..9) |i| palette[i] = grid.palette[i];
         palette_count = 9;
-        if (spin.shade == .auto) spin.shade = detectShade(&grid);
-        if (!buildModel(gpa, &grid, &spin, &model)) return false;
-        ext_x = model.ext_x;
-        ext_y = model.ext_y;
-        ext_z = model.ext_z;
-        radius = model.radius;
+        if (!buildVoxelGrid(gpa, &grid, &grid.palette, &voxel_grid)) return false;
     }
 
     const side_cap = types.max_info_lines + 5;
@@ -1370,21 +1411,17 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
     var visible_side: usize = 0;
     var panel_w: i32 = 0;
     const cam = radius * spin_cam_mul + spin_cam_pad;
-    const wide = @sqrt(ext_x * ext_x + ext_z * ext_z);
-    const tall = @sqrt(ext_y * ext_y + ext_z * ext_z);
 
     const want_rows: i32 = if (use_obj)
         (if (spin.height > 0) spin.height else @max(@as(i32, @intCast(side_count)), 16))
     else
-        @as(i32, @intFromFloat(tall * spin.size)) + 1;
-    const want_cols: i32 = if (use_obj)
-        @as(i32, @intFromFloat(2.0 * @as(f32, @floatFromInt(want_rows)) * spin.size)) + 2
-    else
-        @as(i32, @intFromFloat(2.0 * wide * spin.size)) + 2;
+        (if (spin.height > 0) spin.height else @max(@as(i32, @intCast(side_count)), @max(16, @divTrunc(voxel_grid.h + 3, 4))));
+    const want_cols: i32 = @as(i32, @intFromFloat(2.0 * @as(f32, @floatFromInt(want_rows)) * spin.size)) + 2;
 
     const target = 1.0 / @as(f64, @floatFromInt(if (spin.fps > 0) spin.fps else 30));
     var last = nowSeconds();
     var tick = last;
+    var phase: f32 = 0.0;
     var ax: f32 = 0.0;
     var ay: f32 = 0.0;
     var az: f32 = 0.0;
@@ -1403,16 +1440,13 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
                 break;
             }
             panel_w = sideWidth(side[0..visible_side]);
-            k1 = if (use_obj)
-                projectionScaleObj(&mesh, frame.cols, frame.rows, cam)
-            else
-                projectionScaleExtents(ext_x, ext_y, ext_z, radius, frame.cols, frame.rows, cam, spin.axis);
+            if (use_obj) k1 = projectionScaleObj(&mesh, frame.cols, frame.rows, cam);
         }
 
         if (use_obj) {
-            renderMeshFrame(&frame, &mesh, &spin, settings.logo_color_spec[0] == 0 and mesh.has_textures, ax, ay, az, cam, k1);
+            renderMeshFrame(&frame, &mesh, palette_rgb, &spin, settings.logo_color_spec[0] == 0 and mesh.has_textures, ax, ay, az, cam, k1);
         } else {
-            renderFrame(&frame, &model, &spin, ax, ay, az, cam, k1);
+            renderVoxelFrame(&frame, &voxel_grid, &spin, ax, ay, az);
         }
         const len = serialize(&frame, palette[0..palette_count], side[0..visible_side], out, g_block_rows);
         emit(out[0..len]);
@@ -1441,10 +1475,29 @@ fn spinRunEx(gpa: std.mem.Allocator, settings: *const types.Settings, sys_data: 
                 tick = now;
             }
         }
-        const axis_bits = @backingInt(spin.axis);
-        if ((axis_bits & @backingInt(types.SpinAxis.x)) != 0) ax = @mod(ax + spin.speed * @as(f32, @floatCast(dt)), 6.283185307);
-        if ((axis_bits & @backingInt(types.SpinAxis.y)) != 0) ay = @mod(ay + spin.speed * @as(f32, @floatCast(dt)), 6.283185307);
-        if ((axis_bits & @backingInt(types.SpinAxis.z)) != 0) az = @mod(az + spin.speed * @as(f32, @floatCast(dt)), 6.283185307);
+        phase = @mod(phase + spin.speed * @as(f32, @floatCast(dt)), 12.566370614);
+        switch (spin.axis) {
+            .xy => {
+                ax = @mod(phase, 6.283185307);
+                ay = @mod(phase, 6.283185307);
+                az = 0.0;
+            },
+            .x => {
+                ax = @mod(phase, 6.283185307);
+                ay = 0.0;
+                az = 0.0;
+            },
+            .y => {
+                ax = 0.0;
+                ay = @mod(phase, 6.283185307);
+                az = 0.0;
+            },
+            .z => {
+                ax = 0.0;
+                ay = 0.0;
+                az = @mod(phase, 6.283185307);
+            },
+        }
         sleepSeconds(last + target - nowSeconds());
     }
 
@@ -1489,9 +1542,14 @@ pub fn loadObjLogoEx(
     defer gpa.destroy(palette);
     palette.* = std.mem.zeroes([obj.max_colors][32]u8);
 
+    const palette_rgb = gpa.create([obj.max_colors][3]u8) catch return 0;
+    defer gpa.destroy(palette_rgb);
+    palette_rgb.* = std.mem.zeroes([obj.max_colors][3]u8);
+
     var spin = settings.spin;
     if (spin.shade == .auto) spin.shade = .braille;
     buildObjPalette(settings, os_id, &mesh, palette, source);
+    for (0..obj.max_colors) |i| palette_rgb[i] = color.sgrToRgb(types.cstrSlice(&palette[i]));
 
     var ax: f32 = 0.30;
     var ay: f32 = 0.55;
@@ -1523,7 +1581,7 @@ pub fn loadObjLogoEx(
 
     const cam = mesh.radius * spin_cam_mul + spin_cam_pad;
     const k1 = projectionScaleObj(&mesh, frame.cols, frame.rows, cam);
-    renderMeshFrame(&frame, &mesh, &spin, settings.logo_color_spec[0] == 0 and mesh.has_textures, ax, ay, az, cam, k1);
+    renderMeshFrame(&frame, &mesh, palette_rgb, &spin, settings.logo_color_spec[0] == 0 and mesh.has_textures, ax, ay, az, cam, k1);
 
     var out_rows: usize = 0;
     var r: i32 = 0;
@@ -1569,11 +1627,7 @@ pub fn loadObjLogoEx(
     return out_rows;
 }
 
-test "glyphDensity and clampSpin enforce documented bounds" {
-    try std.testing.expectEqual(@as(f32, 0.0), glyphDensity(' '));
-    try std.testing.expectApproxEqAbs(@as(f32, 0.95), glyphDensity('@'), 1e-4);
-    try std.testing.expectApproxEqAbs(@as(f32, 1.0), glyphDensity(0x28FF), 1e-4);
-
+test "clampSpin enforces documented bounds" {
     var s = std.mem.zeroes(types.SpinSettings);
     s.speed = 999.0;
     s.fps = 0;
@@ -1581,4 +1635,68 @@ test "glyphDensity and clampSpin enforce documented bounds" {
     try std.testing.expectEqual(@as(f32, 20.0), s.speed);
     try std.testing.expectEqual(@as(c_int, 1), s.fps);
     try std.testing.expectEqualStrings(types.spin_ramp_default, types.cstrSlice(&s.ramp));
+}
+
+test "glyphInk decodes braille, blocks, and ascii subpixels" {
+    // Upper half block 0x2580: top 2 rows lit, bottom 2 empty.
+    try std.testing.expect(glyphInk(0x2580, 0, 0));
+    try std.testing.expect(glyphInk(0x2580, 1, 1));
+    try std.testing.expect(!glyphInk(0x2580, 0, 2));
+    try std.testing.expect(!glyphInk(0x2580, 1, 3));
+
+    // Braille dot 1 (0x2801): top-left only.
+    try std.testing.expect(glyphInk(0x2801, 0, 0));
+    try std.testing.expect(!glyphInk(0x2801, 1, 0));
+    try std.testing.expect(!glyphInk(0x2801, 0, 1));
+
+    // Underscore: bottom row only.
+    try std.testing.expect(!glyphInk('_', 0, 2));
+    try std.testing.expect(glyphInk('_', 0, 3));
+}
+
+test "buildVoxelGrid crops margins and renderVoxelFrame shades solid faces" {
+    const gpa = std.testing.allocator;
+    var cells = [_]types.LogoCell{
+        .{ .cp = ' ', .color_idx = 0 }, .{ .cp = ' ', .color_idx = 0 }, .{ .cp = ' ', .color_idx = 0 },
+        .{ .cp = ' ', .color_idx = 0 }, .{ .cp = '#', .color_idx = 0 }, .{ .cp = ' ', .color_idx = 0 },
+        .{ .cp = ' ', .color_idx = 0 }, .{ .cp = ' ', .color_idx = 0 }, .{ .cp = ' ', .color_idx = 0 },
+    };
+    var grid = std.mem.zeroes(types.LogoGrid);
+    grid.rows = 3;
+    grid.cols = 3;
+    grid.cells = &cells;
+    types.copyZ(&grid.palette[0], "38;2;200;200;200");
+
+    var vg = VoxelGrid{};
+    defer vg.deinit(gpa);
+    try std.testing.expect(buildVoxelGrid(gpa, &grid, &grid.palette, &vg));
+    try std.testing.expectEqual(@as(i32, 2), vg.w);
+    try std.testing.expectEqual(@as(i32, 4), vg.h);
+
+    var frame = SpinFrame{};
+    defer frame.deinit(gpa);
+    try std.testing.expect(frame.alloc(gpa, 16, 10, .braille));
+
+    var s = std.mem.zeroes(types.SpinSettings);
+    s.light = .front;
+    s.shade = .braille;
+    clampSpin(&s);
+
+    renderVoxelFrame(&frame, &vg, &s, 0.0, 0.0, 0.0);
+    const center_idx: usize = @as(usize, @intCast(@divTrunc(frame.rows * frame.sub_y, 2))) * @as(usize, @intCast(frame.cols * frame.sub_x)) + @as(usize, @intCast(@divTrunc(frame.cols * frame.sub_x, 2)));
+    try std.testing.expectEqual(spin_rgb, frame.color[center_idx]);
+    const front_r = frame.rgb[center_idx * 3];
+
+    // All interior subpixels of a solid cell should render as full braille (0x28FF) with RGB.
+    var ci: u8 = undefined;
+    var rgb: [3]u8 = undefined;
+    const glyph = cellGlyph(&frame, 5, 8, &ci, &rgb);
+    try std.testing.expectEqual(spin_rgb, ci);
+    try std.testing.expectEqual(@as(u32, 0x28FF), glyph);
+
+    // Side view (90° yaw) should produce a visibly darker side face under front light.
+    renderVoxelFrame(&frame, &vg, &s, 0.0, 1.5707963, 0.0);
+    try std.testing.expectEqual(spin_rgb, frame.color[center_idx]);
+    const side_r = frame.rgb[center_idx * 3];
+    try std.testing.expect(side_r < front_r);
 }

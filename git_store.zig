@@ -69,7 +69,6 @@ const c = if (builtin.os.tag == .windows) struct {
     extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
     extern "c" fn read(fd: c_int, buf: [*]u8, count: usize) isize;
     extern "c" fn close(fd: c_int) c_int;
-    extern "c" fn realpath(file_name: [*:0]const u8, resolved_name: [*]u8) ?[*]u8;
 };
 
 pub const StatInfo = struct {
@@ -407,7 +406,7 @@ pub fn resolveAbsPath(gpa: std.mem.Allocator, path: []const u8) ?[]u8 {
     if (builtin.os.tag == .windows) {
         if (c._fullpath(&out_buf, zbuf[0..path.len :0], out_buf.len) == null) return null;
     } else {
-        if (c.realpath(zbuf[0..path.len :0], &out_buf) == null) return null;
+        if (util.posix.realpath(zbuf[0..path.len :0], &out_buf) == null) return null;
     }
     const resolved = std.mem.sliceTo(&out_buf, 0);
     return gpa.dupe(u8, resolved) catch null;
@@ -1118,6 +1117,10 @@ pub const GitRepoResult = struct {
     contributors_count: usize,
     authors: []AuthorStat,
     head_tree_oid: ?Oid,
+    contrib_days: [371]u32 = @splat(0),
+    contrib_start_day: i64 = 0,
+    contrib_len: usize = 0,
+    contrib_year_total: u32 = 0,
 
     pub fn deinit(self: *GitRepoResult, gpa: std.mem.Allocator) void {
         gpa.free(self.branch);
@@ -1290,6 +1293,14 @@ pub fn collectRepoMetadata(
     var last_change: ?i64 = null;
     var head_tree_oid: ?Oid = null;
 
+    const now_ts = nowUnixSeconds();
+    const today_day: i64 = @divFloor(now_ts, 86400);
+    const today_dow: usize = @intCast(@mod(today_day + 4, 7)); // 0=Sun..6=Sat (1970-01-01 was Thursday)
+    const contrib_len: usize = 52 * 7 + today_dow + 1;
+    const contrib_start_day: i64 = today_day - @as(i64, @intCast(contrib_len - 1));
+    var contrib_days: [371]u32 = @splat(0);
+    var contrib_year_total: u32 = 0;
+
     var author_counts = std.StringHashMap(usize).init(gpa);
     defer {
         var ait = author_counts.keyIterator();
@@ -1341,6 +1352,12 @@ pub fn collectRepoMetadata(
                 if (pc.has_timestamp) {
                     if (last_change == null or pc.timestamp > last_change.?) last_change = pc.timestamp;
                     if (created_at == null or pc.timestamp < created_at.?) created_at = pc.timestamp;
+                    const c_day = @divFloor(pc.timestamp, 86400);
+                    if (c_day >= contrib_start_day and c_day <= today_day) {
+                        const c_idx: usize = @intCast(c_day - contrib_start_day);
+                        contrib_days[c_idx] +|= 1;
+                        contrib_year_total +|= 1;
+                    }
                 }
 
                 if (pc.author_name.len > 0) {
@@ -1415,6 +1432,10 @@ pub fn collectRepoMetadata(
         .contributors_count = contributors_count,
         .authors = try all_authors.toOwnedSlice(gpa),
         .head_tree_oid = head_tree_oid,
+        .contrib_days = contrib_days,
+        .contrib_start_day = contrib_start_day,
+        .contrib_len = contrib_len,
+        .contrib_year_total = contrib_year_total,
     };
 }
 

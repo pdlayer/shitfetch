@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const types = @import("types.zig");
 const util = @import("util.zig");
 const detect_bsd = @import("detect_bsd.zig");
+const detect_macos = @import("detect_macos.zig");
 
 const c = if (builtin.os.tag == .windows) struct {
     const DRIVE_FIXED: u32 = 3;
@@ -98,6 +99,24 @@ fn isPseudoFs(fs: []const u8) bool {
     return false;
 }
 
+pub fn formatDiskUsage(out: []u8, used_bytes: u64, total_bytes: u64, percent: u32, show_fs: bool, fs: []const u8) void {
+    if (out.len == 0) return;
+    const mib: u64 = 1024 * 1024;
+    const gib: u64 = 1024 * mib;
+    const use_gib = total_bytes >= gib;
+    const div = if (use_gib) gib else mib;
+    const unit = if (use_gib) "GiB" else "MiB";
+    if (show_fs) {
+        _ = types.bufPrintZ(out, "{d} / {d} {s} (%{{{d}}}) - {s}", .{
+            used_bytes / div, total_bytes / div, unit, percent, fs,
+        });
+    } else {
+        _ = types.bufPrintZ(out, "{d} / {d} {s} (%{{{d}}})", .{
+            used_bytes / div, total_bytes / div, unit, percent,
+        });
+    }
+}
+
 pub fn isIgnoredMount(mountpoint: []const u8) bool {
     const ignored = [_][]const u8{ "/boot", "/boot/efi", "/efi", "/snap" };
     const android_ignored = [_][]const u8{
@@ -144,20 +163,10 @@ pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {
             if (total_bytes == 0) continue;
             const used = if (total_bytes > avail_bytes) total_bytes - avail_bytes else 0;
             const percent: u32 = @intCast((used * 100) / total_bytes);
-            const gib = 1024 * 1024 * 1024;
-
             const idx = data.disk_count;
             data.disk_count += 1;
             types.copyZ(&data.disk_mounts[idx], root_slice);
-            if (settings.disk_show_fs) {
-                _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}}) - {s}", .{
-                    used / gib, total_bytes / gib, percent, types.cstrSlice(&fs_name),
-                });
-            } else {
-                _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}})", .{
-                    used / gib, total_bytes / gib, percent,
-                });
-            }
+            formatDiskUsage(&data.disk_values[idx], used, total_bytes, percent, settings.disk_show_fs, types.cstrSlice(&fs_name));
         }
         if (data.disk_count == 0) {
             types.copyZ(&data.disk_mounts[0], "C:\\");
@@ -165,6 +174,11 @@ pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {
             data.disk_count = 1;
         }
         types.copyZ(&data.disk, types.cstrSlice(&data.disk_values[0]));
+        return;
+    }
+
+    if (comptime util.is_macos) {
+        detect_macos.detectDisks(settings, data);
         return;
     }
 
@@ -251,16 +265,7 @@ pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {
         types.copyZ(&seen_fs[idx], fstype);
         types.copyZ(&data.disk_mounts[idx], mnt);
 
-        const gib: u64 = 1024 * 1024 * 1024;
-        if (settings.disk_show_fs) {
-            _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}}) - {s}", .{
-                used / gib, total / gib, percent, fstype,
-            });
-        } else {
-            _ = types.bufPrintZ(&data.disk_values[idx], "{d} / {d} GiB (%{{{d}}})", .{
-                used / gib, total / gib, percent,
-            });
-        }
+        formatDiskUsage(&data.disk_values[idx], used, total, percent, settings.disk_show_fs, fstype);
     }
 
     if (data.disk_count == 0) {
@@ -269,6 +274,14 @@ pub fn detectDisks(settings: *const types.Settings, data: *types.Data) void {
         data.disk_count = 1;
     }
     types.copyZ(&data.disk, types.cstrSlice(&data.disk_values[0]));
+}
+
+test "formatDiskUsage switches to MiB for sub-GiB volumes" {
+    var out: [128]u8 = undefined;
+    formatDiskUsage(&out, 18 * 1024 * 1024, 200 * 1024 * 1024, 9, true, "msdos");
+    try std.testing.expectEqualStrings("18 / 200 MiB (%{9}) - msdos", types.cstrSlice(&out));
+    formatDiskUsage(&out, 80 * 1024 * 1024 * 1024, 894 * 1024 * 1024 * 1024, 8, false, "apfs");
+    try std.testing.expectEqualStrings("80 / 894 GiB (%{8})", types.cstrSlice(&out));
 }
 
 test "decodeMountToken decodes octal escapes" {
