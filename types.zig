@@ -322,9 +322,9 @@ pub fn bufPrintZ(dst: []u8, comptime fmt: []const u8, args: anytype) []const u8 
 }
 
 pub const default_module_order = [_]Module{
-    .os,       .host,     .kernel,  .init, .uptime,
-    .packages, .shell,    .display, .dewm, .term,
-    .cpu,      .gpu,      .memory,  .swap, .disk,
+    .os,       .host,     .kernel,  .init,  .uptime,
+    .packages, .shell,    .display, .dewm,  .term,
+    .cpu,      .gpu,      .memory,  .swap,  .disk,
     .locale,   .local_ip, .battery, .media,
 };
 
@@ -359,7 +359,7 @@ pub const default_git_module_order = [_]GitModule{
     .project, .version, .created,      .languages, .deps,
     .build,   .ci,      .docker,       .python,    .authors,
     .pending, .updated, .contributors, .repo,      .commits,
-    .loc,     .size,    .license,     .activity,
+    .loc,     .size,    .license,      .activity,
 };
 
 pub const mini_git_module_order = [_]GitModule{

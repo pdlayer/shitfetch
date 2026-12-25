@@ -65,6 +65,11 @@ jobs:
           ./zig-out/bin/shitfetch --help
           ./zig-out/bin/shitfetch -l none
           ./zig-out/bin/shitfetch -l arch -t mini
+          ./zig-out/bin/shitfetch --cpu --no-config
+          ./zig-out/bin/shitfetch --gpu --no-config
+          ./zig-out/bin/shitfetch --save /tmp/sf_ci.png --no-config > /dev/null
+          file /tmp/sf_ci.png | grep -qi "PNG image data"
+          rm -f /tmp/sf_ci.png
 
   windows:
     needs: fmt-and-check
@@ -90,6 +95,11 @@ jobs:
           .\zig-out\bin\shitfetch.exe --version
           .\zig-out\bin\shitfetch.exe --help
           .\zig-out\bin\shitfetch.exe -l none
+          .\zig-out\bin\shitfetch.exe --cpu --no-config
+          .\zig-out\bin\shitfetch.exe --gpu --no-config
+          .\zig-out\bin\shitfetch.exe --save sf_ci.png --no-config > $null
+          Test-Path sf_ci.png
+          Remove-Item sf_ci.png
 
   macos:
     needs: fmt-and-check
@@ -122,6 +132,14 @@ jobs:
           ./zig-out/bin/shitfetch --qr --no-config
           ./zig-out/bin/shitfetch --uwu --no-config
           ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+          ./zig-out/bin/shitfetch --cpu --no-config
+          ./zig-out/bin/shitfetch --gpu --no-config
+          ./zig-out/bin/shitfetch --save /tmp/sf_ci.png --no-config > /dev/null
+          file /tmp/sf_ci.png | grep -qi "PNG image data"
+          ./zig-out/bin/shitfetch --image /tmp/sf_ci.png --image-protocol halfblock --no-config > /dev/null
+          ./zig-out/bin/shitfetch --image /tmp/sf_ci.png --image-protocol kitty --no-config > /dev/null
+          ./zig-out/bin/shitfetch --image /tmp/sf_ci.png --image-protocol iterm2 --no-config > /dev/null
+          rm -f /tmp/sf_ci.png
 
   cross-compile:
     needs: fmt-and-check
@@ -182,6 +200,9 @@ jobs:
             ./zig-out/bin/shitfetch --qr --no-config
             ./zig-out/bin/shitfetch --uwu --no-config
             ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+            ./zig-out/bin/shitfetch --cpu --no-config
+            ./zig-out/bin/shitfetch --gpu --no-config
+            ./zig-out/bin/shitfetch --save /tmp/sf_ci.png --no-config > /dev/null && test -s /tmp/sf_ci.png && rm -f /tmp/sf_ci.png
 
   netbsd:
     needs: fmt-and-check
@@ -214,6 +235,9 @@ jobs:
             ./zig-out/bin/shitfetch --qr --no-config
             ./zig-out/bin/shitfetch --uwu --no-config
             ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+            ./zig-out/bin/shitfetch --cpu --no-config
+            ./zig-out/bin/shitfetch --gpu --no-config
+            ./zig-out/bin/shitfetch --save /tmp/sf_ci.png --no-config > /dev/null && test -s /tmp/sf_ci.png && rm -f /tmp/sf_ci.png
 
   openbsd:
     needs: fmt-and-check
@@ -246,6 +270,9 @@ jobs:
             ./zig-out/bin/shitfetch --qr --no-config
             ./zig-out/bin/shitfetch --uwu --no-config
             ./zig-out/bin/shitfetch --fire --spin-frames=1 --no-config
+            ./zig-out/bin/shitfetch --cpu --no-config
+            ./zig-out/bin/shitfetch --gpu --no-config
+            ./zig-out/bin/shitfetch --save /tmp/sf_ci.png --no-config > /dev/null && test -s /tmp/sf_ci.png && rm -f /tmp/sf_ci.png
 
   dragonfly:
     needs: fmt-and-check
@@ -278,3 +305,6 @@ jobs:
             ./shitfetch --qr --no-config
             ./shitfetch --uwu --no-config
             ./shitfetch --fire --spin-frames=1 --no-config
+            ./shitfetch --cpu --no-config
+            ./shitfetch --gpu --no-config
+            ./shitfetch --save /tmp/sf_ci.png --no-config > /dev/null && test -s /tmp/sf_ci.png && rm -f /tmp/sf_ci.png

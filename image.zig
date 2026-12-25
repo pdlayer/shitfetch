@@ -1248,10 +1248,10 @@ pub fn saveAnsiCard(gpa: std.mem.Allocator, ansi: []const u8, path: []const u8, 
 
 test "renderHalfBlocks handles opaque and transparent pixels" {
     const rgba = [_]u8{
-        255, 0,   0,   255, // top-left opaque red
-        0,   0,   0,   0,   // top-right transparent
-        0,   255, 0,   255, // bot-left opaque green
-        0,   0,   255, 255, // bot-right opaque blue
+        255, 0, 0, 255, // top-left opaque red
+        0, 0, 0, 0, // top-right transparent
+        0, 255, 0, 255, // bot-left opaque green
+        0, 0, 255, 255, // bot-right opaque blue
     };
     var lines: [24]types.LogoLine = undefined;
     var accent: [32]u8 = @splat(0);

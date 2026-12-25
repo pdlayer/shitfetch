@@ -744,7 +744,7 @@ fn renderVoxelFrame(f: *SpinFrame, vg: *const VoxelGrid, spin: *const types.Spin
                         @truncate(val >> 8),
                         @truncate(val),
                     };
-                    const light = face_light[@intFromEnum(face)];
+                    const light = face_light[@backingInt(face)];
                     const shaded = color.shadeRgb(base_rgb, light);
                     const idx = row_off + @as(usize, @intCast(px));
                     f.color[idx] = spin_rgb;

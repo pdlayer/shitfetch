@@ -823,8 +823,8 @@ const gpu_specs = [_]GpuSpec{
 
 fn isVariantQualifier(tok: []const u8) bool {
     const quals = [_][]const u8{
-        "ti", "super", "xt", "xtx", "gre", "se", "le", "gt", "gts",
-        "pro", "max", "ultra", "m", "laptop", "mobile",
+        "ti",  "super", "xt",    "xtx", "gre",    "se",     "le", "gt", "gts",
+        "pro", "max",   "ultra", "m",   "laptop", "mobile",
     };
     for (quals) |q| {
         if (util.eqlInsensitive(tok, q)) return true;
