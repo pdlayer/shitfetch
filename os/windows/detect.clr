@@ -1,0 +1,503 @@
+((( Détecteurs Windows LP64 (Win32 et chaînes Unicode). )))
+importer "../../ansi.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/fichiers/lecture_bornee.clr"
+
+const DET_CLOCK_MONO: e32 = 0
+const DET_AF_INET_OFF: n64 = 0
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+externe "C" depuis "kernel32.dll" {
+    fonc wf_wide_utf8(cp: n32, flags: n32, src: Adresse, n: e32, dst: PtrMut[n8], cap: e32, def: Adresse, used: Adresse) : e32 comme "WideCharToMultiByte"
+    fonc wf_utf8_wide(cp: n32, flags: n32, src: Ptr[n8], n: e32, dst: PtrMut[n16], cap: e32) : e32 comme "MultiByteToWideChar"
+    fonc wf_computer_name(buf: PtrMut[n16], n: PtrMut[n32]) : e32 comme "GetComputerNameW"
+    fonc wf_env(name: Ptr[n16], buf: PtrMut[n16], n: n32) : n32 comme "GetEnvironmentVariableW"
+    fonc wf_mem(buf: Adresse) : e32 comme "GlobalMemoryStatusEx"
+    fonc wf_power(buf: Adresse) : e32 comme "GetSystemPowerStatus"
+    fonc wf_drives() : n32 comme "GetLogicalDrives"
+    fonc wf_drive_type(path: Ptr[n16]) : n32 comme "GetDriveTypeW"
+    fonc wf_disk_free(path: Ptr[n16], libre: PtrMut[n64], total: PtrMut[n64], libre_total: PtrMut[n64]) : e32 comme "GetDiskFreeSpaceExW"
+    fonc wf_volume(path: Ptr[n16], label: Adresse, labellen: n32, serial: Adresse, maxcomp: Adresse, flags: Adresse, fs: PtrMut[n16], fslen: n32) : e32 comme "GetVolumeInformationW"
+    fonc wf_find_first(path: Ptr[n16], sortie: Adresse) : Adresse comme "FindFirstFileW"
+    fonc wf_find_next(h: Adresse, sortie: Adresse) : e32 comme "FindNextFileW"
+    fonc wf_find_close(h: Adresse) : e32 comme "FindClose"
+    fonc wf_last_error() : n32 comme "GetLastError"
+    fonc wf_ncpu(group: n16) : n32 comme "GetActiveProcessorCount"
+    fonc wf_cpu_info(relation: e32, buf: Adresse, taille: PtrMut[n32]) : e32 comme "GetLogicalProcessorInformationEx"
+    fonc wf_feature(feature: n32) : e32 comme "IsProcessorFeaturePresent"
+    fonc wf_native_info(buf: Adresse) comme "GetNativeSystemInfo"
+    fonc wf_pid() : n32 comme "GetCurrentProcessId"
+    fonc wf_snapshot(flags: n32, pid: n32) : Adresse comme "CreateToolhelp32Snapshot"
+    fonc wf_process_first(h: Adresse, p: Adresse) : e32 comme "Process32FirstW"
+    fonc wf_process_next(h: Adresse, p: Adresse) : e32 comme "Process32NextW"
+    fonc wf_close_handle(h: Adresse) : e32 comme "CloseHandle"
+    fonc wf_locale_name(buf: PtrMut[n16], n: e32) : e32 comme "GetUserDefaultLocaleName"
+    fonc wf_pagefiles(callback: externe "C" fonc(Adresse, Adresse, Adresse) : e32, contexte: Adresse) : e32 comme "K32EnumPageFilesW"
+}
+
+externe "C" depuis "ntdll.dll" {
+    fonc wf_version(info: Adresse) : e32 comme "RtlGetVersion"
+}
+
+externe "C" depuis "advapi32.dll" {
+    fonc wf_reg(hkey: Adresse, cle: Ptr[n16], val: Ptr[n16], flags: n32, type_: Adresse, buf: Adresse, taille: PtrMut[n32]) : e32 comme "RegGetValueW"
+}
+
+externe "C" depuis "user32.dll" {
+    fonc wf_display_devices(dev: Adresse, idx: n32, sortie: Adresse, flags: n32) : e32 comme "EnumDisplayDevicesW"
+    fonc wf_display_settings(dev: Adresse, mode: n32, sortie: Adresse) : e32 comme "EnumDisplaySettingsW"
+    fonc wf_metrics(index: e32) : e32 comme "GetSystemMetrics"
+}
+
+fonc wf_ptr32(p: Adresse, off: n64) : n32 { non_sûr { (p.décaler_octets(off) comme Ptr[n32]).lire() } }
+fonc wf_ptr16(p: Adresse, off: n64) : n16 { non_sûr { (p.décaler_octets(off) comme Ptr[n16]).lire() } }
+fonc wf_ptr8(p: Adresse, off: n64) : n8 { non_sûr { (p.décaler_octets(off) comme Ptr[n8]).lire() } }
+fonc wf_ptr64(p: Adresse, off: n64) : n64 { non_sûr { (p.décaler_octets(off) comme Ptr[n64]).lire() } }
+
+fonc wf_lire_wide(p: Adresse, max: n64) : Chaîne {
+    var n: n64 = 0
+    tant n < max et wf_ptr16(p, n*2) != 0 { n += 1 }
+    si n == 0 ou n > 32767 { rendre "" }
+    var out: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..(n*4) { out.pousser(0) }
+    fixe rc = non_sûr { wf_wide_utf8(65001, 0, p, n comme e32, out.comme_ptr_mut(), out.longueur() comme e32, Adresse.nulle(), Adresse.nulle()) }
+    si rc <= 0 { rendre "" }
+    var s = Chaîne.nouvelle()
+    pour i dans 0..(rc comme n64) { s.pousser_octet(out[i]) }
+    s
+}
+
+fonc wf_vers_wide(s: Chaîne) : Liste[n16] {
+    var out: Liste[n16] = Liste.nouvelle()
+    si s.longueur() > 32766 { rendre out }
+    pour i dans 0..(s.longueur() + 1) { out.pousser(0) }
+    si s.est_vide() { rendre out }
+    fixe rc = non_sûr { wf_utf8_wide(65001, 8, s.comme_ptr(), s.longueur() comme e32, out.comme_ptr_mut(), out.longueur() comme e32) }
+    si rc <= 0 { rendre Liste.nouvelle() }
+    out
+}
+
+fonc wf_env_utf8(cle: Chaîne) : Chaîne {
+    fixe c = wf_vers_wide(cle)
+    si c.est_vide() { rendre "" }
+    var buf: [n16; 32768] = [0; 32768]
+    fixe n = non_sûr { wf_env(c.comme_ptr(), buf.comme_ptr_mut(), 32768) }
+    si n == 0 ou n >= 32768 { rendre "" }
+    wf_lire_wide(non_sûr { buf.comme_ptr().comme_adresse() }, n comme n64)
+}
+
+fonc wf_reg_str(cle: Chaîne, valeur: Chaîne) : Chaîne {
+    fixe c = wf_vers_wide(cle)
+    fixe v = wf_vers_wide(valeur)
+    si c.est_vide() ou v.est_vide() { rendre "" }
+    var buf: [n16; 1024] = [0; 1024]
+    var taille: n32 = 2048
+    fixe rc = non_sûr { wf_reg(0xffffffff80000002 comme Adresse, c.comme_ptr(), v.comme_ptr(), 2, Adresse.nulle(), buf.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut taille)) }
+    si rc != 0 ou taille > 2048 ou taille % 2 != 0 { rendre "" }
+    wf_lire_wide(non_sûr { buf.comme_ptr().comme_adresse() }, (taille / 2) comme n64)
+}
+
+fonc wf_reg_num(cle: Chaîne, valeur: Chaîne) : n32 {
+    fixe c = wf_vers_wide(cle); fixe v = wf_vers_wide(valeur)
+    si c.est_vide() ou v.est_vide() { rendre 0 }
+    var n: n32 = 0; var taille: n32 = 4
+    fixe rc = non_sûr { wf_reg(0xffffffff80000002 comme Adresse, c.comme_ptr(), v.comme_ptr(), 16, Adresse.nulle(), PtrMut.depuis(mut n).comme_adresse(), PtrMut.depuis(mut taille)) }
+    si rc != 0 ou taille != 4 { rendre 0 }
+    n
+}
+
+copie forme WFVersion { majeur: n32, mineur: n32, build: n32, produit: n8 }
+fonc wf_os_version() : WFVersion {
+    var info: [n32; 71] = [0; 71]
+    info[0] = 284
+    fixe p = non_sûr { info.comme_ptr_mut().comme_adresse() }
+    si non_sûr { wf_version(p) } != 0 { rendre WFVersion(majeur: 0, mineur: 0, build: 0, produit: 0) }
+    WFVersion(majeur: info[1], mineur: info[2], build: info[3], produit: wf_ptr8(p, 282))
+}
+
+fonc wf_os_id(v: WFVersion) : Chaîne {
+    si v.produit != 1 { rendre "windows" }
+    si v.majeur == 10 { si v.build >= 22000 { rendre "windows_11" }; rendre "windows_10" }
+    si v.majeur == 6 {
+        selon v.mineur { 3 -> rendre "windows_8.1", 2 -> rendre "windows_8", 1 -> rendre "windows_7", _ -> {} }
+    }
+    "windows"
+}
+
+fonc plat_os_id() : Chaîne { wf_os_id(wf_os_version()) }
+
+fonc plat_os_joli() : Chaîne {
+    fixe v = wf_os_version()
+    fixe id = wf_os_id(v)
+    si v.majeur == 0 { rendre "Windows" }
+    var s = "Windows"
+    si id == "windows_11" { s.pousser(" 11") }
+    sinon si id == "windows_10" { s.pousser(" 10") }
+    sinon si id == "windows_8.1" { s.pousser(" 8.1") }
+    sinon si id == "windows_8" { s.pousser(" 8") }
+    sinon si id == "windows_7" { s.pousser(" 7") }
+    sinon {
+        si v.produit > 1 { s = wf_reg_str("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName") }
+        si s.est_vide() { s = "Windows Server" }
+        si s == "Windows" { s.pousser(" "); s.pousser(décimal(v.majeur comme n64)); s.pousser("."); s.pousser(décimal(v.mineur comme n64)) }
+    }
+    s.pousser(" (build "); s.pousser(décimal(v.build comme n64)); s.pousser(")")
+    imprimable(s)
+}
+
+fonc plat_hote() : Chaîne {
+    var buf: [n16; 256] = [0; 256]
+    var n: n32 = 256
+    si non_sûr { wf_computer_name(buf.comme_ptr_mut(), PtrMut.depuis(mut n)) } == 0 { rendre "unknown" }
+    imprimable(wf_lire_wide(non_sûr { buf.comme_ptr().comme_adresse() }, n comme n64))
+}
+
+fonc plat_init() : Chaîne { "Service Control Manager" }
+fonc plat_dewm() : Chaîne { "Explorer" }
+
+fonc wf_usage(used0: n64, total: n64) : Chaîne {
+    fixe used = si used0 > total { total } sinon { used0 }
+    fixe pct = si total == 0 { 0 } sinon { (((used comme f64)/(total comme f64))*100.0) comme n64 }
+    var s = décimal(used / 1048576)
+    s.pousser(" MiB / "); s.pousser(décimal(total / 1048576)); s.pousser(" MiB (%{"); s.pousser(décimal(pct)); s.pousser("})")
+    s
+}
+
+fonc plat_memoire() : Chaîne {
+    var buf: [n64; 8] = [0; 8]
+    buf[0] = 64
+    si non_sûr { wf_mem(buf.comme_ptr_mut().comme_adresse()) } == 0 ou buf[1] == 0 { rendre "unknown" }
+    wf_usage(si buf[1] > buf[2] { buf[1] - buf[2] } sinon { 0 }, buf[1])
+}
+
+((( EnumPageFiles rapporte des pages réellement allouées/utilisées,
+    contrairement aux limites de commit de GlobalMemoryStatusEx. )))
+externe "C" fonc wf_pf_collect(ctx: Adresse, info: Adresse, chemin: Adresse) : e32 {
+    si ctx.est_nulle() { rendre 0 }
+    non_sûr { (ctx comme PtrMut[n64]).écrire_à(2, 1) }
+    si info.est_nulle() ou wf_ptr32(info, 0) < 32 { rendre 0 }
+    fixe total = wf_ptr64(info, 8)
+    fixe used = wf_ptr64(info, 16)
+    si used > total { rendre 0 }
+    non_sûr {
+        fixe p = ctx comme PtrMut[n64]
+        fixe t = p.lire_à(0); fixe u = p.lire_à(1)
+        si total > 0xffffffffffffffff - t ou used > 0xffffffffffffffff - u { rendre 0 }
+        p.écrire_à(0, t+total); p.écrire_à(1, u+used); p.écrire_à(2, 0)
+    }
+    1
+}
+
+fonc plat_swap() : Chaîne {
+    var compte: [n64; 3] = [0; 3]
+    si non_sûr { wf_pagefiles(wf_pf_collect, compte.comme_ptr_mut().comme_adresse()) } == 0 ou compte[2] != 0 { rendre "unknown" }
+    var sys: [n64; 6] = [0; 6]
+    non_sûr { wf_native_info(sys.comme_ptr_mut().comme_adresse()) }
+    fixe ps = sys[0] >> 32
+    si ps == 0 ou compte[0] > 0xffffffffffffffff / ps { rendre "unknown" }
+    wf_usage(compte[1]*ps, compte[0]*ps)
+}
+
+fonc plat_batterie() : Chaîne {
+    var buf: [n32; 3] = [0; 3]
+    fixe p = non_sûr { buf.comme_ptr_mut().comme_adresse() }
+    si non_sûr { wf_power(p) } == 0 { rendre "" }
+    fixe ac = wf_ptr8(p, 0)
+    fixe flag = wf_ptr8(p, 1)
+    fixe pct = wf_ptr8(p, 2)
+    si flag == 255 ou (flag & 128) != 0 ou pct > 100 { rendre "" }
+    var s = "%{"; s.pousser(décimal(pct comme n64)); s.pousser("}")
+    fixe état = si (flag & 8) != 0 { "Charging" } sinon si ac == 1 { si pct == 100 { "AC, Full" } sinon { "AC" } } sinon si ac == 0 { "Discharging" } sinon { "" }
+    fixe sec = buf[1]
+    si non état.est_vide() { s.pousser(" ("); s.pousser(état) }
+    si sec != 0xffffffff et sec >= 60 et sec < 360000 {
+        si état.est_vide() { s.pousser(" (") } sinon { s.pousser(", ") }
+        fixe mins = (sec / 60) comme n64
+        si mins >= 60 { s.pousser(décimal(mins / 60)); s.pousser("h ") }
+        s.pousser(décimal(mins % 60)); s.pousser("m")
+        s.pousser(")")
+    } sinon si non état.est_vide() { s.pousser(")") }
+    s
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    fixe drives = non_sûr { wf_drives() }
+    var sys = wf_env_utf8("SystemDrive")
+    si sys.est_vide() { sys = "C:" }
+    pour i dans 0..26 {
+        si (drives & (1 << i)) == 0 { continuer }
+        var root: [n16; 4] = [65 + i comme n16, 58, 92, 0]
+        var nom = Chaîne.nouvelle(); nom.pousser_octet((65+i) comme n8); nom.pousser(":\\")
+        si non tous et non commence_par(minuscules_ascii(nom), minuscules_ascii(sys)) { continuer }
+        si non_sûr { wf_drive_type(root.comme_ptr()) } != 3 { continuer }
+        var libre: n64 = 0; var total: n64 = 0; var libret: n64 = 0
+        si non_sûr { wf_disk_free(root.comme_ptr(), PtrMut.depuis(mut libre), PtrMut.depuis(mut total), PtrMut.depuis(mut libret)) } == 0 ou total == 0 { continuer }
+        fixe used = si total > libre { total - libre } sinon { 0 }
+        var s = formater_capacite(used); s.pousser(" / "); s.pousser(formater_capacite(total)); s.pousser(" (%{")
+        s.pousser(décimal((((used comme f64)/(total comme f64))*100.0) comme n64)); s.pousser("})")
+        si afficher_fs {
+            var fs: [n16; 64] = [0; 64]
+            si non_sûr { wf_volume(root.comme_ptr(), Adresse.nulle(), 0, Adresse.nulle(), Adresse.nulle(), Adresse.nulle(), fs.comme_ptr_mut(), 64) } != 0 {
+                fixe t = wf_lire_wide(non_sûr { fs.comme_ptr().comme_adresse() }, 64)
+                si non t.est_vide() { s.pousser(" - "); s.pousser(imprimable(t)) }
+            }
+        }
+        out.pousser(DisqueEntree(montage: nom, valeur: s))
+    }
+    out
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    pour i dans 0..64 {
+        var dev: [n32; 210] = [0; 210]
+        dev[0] = 840
+        fixe p = non_sûr { dev.comme_ptr_mut().comme_adresse() }
+        si non_sûr { wf_display_devices(Adresse.nulle(), i comme n32, p, 0) } == 0 { rompre }
+        si (wf_ptr32(p, 324) & 8) != 0 { continuer }
+        fixe nom = imprimable(wf_lire_wide(non_sûr { p.décaler_octets(68) }, 128))
+        si nom.est_vide() { continuer }
+        var dup = faux
+        pour g dans out { si g == nom { dup = vrai; rompre } }
+        si non dup { out.pousser(nom) }
+        si out.longueur() >= 16 { rompre }
+    }
+    out
+}
+
+fonc plat_gpu() : Chaîne {
+    fixe g = plat_gpus()
+    si g.est_vide() { rendre "unknown" }
+    g[0].cloner()
+}
+
+fonc plat_affichage() : Chaîne {
+    ((( DEVMODEW : dmSize +68 ; largeur +172, hauteur +176, fréquence +184. )))
+    var mode: [n32; 55] = [0; 55]
+    mode[17] = 220
+    fixe p = non_sûr { mode.comme_ptr_mut().comme_adresse() }
+    var w: n64 = 0; var h: n64 = 0; var hz: n64 = 0
+    si non_sûr { wf_display_settings(Adresse.nulle(), 0xffffffff, p) } != 0 {
+        w = mode[43] comme n64; h = mode[44] comme n64; hz = mode[46] comme n64
+    }
+    si w == 0 ou h == 0 {
+        fixe x = non_sûr { wf_metrics(0) }; fixe y = non_sûr { wf_metrics(1) }
+        si x <= 0 ou y <= 0 { rendre "" }
+        w = x comme n64; h = y comme n64; hz = 0
+    }
+    var s = décimal(w); s.pousser("x"); s.pousser(décimal(h))
+    si hz > 1 { s.pousser("@"); s.pousser(décimal(hz)); s.pousser("Hz") }
+    s
+}
+
+fonc wf_compter_dossiers(path: Chaîne) : ~n64 {
+    var pat = path.cloner(); pat.pousser("\\*")
+    fixe w = wf_vers_wide(pat)
+    si w.est_vide() { rendre Aucun }
+    var data: [n32; 148] = [0; 148]
+    fixe p = non_sûr { data.comme_ptr_mut().comme_adresse() }
+    fixe h = non_sûr { wf_find_first(w.comme_ptr(), p) }
+    si h == (0xffffffffffffffff comme Adresse) { rendre Aucun }
+    var n: n64 = 0
+    var complet = faux
+    tant vrai {
+        si (data[0] & 16) != 0 et wf_ptr16(p, 44) != 46 { n += 1 }
+        si non_sûr { wf_find_next(h, p) } == 0 {
+            complet = non_sûr { wf_last_error() } == 18
+            rompre
+        }
+    }
+    fixe _ = non_sûr { wf_find_close(h) }
+    si non complet { rendre Aucun }
+    Présent(n)
+}
+
+fonc wf_compter_env(cle: Chaîne, suffixe: Chaîne) : ~n64 {
+    var p = wf_env_utf8(cle)
+    si p.est_vide() { rendre Aucun }
+    p.pousser(suffixe)
+    wf_compter_dossiers(p)
+}
+
+fonc wf_cygwin(path: Chaîne) : ~n64 {
+    fixe txt = lire_fichier_limité(path, 16777216) attraper _ { rendre Aucun }
+    var n: n64 = 0
+    pour l dans lignes(txt) {
+        fixe t = rogner(l)
+        si non t.est_vide() et non commence_par(t, "INSTALLED.DB") { n += 1 }
+    }
+    Présent(n)
+}
+
+fonc wf_ajouter_paquet(mut parts: Liste[Chaîne], gestionnaire: Chaîne, compte: ~n64) {
+    selon compte {
+        Présent(n) -> {
+            var s = décimal(n); s.pousser(" ("); s.pousser(gestionnaire); s.pousser(")"); parts.pousser(s)
+        }
+        _ -> {}
+    }
+}
+
+fonc plat_paquets() : Chaîne {
+    var parts: Liste[Chaîne] = Liste.nouvelle()
+    var scoop = wf_compter_env("SCOOP", "\\apps")
+    selon scoop { Aucun -> { scoop = wf_compter_env("USERPROFILE", "\\scoop\\apps") }, _ -> {} }
+    wf_ajouter_paquet(mut parts, "scoop", scoop)
+    wf_ajouter_paquet(mut parts, "choco", wf_compter_env("ProgramData", "\\chocolatey\\lib"))
+    var msys = wf_compter_env("MSYS2_ROOT", "\\var\\lib\\pacman\\local")
+    selon msys { Aucun -> { msys = wf_compter_dossiers("C:\\msys64\\var\\lib\\pacman\\local") }, _ -> {} }
+    selon msys { Aucun -> { msys = wf_compter_dossiers("C:\\msys32\\var\\lib\\pacman\\local") }, _ -> {} }
+    wf_ajouter_paquet(mut parts, "pacman", msys)
+    var cyg = wf_cygwin("C:\\cygwin64\\etc\\setup\\installed.db")
+    selon cyg { Aucun -> { cyg = wf_cygwin("C:\\cygwin\\etc\\setup\\installed.db") }, _ -> {} }
+    wf_ajouter_paquet(mut parts, "cygwin", cyg)
+    si parts.est_vide() { rendre "unknown" }
+    joindre(parts, ", ")
+}
+
+fonc plat_cpu_nom() : Chaîne {
+    fixe cpu = wf_reg_str("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString")
+    si non cpu.est_vide() { rendre imprimable(rogner(cpu)) }
+    fixe id = wf_env_utf8("PROCESSOR_IDENTIFIER")
+    si id.est_vide() { rendre "unknown" }
+    imprimable(rogner(id))
+}
+
+fonc wf_cpu_records(relation: e32) : Liste[n64] {
+    var taille: n32 = 0
+    fixe _ = non_sûr { wf_cpu_info(relation, Adresse.nulle(), PtrMut.depuis(mut taille)) }
+    var buf: Liste[n64] = Liste.nouvelle()
+    si taille == 0 ou taille > 4194304 ou taille % 8 != 0 { rendre buf }
+    pour i dans 0..((taille comme n64)/8) { buf.pousser(0) }
+    si non_sûr { wf_cpu_info(relation, buf.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut taille)) } == 0 ou (taille comme n64) != buf.longueur()*8 {
+        rendre Liste.nouvelle()
+    }
+    buf
+}
+
+fonc wf_cpu_identif(cle: Chaîne) : n64 {
+    fixe texte = wf_reg_str("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "Identifier")
+    fixe id = selon trouver(texte, cle) { Présent(v) -> v, _ -> rendre 0 }
+    fixe debut = id + cle.longueur()
+    si debut >= texte.longueur() { rendre 0 }
+    var fin = debut
+    tant fin < texte.longueur() et texte.octet(fin) >= 48 et texte.octet(fin) <= 57 { fin += 1 }
+    selon naturel(texte.tranche(debut, fin)) { Présent(v) -> v, _ -> 0 }
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    var phys: n64 = 0; var l1d: n64 = 0; var l1i: n64 = 0; var l2: n64 = 0; var l3: n64 = 0
+    fixe core = wf_cpu_records(0)
+    fixe p = non_sûr { core.comme_ptr().comme_adresse() }
+    var off: n64 = 0
+    tant off+8 <= core.longueur()*8 {
+        fixe taille = wf_ptr32(p, off+4) comme n64
+        si taille < 8 ou taille % 8 != 0 ou taille > core.longueur()*8-off { phys = 0; rompre }
+        si wf_ptr32(p, off) == 0 { phys += 1 }
+        off += taille
+    }
+    fixe cache = wf_cpu_records(2)
+    fixe c = non_sûr { cache.comme_ptr().comme_adresse() }
+    off = 0
+    tant off+8 <= cache.longueur()*8 {
+        fixe taille = wf_ptr32(c, off+4) comme n64
+        si taille < 20 ou taille % 8 != 0 ou taille > cache.longueur()*8-off {
+            l1d = 0; l1i = 0; l2 = 0; l3 = 0; rompre
+        }
+        si wf_ptr32(c, off) == 2 {
+            fixe level = wf_ptr8(c, off+8)
+            fixe bytes = wf_ptr32(c, off+12) comme n64
+            fixe typec = wf_ptr32(c, off+16)
+            si level == 1 {
+                si (typec == 0 ou typec == 1) et bytes > l1i { l1i = bytes }
+                si (typec == 0 ou typec == 2) et bytes > l1d { l1d = bytes }
+            } sinon si level == 2 et bytes > l2 { l2 = bytes }
+            sinon si level == 3 et bytes > l3 { l3 = bytes }
+        }
+        off += taille
+    }
+    fixe log = non_sûr { wf_ncpu(0xffff) } comme n64
+    fixe freq = (wf_reg_num("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "~MHz") comme n64)*1000000
+    var flags: Liste[Chaîne] = Liste.nouvelle()
+    fixe codes: [n32; 13] = [3,6,10,13,36,37,38,39,40,41,19,30,31]
+    fixe noms: [Chaîne; 13] = ["MMX","SSE","SSE2","SSE3","SSSE3","SSE4.1","SSE4.2","AVX","AVX2","AVX512F","NEON","ARMv8 Crypto","CRC32"]
+    pour i dans 0..codes.longueur() {
+        si non_sûr { wf_feature(codes[i]) } != 0 { flags.pousser(noms[i].cloner()) }
+    }
+    CpuCacheInfo(physiques: phys, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3,
+        freq_hz: freq, famille: wf_cpu_identif("Family "), modele: wf_cpu_identif("Model "), flags: joindre(flags, " "))
+}
+
+fonc wf_nom_parent() : Chaîne {
+    fixe snap = non_sûr { wf_snapshot(2, 0) }
+    si snap == (0xffffffffffffffff comme Adresse) { rendre "" }
+    fixe pid = non_sûr { wf_pid() }
+    var pe: [n64; 71] = [0; 71]
+    pe[0] = 568
+    fixe p = non_sûr { pe.comme_ptr_mut().comme_adresse() }
+    var parent: n32 = 0
+    si non_sûr { wf_process_first(snap, p) } != 0 {
+        tant vrai {
+            si wf_ptr32(p, 8) == pid { parent = wf_ptr32(p, 32); rompre }
+            si non_sûr { wf_process_next(snap, p) } == 0 { rompre }
+        }
+    }
+    var nom = ""
+    si parent != 0 {
+        pe[0] = 568
+        si non_sûr { wf_process_first(snap, p) } != 0 {
+            tant vrai {
+                si wf_ptr32(p, 8) == parent {
+                    nom = wf_lire_wide(non_sûr { p.décaler_octets(44) }, 260)
+                    rompre
+                }
+                si non_sûr { wf_process_next(snap, p) } == 0 { rompre }
+            }
+        }
+    }
+    fixe _ = non_sûr { wf_close_handle(snap) }
+    nom
+}
+
+fonc plat_shell_nom() : Chaîne {
+    var s = wf_nom_parent()
+    si s.est_vide() { s = wf_env_utf8("SHELL") }
+    si s.est_vide() { s = wf_env_utf8("ComSpec") }
+    fixe sep = s.longueur()
+    var debut = sep
+    tant debut > 0 {
+        si s.octet(debut-1) == 92 ou s.octet(debut-1) == 47 { rompre }
+        debut -= 1
+    }
+    fixe t = s.tranche(debut, sep)
+    si t.est_vide() { rendre "unknown" }
+    si t.longueur() > 4 et t.tranche(t.longueur()-4, t.longueur()).minuscules_ascii() == ".exe" {
+        rendre imprimable(t.tranche(0, t.longueur()-4))
+    }
+    imprimable(t)
+}
+
+fonc plat_locale_nom() : Chaîne {
+    var buf: [n16; 85] = [0; 85]
+    fixe n = non_sûr { wf_locale_name(buf.comme_ptr_mut(), 85) }
+    si n <= 0 ou n > 85 { rendre "unknown" }
+    imprimable(wf_lire_wide(non_sûr { buf.comme_ptr().comme_adresse() }, n comme n64))
+}

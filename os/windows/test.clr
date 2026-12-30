@@ -1,0 +1,23 @@
+importer "detect.clr"
+fonc principal() : e64 {
+    si wf_os_id(WFVersion(majeur: 10, mineur: 0, build: 26100, produit: 1)) != "windows_11" { rendre 1 }
+    si wf_usage(1048576, 2097152) != "1 MiB / 2 MiB (%{50})" { rendre 2 }
+    fixe w = wf_vers_wide("abc 日本語 😀")
+    si wf_lire_wide(non_sûr { w.comme_ptr().comme_adresse() }, w.longueur()) != "abc 日本語 😀" { rendre 3 }
+    si plat_memoire() == "unknown" ou plat_cpu_nom() == "unknown" { rendre 4 }
+    afficher(plat_os_joli())
+    afficher(plat_memoire())
+    afficher(plat_swap())
+    afficher(plat_affichage())
+    afficher(plat_paquets())
+    afficher(plat_batterie())
+    afficher(plat_shell_nom())
+    afficher(plat_locale_nom())
+    fixe c = plat_cpu_caches()
+    si c.logiques == 0 { rendre 5 }
+    fixe g = plat_gpus()
+    fixe d = plat_disques(vrai, vrai)
+    afficher(g.longueur())
+    afficher(d.longueur())
+    0
+}
