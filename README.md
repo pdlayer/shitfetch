@@ -1,6 +1,6 @@
 # shitfetch (Clair 3.0)
 
-Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (Mach-O) and `x86_64-linux` (ELF64) with zero external assembler, linker, or C headers.
+**Clair** port of `shitfetch`, compiling directly to native ELF64, Mach-O and PE32+ executables with zero external assembler, linker, or C headers.
 
 ## Features
 
@@ -11,9 +11,11 @@ Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (
   - **OpenBSD**: sysctl and UVM, getmntinfo, boot-log GPU/CPU data, wsdisplay framebuffer, APM battery, installed package directories. See [OpenBSD ABI and limitations](os/openbsd/ABI.md).
   - **NetBSD**: platform sysctl/VM counters, mount information, kernel-log GPU detection, pkgsrc and local device interfaces (see [NetBSD ABI and limitations](os/netbsd/ABI.md)).
 
-  - **Shared**: POSIX `getifaddrs` Local IPv4, `clock_gettime` `--perf` per-module timings.
+  - **Android / Termux**: Bionic properties, SoC identification, logical CPU count, RAM/swap, user storage, Termux packages, GPU/display/battery when the OS grants access. See [Android limits](os/android/README.md).
+  - **Windows**: Unicode Win32 detection (OS, CPU/topology, memory/pagefile, GPU/display, battery, disks, local package databases). See [Windows ABI and limits](os/windows/ABI.md).
+  - **Shared**: local IPv4 and monotonic per-module timings via POSIX APIs or Windows GetAdaptersAddresses / QueryPerformanceCounter.
 - **Complete Logo & Palette Library**: **603 full ASCII logos** (`ascii_1..4.clr`, including `amd`/`intel`/`nvidia`/`clair`), **126 mini logos** (`mini_ascii.clr`), **78 language logos + `chip_rgb`** (`lang_ascii.clr`), and **712 palettes** (`palettes_1..2.clr`, `#RRGGBB`, named ANSI colors).
-- **Pure-Clair Git Packfile Engine** (`git_store.clr`, `git.clr`): loose objects + **packfile v2** (`.idx` binary search, streaming `libz` inflate, recursive `OFS_DELTA` & `REF_DELTA`), full commit walk, Created/Updated dates, unique contributors, **53-week green activity heatmap**, `.gitignore`, dependencies, latest tag, repo size, code/comment/blank LOC breakdown, and truecolor language bar chart — zero `git` subprocess.
+- **Pure-Clair Git Packfile Engine** (`git_store.clr`, `git.clr`): loose objects + **packfile v2** (`.idx` binary search, streaming `libz` inflate on POSIX, pure-Clair DEFLATE on Windows, recursive `OFS_DELTA` & `REF_DELTA`), full commit walk, Created/Updated dates, unique contributors, **53-week green activity heatmap**, `.gitignore`, dependencies, latest tag, repo size, code/comment/blank LOC breakdown, and truecolor language bar chart — zero `git` subprocess.
 - **Deep Hardware Modes** (`hw.clr`): `--cpu` (microarchitecture Zen/Zen 3/Skylake..Lunar Lake/Apple M1–M6, ISA flags, caches, clock, vendor logo) and `--gpu` (IOKit/PCI GPUs, specs lookup, vendor logo).
 - **3D & Animations**:
   - `--fire`: truecolor RGB PSX DOOM fire burning the logo's edges side-by-side with system/git info.
@@ -32,22 +34,37 @@ Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (
 make                         # build native ./shitfetch
 make TARGET=x86_64-freebsd   # build for a specific Clair target
 make linux                   # cross-compile ./shitfetch-linux (ELF64 x86_64)
-make cross                   # build all eight supported targets in build/cross/
+make cross                   # build all twelve supported targets in build/cross/
 make check                   # type & borrow check without linking
 make test                    # native smoke tests with --vérifier-mémoire + ELF64 checks
 make install                 # install binary and man pages to $(PREFIX)
 ```
 
-Use Clair with the expanded std from [Clair PR #4](https://github.com/pdlayer/clair/pull/4) (or a later revision). If they aren't installed
+Use Clair main at [ceb2178](https://github.com/pdlayer/clair/commit/ceb217877ce686d54c5af6b6bc086c3b70dd9a18) or later. If the compiler and std aren't installed
 together, override `CLAIR=/absolute/path/to/clair` and
 `CLAIR_STD=/absolute/path/to/std`. No machine-specific build paths are required.
 
 Build targets: Linux x86_64/aarch64, Darwin (macOS) x86_64/aarch64, FreeBSD
-x86_64/aarch64, NetBSD x86_64 and OpenBSD x86_64. The compiler's target names
-`*-macos` are unchanged. Windows, Android and DragonFly BSD are not yet
-ported in the Clair implementation. BSD cross-builds do not establish native
-runtime support; metrics unavailable or denied by the OS are omitted rather than
-invented.
+x86_64/aarch64, NetBSD x86_64, OpenBSD x86_64, Android x86_64/aarch64
+and Windows x86_64/aarch64. The compiler's target names `*-macos` are unchanged.
+DragonFly BSD (present in the Zig reference) has no Clair compiler target yet.
+
+For Android/Termux, use `make PREFIX="$PREFIX" install` with a native Clair
+compiler, or cross-build with `make TARGET=aarch64-android` and transfer the
+executable to Termux's home directory. Bionic getifaddrs requires API 24+;
+SELinux may restrict access to some hardware information.
+
+On Windows, use `clair compiler principal.clr --vérifier-mémoire -o shitfetch.exe --cible x86_64-windows`
+(or `aarch64-windows`). No zlib DLL is required: PNG and Git compression use
+a pure-Clair fallback; PNG export uses valid stored DEFLATE blocks and
+may produce larger files than the POSIX encoder.
+
+Native Linux tests and cross-compilation are separate from actual
+BSD, Android and Windows execution. Metrics unavailable or denied by the OS
+are omitted rather than invented. On any native target with Python 3, run
+`python3 tests/smoke-platform.py PATH_TO_SHITFETCH` for a portable smoke test.
+On a POSIX development host, `./zlib_test.sh` checks both codecs against
+fixture data and Python zlib, with Git delta and PNG round-trip tests.
 
 ## License
 
