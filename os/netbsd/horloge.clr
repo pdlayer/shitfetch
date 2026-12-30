@@ -1,0 +1,4 @@
+((( Interface timespec LP64 de la cible ; NetBSD utilise la version time64. )))
+externe "C" {
+    fonc det_clock_gettime(clk_id: e32, ts: PtrMut[e64]) : e32 comme "__clock_gettime50"
+}
