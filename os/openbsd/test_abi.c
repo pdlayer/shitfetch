@@ -11,6 +11,10 @@
 #include <dev/wscons/wsconsio.h>
 #include <stddef.h>
 
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <ifaddrs.h>
+
 _Static_assert(CLOCK_MONOTONIC == 3 && offsetof(struct sockaddr, sa_family) == 1, "clock/socket ABI");
 _Static_assert(CTL_KERN == 1 && KERN_OSRELEASE == 2 && CTL_VM == 2 &&
     VM_UVMEXP == 4 && CTL_HW == 6 && HW_VENDOR == 14 && HW_PRODUCT == 15 &&
@@ -34,5 +38,10 @@ _Static_assert((WSDISPLAYIO_GINFO == 0x40105741 || WSDISPLAYIO_GINFO == 0x401857
     offsetof(struct wsdisplay_fbinfo, height) == 0 &&
     offsetof(struct wsdisplay_fbinfo, width) == 4, "wsdisplay");
 _Static_assert((O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC) == 0x18004, "open flags");
+
+_Static_assert(offsetof(struct ifaddrs, ifa_flags) == 16 &&
+               offsetof(struct ifaddrs, ifa_addr) == 24, "ifaddrs LP64");
+_Static_assert(offsetof(struct sockaddr, sa_family) == 1 &&
+               offsetof(struct sockaddr_in, sin_addr) == 4, "BSD IPv4 ABI");
 
 int main(void) { return 0; }

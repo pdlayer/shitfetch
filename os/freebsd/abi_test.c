@@ -8,6 +8,10 @@
 #include <dlfcn.h>
 #include <stddef.h>
 
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <ifaddrs.h>
+
 _Static_assert(sizeof(void *) == 8, "LP64");
 _Static_assert(CLOCK_MONOTONIC == 4, "monotonic clock");
 _Static_assert(O_CLOEXEC == 0x00100000, "close-on-exec");
@@ -31,6 +35,11 @@ _Static_assert(sizeof(struct pci_conf_io) == 48, "pci ioctl size");
 _Static_assert(offsetof(struct pci_conf_io, matches) == 24, "pci buffer");
 _Static_assert(offsetof(struct pci_conf_io, status) == 40, "pci status");
 _Static_assert(PCIOCGETCONF == 0xc0307005UL, "pci ioctl number");
+
+_Static_assert(offsetof(struct ifaddrs, ifa_flags) == 16 &&
+               offsetof(struct ifaddrs, ifa_addr) == 24, "ifaddrs LP64");
+_Static_assert(offsetof(struct sockaddr, sa_family) == 1 &&
+               offsetof(struct sockaddr_in, sin_addr) == 4, "BSD IPv4 ABI");
 
 int main(void) {
     return dlvsym(RTLD_DEFAULT, "getmntinfo", "FBSD_1.5") == NULL;
