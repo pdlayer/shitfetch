@@ -1,0 +1,45 @@
+importer "parse.clr"
+
+fonc principal() : e64 {
+    si and_os_nom("15", "SM-A576B") != "Android 15 (SM-A576B)" { rendre 1 }
+    si and_os_nom("", "") != "Android" { rendre 2 }
+    si and_joindre_nom("Samsung", "SAMSUNG Galaxy") != "SAMSUNG Galaxy" { rendre 3 }
+    si and_soc_nom("SM8650", "Qualcomm") != "Qualcomm Snapdragon 8 Gen 3 [SM8650]" { rendre 4 }
+    si and_soc_nom("s5e8855", "Samsung") != "Samsung Exynos 1580 [s5e8855]" { rendre 5 }
+    si and_soc_nom("MT6989", "") != "MediaTek Dimensity 9300 [MT6989]" { rendre 6 }
+    si and_soc_nom("future", "unknown") != "future" { rendre 7 }
+    si and_soc_nom("future", "QTI") != "Qualcomm future" { rendre 8 }
+    si and_gpu_nom("Adreno (TM) 740") != "Adreno 740" { rendre 9 }
+    si and_gpu_nom("A740") != "Adreno 740" { rendre 10 }
+    si and_gpu_nom("powervr") != "PowerVR" { rendre 11 }
+    fixe mem = "MemTotal: 2048 kB\nMemAvailable: 1024 kB\nSwapTotal: 1024 kB\nSwapFree: 256 kB\n"
+    selon and_mem_parse(mem, ❌) {
+        Présent(p) -> { si and_formatter_mémoire(p) != "1 MiB / 2 MiB (%{50})" { rendre 12 } }
+        _ -> rendre 13
+    }
+    selon and_mem_parse(mem, ✅) {
+        Présent(p) -> { si and_formatter_mémoire(p) != "0 MiB / 1 MiB (%{75})" { rendre 14 } }
+        _ -> rendre 15
+    }
+    fixe ancien = "MemTotal: 5000 kB\nMemFree: 400 kB\nBuffers: 300 kB\nCached: 500 kB\n"
+    selon and_mem_parse(ancien, ❌) {
+        Présent(p) -> { si p.libre != 1200 { rendre 16 } }
+        _ -> rendre 17
+    }
+    si and_mem_parse("MemTotal: 42 kB\n", ❌).état() == ✅ { rendre 18 }
+    si and_mem_parse("", ✅).état() == ✅ { rendre 19 }
+    selon and_mem_parse("SwapTotal: 0 kB\nSwapFree: 0 kB\n", ✅) {
+        Présent(p) -> { si and_formatter_mémoire(p) != "0 MiB / 0 MiB (%{0})" { rendre 20 } }
+        _ -> rendre 21
+    }
+    si and_dpkg_count("Package: a\nStatus: install ok installed\n\nPackage: b\nStatus: deinstall ok config-files\n") != 1 { rendre 22 }
+    si non and_montage_ignorer("/system/bin") ou non and_montage_ignorer("/apex") ou and_montage_ignorer("/systematic") ou and_montage_ignorer("/data") { rendre 23 }
+    si and_montage_décoder("/data/Hello\\040world") != "/data/Hello world" { rendre 24 }
+    si and_montage_décoder("/data/a\\134b") != "/data/a\\b" { rendre 25 }
+    si and_montage_décoder("/data/a\\000b") != "" { rendre 26 }
+    si and_cache_octets("32K") != 32768 ou and_cache_octets("2M") != 2097152 ou and_cache_octets("bogus") != 0 { rendre 27 }
+    si and_taille_écran("1080,2400\n", 44) != "1080x2400" ou and_taille_écran("1080x2400", 120) != "1080x2400" { rendre 28 }
+    si and_taille_écran("1080,0", 44) != "" { rendre 29 }
+    afficher("Android : analyseurs OK")
+    0
+}

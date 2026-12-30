@@ -1,0 +1,415 @@
+((( Android/Bionic LP64, Termux sans privilèges. Référence Zig 1754368.
+    Les accès /proc, /sys, propriétés sont soumis à SELinux. Une valeur
+    inaccessible reste inconnue ; aucun appel shell, service ou élévation. )))
+importer "../../ansi.clr"
+importer "parse.clr"
+importer "std/fichier.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/environnement.clr"
+importer "std/chemin.clr"
+importer "std/materiel.clr"
+
+const DET_CLOCK_MONO: e32 = 1
+const DET_AF_INET_OFF: n64 = 0
+
+externe "C" {
+    fonc and_system_property_get(clé: Ptr[n8], valeur: PtrMut[n8]) : e32 comme "__system_property_get"
+    fonc and_sysconf(nom: e32) : e64 comme "sysconf"
+    fonc and_sysinfo(sortie: PtrMut[n64]) : e32 comme "sysinfo"
+}
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+fonc and_lire(chemin: Chaîne) : Chaîne {
+    rogner(lire_fichier(chemin) attraper _ { "" })
+}
+
+fonc and_prop(cle: Chaîne) : Chaîne {
+    si cle.est_vide() ou cle.longueur() > 128 { rendre "" }
+    pour i dans 0..cle.longueur() {
+        fixe b = cle.octet(i)
+        si non ((b >= 48 et b <= 57) ou (b >= 65 et b <= 90) ou (b >= 97 et b <= 122) ou b == 46 ou b == 95 ou b == 45) { rendre "" }
+    }
+    fixe nom = cle.vers_cstr()
+    ((( PROP_VALUE_MAX = 92 dans le sys/system_properties.h de Bionic. )))
+    var buf: [n8; 92] = [0; 92]
+    fixe rc = non_sûr { and_system_property_get(nom.comme_ptr(), buf.comme_ptr_mut()) }
+    si rc > 0 et rc < 92 {
+        var out = Chaîne.nouvelle()
+        pour i dans 0..(rc comme n64) { si buf[i] == 0 { rompre }; out.pousser_octet(buf[i]) }
+        fixe s = imprimable(rogner(out))
+        si non s.est_vide() { rendre s }
+    }
+    ((( Un cache local lisible peut exister sur une autre version d'Android. )))
+    fixe chemins: [Chaîne; 6] = ["/system/build.prop", "/system/system/build.prop", "/vendor/build.prop", "/product/build.prop", "/odm/build.prop", "/system_ext/build.prop"]
+    var préfixe = cle.cloner()
+    préfixe.pousser("=")
+    pour chemin dans chemins {
+        fixe txt = and_lire(chemin)
+        pour l dans lignes(txt) {
+            si commence_par(l, préfixe) {
+                fixe v = imprimable(rogner(l.tranche(préfixe.longueur(), l.longueur())))
+                si non v.est_vide() { rendre v }
+            }
+        }
+    }
+    ""
+}
+
+fonc plat_os_id() : Chaîne { "android" }
+
+fonc plat_os_joli() : Chaîne {
+    and_os_nom(and_prop("ro.build.version.release"), and_prop("ro.product.model"))
+}
+
+fonc plat_hote() : Chaîne {
+    var vendeur = and_prop("ro.product.manufacturer")
+    si vendeur.est_vide() { vendeur = and_prop("ro.product.brand") }
+    var modèle = and_prop("ro.product.marketname")
+    si modèle.est_vide() { modèle = and_prop("ro.product.model") }
+    fixe res = and_joindre_nom(vendeur, modèle)
+    si non res.est_vide() { rendre res }
+    imprimable(systeme().hote)
+}
+
+fonc plat_cpu_nom() : Chaîne {
+    var fabricant = and_prop("ro.soc.manufacturer")
+    var soc = and_prop("ro.soc.model")
+    si soc.est_vide() { soc = and_prop("ro.board.platform") }
+    si soc.est_vide() { soc = and_prop("ro.product.board") }
+    si soc.est_vide() {
+        var dt = and_lire("/sys/firmware/devicetree/base/compatible")
+        fixe sep = selon trouver(dt, "\0") { Présent(i) -> i, _ -> dt.longueur() }
+        dt = dt.tranche(0, sep)
+        selon trouver(dt, ",") {
+            Présent(i) -> {
+                si fabricant.est_vide() {
+                    fixe v = dt.tranche(0, i)
+                    fabricant = si v == "qcom" { "Qualcomm" } sinon si v == "mediatek" { "MediaTek" } sinon si v == "samsung" { "Samsung" } sinon { v }
+                }
+                soc = imprimable(rogner(dt.tranche(i+1, dt.longueur())))
+            }
+            _ -> {}
+        }
+    }
+    si non soc.est_vide() { rendre and_soc_nom(soc, fabricant) }
+    selon processeur() { Présent(p) -> rendre imprimable(p), _ -> {} }
+    "unknown"
+}
+
+fonc plat_init() : Chaîne {
+    fixe init = imprimable(and_lire("/proc/1/comm"))
+    si non init.est_vide() et init != "init" { rendre init }
+    "Android init"
+}
+
+fonc plat_dewm() : Chaîne {
+    fixe cur = environnement("XDG_CURRENT_DESKTOP", "")
+    si non cur.est_vide() { rendre imprimable(cur) }
+    fixe ses = environnement("DESKTOP_SESSION", "")
+    si non ses.est_vide() { rendre imprimable(ses) }
+    fixe typ = environnement("XDG_SESSION_TYPE", "")
+    si non typ.est_vide() { rendre imprimable(typ) }
+    si non environnement("WAYLAND_DISPLAY", "").est_vide() { rendre "Wayland" }
+    si non environnement("DISPLAY", "").est_vide() { rendre "X11" }
+    "WindowManager (SurfaceFlinger)"
+}
+
+((( sysinfo Linux LP64 : taille 112 octets, totalram +32, freeram +40,
+    totalswap +64, freeswap +72, mem_unit +104. Ram free != MemAvailable,
+    donc la méthode de secours est explicitement indiquée. )))
+fonc and_infos_mémoire(swap: bool) : ~AndMemPair {
+    var buf: [n64; 14] = [0; 14]
+    fixe rc = non_sûr { and_sysinfo(buf.comme_ptr_mut()) }
+    si rc != 0 { rendre Aucun }
+    fixe facteur = non_sûr { (buf.comme_ptr().comme_adresse() comme Ptr[n32]).lire_à(26) } comme n64
+    si facteur == 0 { rendre Aucun }
+    fixe n = si swap { buf[8] } sinon { buf[4] }
+    fixe f = si swap { buf[9] } sinon { buf[5] }
+    si (n == 0 et non swap) ou n > 0xffffffffffffffff / facteur { rendre Aucun }
+    fixe libre = si f > n { n } sinon { f }
+    Présent(AndMemPair(total: n*facteur/1024, libre: libre*facteur/1024))
+}
+
+fonc plat_memoire() : Chaîne {
+    selon and_mem_parse(and_lire("/proc/meminfo"), ❌) {
+        Présent(p) -> rendre and_formatter_mémoire(p)
+        _ -> {}
+    }
+    selon and_infos_mémoire(❌) {
+        Présent(p) -> {
+            var out = and_formatter_mémoire(p)
+            out.pousser(" (free-based)")
+            rendre out
+        }
+        _ -> {}
+    }
+    "unknown"
+}
+
+fonc plat_swap() : Chaîne {
+    selon and_mem_parse(and_lire("/proc/meminfo"), ✅) {
+        Présent(p) -> rendre and_formatter_mémoire(p)
+        _ -> {}
+    }
+    selon and_infos_mémoire(✅) {
+        Présent(p) -> rendre and_formatter_mémoire(p)
+        _ -> {}
+    }
+    "unknown"
+}
+
+fonc plat_paquets() : Chaîne {
+    fixe prefix = environnement("PREFIX", "")
+    var chemins: Liste[Chaîne] = Liste.nouvelle()
+    si non prefix.est_vide() { chemins.pousser(joindre_chemin(prefix, "var/lib/dpkg/status")) }
+    chemins.pousser("/data/data/com.termux/files/usr/var/lib/dpkg/status")
+    pour p dans chemins {
+        fixe txt = lire_fichier(p) attraper _ { continuer }
+        var res = décimal(and_dpkg_count(txt))
+        res.pousser(" (dpkg)")
+        rendre res
+    }
+    ""
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe chemins: [Chaîne; 3] = ["/sys/class/kgsl/kgsl-3d0/gpu_model", "/sys/kernel/debug/msm_gpu/gpu_model", "/sys/kernel/gpu/gpu_model"]
+    pour p dans chemins {
+        fixe val = imprimable(and_gpu_nom(and_lire(p)))
+        si non val.est_vide() { out.pousser(val); rendre out }
+    }
+    fixe gpu = and_gpu_nom(and_prop("ro.board.gpu"))
+    si non gpu.est_vide() et minuscules_ascii(gpu) != "unknown" { out.pousser(gpu); rendre out }
+    fixe egl = and_gpu_nom(and_prop("ro.hardware.egl"))
+    si non egl.est_vide() et minuscules_ascii(egl) != "unknown" {
+        var val = egl.cloner()
+        val.pousser(" (EGL driver)")
+        out.pousser(val)
+        rendre out
+    }
+    fixe cartes = lister_dossier("/sys/class/drm") attraper _ { rendre out }
+    pour carte dans cartes {
+        si non commence_par(carte, "card") ou contient(carte, "-") { continuer }
+        fixe base = joindre_chemin("/sys/class/drm", carte)
+        fixe vendeur = minuscules_ascii(and_lire(joindre_chemin(base, "device/vendor")))
+        fixe dev = and_lire(joindre_chemin(base, "device/device"))
+        si vendeur.est_vide() ou dev.est_vide() { continuer }
+        var nom = si vendeur == "0x10de" { "NVIDIA" } sinon si vendeur == "0x1002" { "AMD" } sinon si vendeur == "0x8086" { "Intel" } sinon { vendeur.cloner() }
+        nom.pousser(" (PCI "); nom.pousser(dev); nom.pousser(")")
+        out.pousser(nom)
+    }
+    out
+}
+
+fonc plat_gpu() : Chaîne {
+    fixe gs = plat_gpus()
+    si gs.est_vide() { rendre "" }
+    gs[0].cloner()
+}
+
+fonc plat_affichage() : Chaîne {
+    fixe cartes = lister_dossier("/sys/class/drm") attraper _ { Liste.nouvelle() }
+    pour c dans cartes {
+        si non commence_par(c, "card") ou non contient(c, "-") { continuer }
+        fixe base = joindre_chemin("/sys/class/drm", c)
+        si and_lire(joindre_chemin(base, "status")) != "connected" { continuer }
+        fixe modes = lignes(and_lire(joindre_chemin(base, "modes")))
+        pour mode dans modes {
+            var taille = and_taille_écran(mode, 120)
+            si non taille.est_vide() { taille.pousser(" (advertised)"); rendre taille }
+        }
+    }
+    ((( virtual_size du framebuffer est parfois le double de la hauteur
+        visible. La valeur est étiquetée comme virtuelle, jamais physique. )))
+    fixe fb = and_lire("/sys/class/graphics/fb0/virtual_size")
+    var taille = and_taille_écran(fb, 44)
+    si taille.est_vide() { taille = and_taille_écran(fb, 32) }
+    si non taille.est_vide() { taille.pousser(" (virtual)") }
+    taille
+}
+
+fonc and_batterie_chemin(base: Chaîne) : Chaîne {
+    fixe scope = and_lire(joindre_chemin(base, "scope"))
+    si scope == "Device" { rendre "" }
+    fixe typ = and_lire(joindre_chemin(base, "type"))
+    si non typ.est_vide() et typ != "Battery" { rendre "" }
+    si and_lire(joindre_chemin(base, "present")) == "0" { rendre "" }
+    var pct: ~n64 = naturel(and_lire(joindre_chemin(base, "capacity")))
+    si pct.état() != ✅ {
+        fixe champs: [Chaîne; 2] = ["energy", "charge"]
+        pour champ dans champs {
+            var cur = champ.cloner(); cur.pousser("_now")
+            var max = champ.cloner(); max.pousser("_full")
+            fixe v = selon naturel(and_lire(joindre_chemin(base, cur))) { Présent(n) -> n, _ -> { continuer } }
+            fixe m = selon naturel(and_lire(joindre_chemin(base, max))) { Présent(n) -> n, _ -> { continuer } }
+            si m > 0 { pct = Présent(and_pct(v,m)); rompre }
+        }
+    }
+    selon pct {
+        Présent(p) -> {
+            si p > 100 { rendre "" }
+            var val = "%{"
+            val.pousser(décimal(p)); val.pousser("}")
+            fixe statut = imprimable(and_lire(joindre_chemin(base, "status")))
+            si non statut.est_vide() { val.pousser(" ("); val.pousser(statut); val.pousser(")") }
+            rendre val
+        }
+        _ -> {}
+    }
+    ""
+}
+
+fonc plat_batterie() : Chaîne {
+    fixe racine = "/sys/class/power_supply"
+    fixe entrée = lister_dossier(racine) attraper _ { Liste.nouvelle() }
+    pour nom dans entrée {
+        fixe base = joindre_chemin(racine, nom)
+        si and_lire(joindre_chemin(base, "type")) != "Battery" { continuer }
+        fixe val = and_batterie_chemin(base)
+        si non val.est_vide() { rendre val }
+    }
+    fixe chemins: [Chaîne; 3] = ["/sys/class/power_supply/battery", "/sys/class/power_supply/BAT0", "/sys/class/power_supply/bms"]
+    pour p dans chemins {
+        fixe val = and_batterie_chemin(p)
+        si non val.est_vide() { rendre val }
+    }
+    ""
+}
+
+fonc and_fs_réel(fs: Chaîne) : bool {
+    fs == "ext4" ou fs == "ext3" ou fs == "f2fs" ou fs == "erofs" ou fs == "btrfs" ou fs == "vfat" ou fs == "exfat" ou fs == "ntfs" ou fs == "xfs"
+}
+
+fonc and_disque_ligne(montage: Chaîne, fs: Chaîne, liste_fs: bool) : ~DisqueEntree {
+    selon disque(montage) {
+        Présent(d) -> {
+            si d.total == 0 { rendre Aucun }
+            fixe used = si d.disponible >= d.total { 0 } sinon { d.total - d.disponible }
+            var val = formater_capacite(used)
+            val.pousser(" / "); val.pousser(formater_capacite(d.total))
+            val.pousser(" (%{"); val.pousser(décimal(and_pct(used, d.total))); val.pousser("})")
+            si liste_fs et non fs.est_vide() { val.pousser(" - "); val.pousser(imprimable(fs)) }
+            rendre Présent(DisqueEntree(montage: imprimable(montage), valeur: val))
+        }
+        _ -> {}
+    }
+    Aucun
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    fixe mounts = and_lire("/proc/self/mounts")
+    var vus: Liste[Chaîne] = Liste.nouvelle()
+    var datadev = ""
+    var datafs = ""
+    pour l dans lignes(mounts) {
+        fixe p = découper(l, 32)
+        si p.longueur() >= 3 et p[1] == "/data" { datadev = and_montage_décoder(p[0]); datafs = p[2].cloner(); rompre }
+    }
+    ((( /data est le volume utilisateur d'Android. Si l'accès direct est
+        refusé, mesurer HOME sur le volume effectivement visible. )))
+    selon and_disque_ligne("/data", datafs, afficher_fs) {
+        Présent(d) -> {
+            out.pousser(d)
+            si non datadev.est_vide() { vus.pousser(datadev) }
+        }
+        _ -> {}
+    }
+    si out.est_vide() {
+        fixe home = environnement("HOME", "")
+        si commence_par(home, "/data/") {
+            selon and_disque_ligne(home, "", afficher_fs) {
+                Présent(d) -> out.pousser(d)
+                _ -> {}
+            }
+        }
+    }
+    si non tous et non out.est_vide() { rendre out }
+    pour l dans lignes(mounts) {
+        fixe p = découper(l, 32)
+        si p.longueur() < 3 { continuer }
+        fixe dev = and_montage_décoder(p[0])
+        fixe mnt = and_montage_décoder(p[1])
+        fixe fs = p[2].cloner()
+        si non commence_par(dev, "/") ou non commence_par(mnt, "/") ou and_montage_ignorer(mnt) ou non and_fs_réel(fs) { continuer }
+        si non tous et mnt != "/" { continuer }
+        var dup = ❌
+        pour v dans vus { si v == dev { dup = ✅; rompre } }
+        pour d dans out { si d.montage == mnt { dup = ✅; rompre } }
+        si dup { continuer }
+        selon and_disque_ligne(mnt, fs, afficher_fs) {
+            Présent(d) -> { out.pousser(d); vus.pousser(dev) }
+            _ -> {}
+        }
+        si out.longueur() >= 32 { rompre }
+    }
+    si out.est_vide() {
+        selon and_disque_ligne("/", "", afficher_fs) { Présent(d) -> out.pousser(d), _ -> {} }
+    }
+    out
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe cpu = and_lire("/proc/cpuinfo")
+    var log: n64 = 0
+    ((( _SC_NPROCESSORS_ONLN = 0x0061 dans Bionic bits/sysconf.h. )))
+    fixe n = non_sûr { and_sysconf(0x61) }
+    si n > 0 { log = n comme n64 }
+    si log == 0 {
+        pour l dans lignes(cpu) { si commence_par(l, "processor") { log += 1 } }
+    }
+    fixe flags = selon std_champ_proc(cpu, "Features") {
+        Présent(s) -> imprimable(s)
+        _ -> selon std_champ_proc(cpu, "flags") { Présent(s) -> imprimable(s), _ -> "" }
+    }
+    fixe fam = selon std_champ_proc(cpu, "cpu family") { Présent(s) -> selon naturel(s) { Présent(v) -> v, _ -> 0 }, _ -> 0 }
+    fixe model = selon std_champ_proc(cpu, "model") { Présent(s) -> selon naturel(s) { Présent(v) -> v, _ -> 0 }, _ -> 0 }
+    var freq: n64 = 0
+    selon naturel(and_lire("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")) {
+        Présent(khz) -> { si khz > 0 et khz < 100000000 { freq = khz*1000 } }
+        _ -> {}
+    }
+    si freq == 0 {
+        selon std_champ_proc(cpu, "cpu MHz") {
+            Présent(s) -> {
+                fixe q = and_nombre_initial(s)
+                si q > 0 et q < 100000 { freq = q*1000000 }
+            }
+            _ -> {}
+        }
+    }
+    ((( Cache du CPU0, sans assimiler un cluster à tous
+        les coeurs. Sur certains appareils les fichiers sont inaccessibles. )))
+    var l1d: n64 = 0; var l1i: n64 = 0; var l2: n64 = 0; var l3: n64 = 0
+    pour i dans 0..12 {
+        var p = "/sys/devices/system/cpu/cpu0/cache/index"
+        p.pousser(décimal(i))
+        fixe lv = and_lire(joindre_chemin(p, "level"))
+        fixe typ = and_lire(joindre_chemin(p, "type"))
+        fixe taille = and_cache_octets(and_lire(joindre_chemin(p, "size")))
+        si lv == "1" et typ == "Data" { l1d = taille }
+        sinon si lv == "1" et typ == "Instruction" { l1i = taille }
+        sinon si lv == "2" { l2 = taille }
+        sinon si lv == "3" { l3 = taille }
+    }
+    CpuCacheInfo(physiques: 0, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3, freq_hz: freq, famille: fam, modele: model, flags: flags)
+}

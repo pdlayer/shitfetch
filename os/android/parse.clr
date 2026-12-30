@@ -1,0 +1,259 @@
+((( Analyseurs purs, partageables entre Android ARM64 et x86_64. )))
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/os/linux/proc.clr"
+
+fonc and_joindre_nom(fabricant: Chaîne, modèle: Chaîne) : Chaîne {
+    si fabricant.est_vide() { rendre modèle.cloner() }
+    si modèle.est_vide() { rendre fabricant.cloner() }
+    si commence_par(minuscules_ascii(modèle), minuscules_ascii(fabricant)) { rendre modèle.cloner() }
+    var out = fabricant.cloner()
+    out.pousser(" "); out.pousser(modèle)
+    out
+}
+
+fonc and_os_nom(version: Chaîne, modèle: Chaîne) : Chaîne {
+    var out = "Android"
+    si non version.est_vide() { out.pousser(" "); out.pousser(version) }
+    si non modèle.est_vide() { out.pousser(" ("); out.pousser(modèle); out.pousser(")") }
+    out
+}
+
+fonc and_nombre_initial(s: Chaîne) : n64 {
+    var i: n64 = 0
+    tant i < s.longueur() {
+        fixe b = s.octet(i)
+        si b < 48 ou b > 57 { rompre }
+        i += 1
+    }
+    selon naturel(s.tranche(0, i)) { Présent(n) -> n, _ -> 0 }
+}
+
+fonc and_qualcomm(code: n64) : Chaîne {
+    selon code {
+        8845 -> "8 Gen 5"
+        8850 -> "8 Elite Gen 5"
+        8735 -> "8s Gen 4"
+        8750 -> "8 Elite"
+        8635 -> "8s Gen 3"
+        8650 -> "8 Gen 3"
+        8550 -> "8 Gen 2"
+        8475 -> "8+ Gen 1"
+        8450 -> "8 Gen 1"
+        7750 -> "7 Gen 4"
+        7675 -> "7+ Gen 3"
+        7635 -> "7s Gen 3"
+        7550 -> "7 Gen 3"
+        7475 -> "7+ Gen 2"
+        7435 -> "7s Gen 2"
+        7450 -> "7 Gen 1"
+        6650 -> "6 Gen 4"
+        6375 -> "6s Gen 3"
+        6475 -> "6 Gen 3"
+        6115 -> "6s Gen 1"
+        6450 -> "6 Gen 1"
+        4635 -> "4s Gen 2"
+        4450 -> "4 Gen 2"
+        4375 -> "4 Gen 1"
+        _ -> ""
+    }
+}
+
+fonc and_mediatek(code: n64) : Chaîne {
+    selon code {
+        6993 -> "9500"
+        6991 -> "9400"
+        6989 -> "9300"
+        8796 -> "9300"
+        6985 -> "9200"
+        6983 -> "9000"
+        8798 -> "9000"
+        6899 -> "8400"
+        6897 -> "8300"
+        8792 -> "8300"
+        6896 -> "8200"
+        8795 -> "8100"
+        6895 -> "8000"
+        6878 -> "7300"
+        6877 -> "900"
+        _ -> ""
+    }
+}
+
+fonc and_exynos(code: n64) : Chaîne {
+    selon code {
+        9965 -> "2600"
+        9955 -> "2500"
+        9945 -> "2400"
+        9925 -> "2200"
+        9840 -> "2100"
+        8855 -> "1580"
+        8845 -> "1480"
+        8835 -> "1380"
+        8535 -> "1330"
+        8825 -> "1280"
+        9815 -> "1080"
+        9830 -> "990"
+        9630 -> "980"
+        8805 -> "880"
+        3830 -> "850"
+        _ -> ""
+    }
+}
+
+fonc and_soc_nom(soc: Chaîne, fabricant: Chaîne) : Chaîne {
+    si soc.est_vide() { rendre "" }
+    fixe code = minuscules_ascii(soc)
+    var label = ""
+    var nom = ""
+    si commence_par(code, "sm") {
+        nom = and_qualcomm(and_nombre_initial(code.tranche(2, code.longueur())))
+        label = "Qualcomm Snapdragon"
+    } sinon si commence_par(code, "mt") {
+        nom = and_mediatek(and_nombre_initial(code.tranche(2, code.longueur())))
+        label = "MediaTek Dimensity"
+    } sinon si commence_par(code, "s5e") {
+        nom = and_exynos(and_nombre_initial(code.tranche(3, code.longueur())))
+        label = "Samsung Exynos"
+    }
+    si non nom.est_vide() {
+        label.pousser(" "); label.pousser(nom); label.pousser(" ["); label.pousser(soc); label.pousser("]")
+        rendre label
+    }
+    fixe f = minuscules_ascii(fabricant)
+    si f == "unknown" { rendre soc.cloner() }
+    si f == "qti" { rendre and_joindre_nom("Qualcomm", soc) }
+    si f == "mtk" { rendre and_joindre_nom("MediaTek", soc) }
+    and_joindre_nom(fabricant, soc)
+}
+
+fonc and_gpu_nom(raw: Chaîne) : Chaîne {
+    var nom = rogner(remplacer(raw, "(TM)", ""))
+    tant contient(nom, "  ") { nom = remplacer(nom, "  ", " ") }
+    si nom.est_vide() { rendre "" }
+    fixe l = minuscules_ascii(nom)
+    si l == "powervr" { rendre "PowerVR" }
+    si nom.longueur() > 1 et (nom.octet(0) == 65 ou nom.octet(0) == 78) {
+        fixe reste = rogner(nom.tranche(1, nom.longueur()))
+        si non reste.est_vide() et reste.octet(0) >= 48 et reste.octet(0) <= 57 {
+            var out = "Adreno "
+            out.pousser(reste)
+            rendre out
+        }
+    }
+    nom
+}
+
+fonc and_mem_kib(texte: Chaîne, cle: Chaîne) : ~n64 {
+    selon std_champ_proc(texte, cle) {
+        Présent(s) -> {
+            si non finit_par(s, " kB") { rendre Aucun }
+            fixe v = rogner(s.tranche(0, s.longueur()-3))
+            rendre naturel(v)
+        }
+        _ -> {}
+    }
+    Aucun
+}
+
+copie forme AndMemPair {
+    total: n64
+    libre: n64
+}
+
+fonc and_mem_parse(txt: Chaîne, swap: bool) : ~AndMemPair {
+    fixe total = selon and_mem_kib(txt, si swap { "SwapTotal" } sinon { "MemTotal" }) {
+        Présent(n) -> n
+        _ -> { rendre Aucun }
+    }
+    si total == 0 et non swap { rendre Aucun }
+    fixe libre = selon and_mem_kib(txt, si swap { "SwapFree" } sinon { "MemAvailable" }) {
+        Présent(n) -> n
+        _ -> {
+            si swap { rendre Aucun }
+            fixe f = selon and_mem_kib(txt, "MemFree") { Présent(n) -> n, _ -> { rendre Aucun } }
+            fixe b = selon and_mem_kib(txt, "Buffers") { Présent(n) -> n, _ -> { rendre Aucun } }
+            fixe c = selon and_mem_kib(txt, "Cached") { Présent(n) -> n, _ -> { rendre Aucun } }
+            si f >= total { total } sinon si b >= total - f { total } sinon si c >= total - f - b { total } sinon { f+b+c }
+        }
+    }
+    Présent(AndMemPair(total: total, libre: si libre > total { total } sinon { libre }))
+}
+
+fonc and_pct(use: n64, total: n64) : n64 {
+    si total == 0 { rendre 0 }
+    si use >= total { rendre 100 }
+    ((use comme f64) * 100.0 / (total comme f64)) comme n64
+}
+
+fonc and_formatter_mémoire(p: AndMemPair) : Chaîne {
+    fixe use = p.total - p.libre
+    var out = décimal(use / 1024)
+    out.pousser(" MiB / "); out.pousser(décimal(p.total / 1024)); out.pousser(" MiB (%{")
+    out.pousser(décimal(and_pct(use, p.total))); out.pousser("})")
+    out
+}
+
+fonc and_dpkg_count(txt: Chaîne) : n64 {
+    var n: n64 = 0
+    pour l dans lignes(txt) { si rogner(l) == "Status: install ok installed" { n += 1 } }
+    n
+}
+
+fonc and_montage_ignorer(mnt: Chaîne) : bool {
+    fixe racines: [Chaîne; 13] = ["/apex", "/bootstrap-apex", "/metadata", "/system", "/system_ext", "/vendor", "/product", "/odm", "/vendor_dlkm", "/odm_dlkm", "/system_dlkm", "/mnt/vendor", "/mnt/product"]
+    pour r dans racines {
+        si mnt == r { rendre ✅ }
+        si commence_par(mnt, r) et mnt.longueur() > r.longueur() et mnt.octet(r.longueur()) == 47 { rendre ✅ }
+    }
+    ❌
+}
+
+fonc and_montage_décoder(raw: Chaîne) : Chaîne {
+    var out = Chaîne.nouvelle()
+    var i: n64 = 0
+    tant i < raw.longueur() {
+        fixe b = raw.octet(i)
+        si b == 92 et raw.longueur()-i > 3 {
+            fixe a = raw.octet(i+1)
+            fixe c = raw.octet(i+2)
+            fixe d = raw.octet(i+3)
+            si a >= 48 et a <= 51 et c >= 48 et c <= 55 et d >= 48 et d <= 55 {
+                fixe x = ((a comme n64)-48)*64 + ((c comme n64)-48)*8 + ((d comme n64)-48)
+                si x == 0 { rendre "" }
+                out.pousser_octet(x comme n8)
+                i += 4
+                continuer
+            }
+        }
+        out.pousser_octet(b)
+        i += 1
+    }
+    out
+}
+
+fonc and_cache_octets(raw: Chaîne) : n64 {
+    fixe s = rogner(raw)
+    si s.est_vide() { rendre 0 }
+    fixe b = s.octet(s.longueur()-1)
+    var facteur: n64 = 1
+    var val = s.cloner()
+    si b == 75 ou b == 107 { facteur = 1024; val = s.tranche(0, s.longueur()-1) }
+    sinon si b == 77 ou b == 109 { facteur = 1048576; val = s.tranche(0, s.longueur()-1) }
+    selon naturel(val) {
+        Présent(v) -> { si v <= 0xffffffffffffffff / facteur { rendre v * facteur } }
+        _ -> {}
+    }
+    0
+}
+
+fonc and_taille_écran(s: Chaîne, séparateur: n8) : Chaîne {
+    fixe parts = découper(rogner(s), séparateur)
+    si parts.longueur() != 2 { rendre "" }
+    fixe w = selon naturel(rogner(parts[0])) { Présent(n) -> n, _ -> 0 }
+    fixe h = selon naturel(rogner(parts[1])) { Présent(n) -> n, _ -> 0 }
+    si w == 0 ou h == 0 ou w > 65535 ou h > 65535 { rendre "" }
+    var out = décimal(w)
+    out.pousser("x"); out.pousser(décimal(h))
+    out
+}
