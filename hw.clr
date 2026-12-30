@@ -161,9 +161,12 @@ fonc construire_hw_cpu_lignes(cfg: ConfigFetch, couleurs: bool) : Liste[Chaîne]
     }
     lignes_info.pousser(rnd_cle_val("Arch", Sys.arch(), cfg_hw, lcol, couleurs, Aucun))
     si info_c.physiques > 0 ou info_c.logiques > 0 {
-        var ct = décimal(si info_c.physiques > 0 { info_c.physiques } sinon { info_c.logiques })
-        ct.pousser(" cores")
-        si info_c.logiques > 0 { ct.pousser(" / "); ct.pousser(décimal(info_c.logiques)); ct.pousser(" threads") }
+        var ct = Chaîne.nouvelle()
+        si info_c.physiques > 0 { ct.pousser(décimal(info_c.physiques)); ct.pousser(" cores") }
+        si info_c.logiques > 0 {
+            si info_c.physiques > 0 { ct.pousser(" / ") }
+            ct.pousser(décimal(info_c.logiques)); ct.pousser(" threads")
+        }
         lignes_info.pousser(rnd_cle_val("Cores", ct, cfg_hw, lcol, couleurs, Aucun))
     } sinon {
         selon coeurs_cpu() {

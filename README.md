@@ -4,9 +4,13 @@ Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (
 
 ## Features
 
-- **Native macOS & Linux detection** (`os/macos/detect.clr`, `os/linux/detect.clr`, `detect.clr`):
+- **Native system detection** (platform backends in `os/{os}/detect.clr`):
   - **macOS**: sysctl, Mach `host_statistics64`, `vm.swapusage`, `getmntinfo$INODE64` multi-disk, **IOKit/CoreFoundation** GPU & battery via `dlopen`, **CoreGraphics** display resolution/refresh rate, Homebrew / MacPorts / Nix / Cargo packages.
   - **Linux**: `/etc/os-release`, `/proc/meminfo`, `/proc/cpuinfo`, `/proc/1/comm`, `/proc/mounts` multi-disk, DRM `/sys/class/drm` + **`pci.ids` GPU lookup**, display modes, `BAT0`, pacman / dpkg / apk / xbps / flatpak / snap / nix / cargo packages.
+  - **FreeBSD**: sysctl/kenv, VM and swap counters, versioned getmntinfo, read-only PCI and DRM, ACPI battery, local pkg database. See [FreeBSD ABI and limitations](os/freebsd/ABI.md).
+  - **OpenBSD**: sysctl and UVM, getmntinfo, boot-log GPU/CPU data, wsdisplay framebuffer, APM battery, installed package directories. See [OpenBSD ABI and limitations](os/openbsd/ABI.md).
+  - **NetBSD**: platform sysctl/VM counters, mount information, kernel-log GPU detection, pkgsrc and local device interfaces (see the backend's ABI notes).
+
   - **Shared**: POSIX `getifaddrs` Local IPv4, `clock_gettime` `--perf` per-module timings.
 - **Complete Logo & Palette Library**: **603 full ASCII logos** (`ascii_1..4.clr`, including `amd`/`intel`/`nvidia`/`clair`), **126 mini logos** (`mini_ascii.clr`), **78 language logos + `chip_rgb`** (`lang_ascii.clr`), and **712 palettes** (`palettes_1..2.clr`, `#RRGGBB`, named ANSI colors).
 - **Pure-Clair Git Packfile Engine** (`git_store.clr`, `git.clr`): loose objects + **packfile v2** (`.idx` binary search, streaming `libz` inflate, recursive `OFS_DELTA` & `REF_DELTA`), full commit walk, Created/Updated dates, unique contributors, **53-week green activity heatmap**, `.gitignore`, dependencies, latest tag, repo size, code/comment/blank LOC breakdown, and truecolor language bar chart — zero `git` subprocess.
@@ -25,12 +29,25 @@ Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (
 ## Build & Test
 
 ```sh
-make          # build native ./shitfetch
-make linux    # cross-compile ./shitfetch-linux (ELF64 x86_64)
-make check    # type & borrow check without linking
-make test     # full smoke test suite with --vérifier-mémoire + ELF64 checks
-make install  # install binary and man pages to $(PREFIX)
+make                         # build native ./shitfetch
+make TARGET=x86_64-freebsd   # build for a specific Clair target
+make linux                   # cross-compile ./shitfetch-linux (ELF64 x86_64)
+make cross                   # build all eight supported targets in build/cross/
+make check                   # type & borrow check without linking
+make test                    # native smoke tests with --vérifier-mémoire + ELF64 checks
+make install                 # install binary and man pages to $(PREFIX)
 ```
+
+Use the current Clair compiler and its standard library. If they aren't installed
+together, override `CLAIR=/absolute/path/to/clair` and
+`CLAIR_STD=/absolute/path/to/std`. No machine-specific build paths are required.
+
+Build targets: Linux x86_64/aarch64, Darwin (macOS) x86_64/aarch64, FreeBSD
+x86_64/aarch64, NetBSD x86_64 and OpenBSD x86_64. The compiler's target names
+`*-macos` are unchanged. Windows, Android and DragonFly BSD are not yet
+ported in the Clair implementation. BSD cross-builds do not establish native
+runtime support; metrics unavailable or denied by the OS are omitted rather than
+invented.
 
 ## License
 
