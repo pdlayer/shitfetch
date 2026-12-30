@@ -1,0 +1,117 @@
+name: Clair CI
+
+on:
+  push:
+    branches: [for-ci]
+  workflow_dispatch:
+    inputs:
+      clair_ref:
+        description: Clair revision to test
+        default: main
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clair-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cross:
+    name: Cross-compile all 13 targets
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: pdlayer/clair
+          ref: ${{ inputs.clair_ref || 'main' }}
+          path: build/clair-src
+          persist-credentials: false
+      - name: Bootstrap Clair and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          cd build/clair-src
+          git rev-parse HEAD | tee "$root/build/clair-revision.txt"
+          make bootstrap BOOTSTRAP=./clair
+          mkdir -p "$root/build/ci-clair"
+          ./build/s3/clair compiler src/principal.clr --cible x86_64-linux -o "$root/build/ci-clair/clair"
+          cp -R std "$root/build/ci-clair/std"
+          cd "$root"
+          make cross CLAIR="$root/build/clair-src/build/s3/clair" CLAIR_STD="$root/build/clair-src/std"
+          cp build/clair-revision.txt build/cross/
+          test "$(find build/cross -type f -name 'shitfetch-*' | wc -l | tr -d ' ')" = 13
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shitfetch-cross
+          path: build/cross/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clair-linux-ci
+          path: build/ci-clair/
+          if-no-files-found: error
+          retention-days: 2
+
+  native:
+    name: Native ${{ matrix.target }}
+    needs: cross
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-linux
+            runner: ubuntu-latest
+          - target: aarch64-linux
+            runner: ubuntu-24.04-arm
+          - target: x86_64-macos
+            runner: macos-15-intel
+          - target: aarch64-macos
+            runner: macos-latest
+          - target: x86_64-windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: shitfetch-cross
+          path: build/cross
+      - name: Restore executable permission
+        if: runner.os != 'Windows'
+        shell: bash
+        run: chmod +x "build/cross/shitfetch-${{ matrix.target }}"
+      - name: Verify Darwin code signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: codesign --verify --strict "build/cross/shitfetch-${{ matrix.target }}"
+      - name: Native smoke tests (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: python3 tests/smoke-platform.py "build/cross/shitfetch-${{ matrix.target }}" --git-fixture
+      - name: Native smoke tests (Windows)
+        if: runner.os == 'Windows'
+        run: python tests/smoke-platform.py "build/cross/shitfetch-${{ matrix.target }}.exe" --git-fixture
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'x86_64-linux'
+        with:
+          name: clair-linux-ci
+          path: build/ci-clair
+      - name: Full Linux suite and both zlib codecs
+        if: matrix.target == 'x86_64-linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CLAIR="$PWD/build/ci-clair/clair"
+          export CLAIR_STD="$PWD/build/ci-clair/std"
+          chmod +x "$CLAIR"
+          make test
+          ./zlib_test.sh
