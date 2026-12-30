@@ -1,0 +1,429 @@
+((( FreeBSD LP64 : sysctl, getmntinfo INO64, ACPI, PCI et dmesg. )))
+importer "../../ansi.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/environnement.clr"
+importer "std/fichiers/lecture_bornee.clr"
+importer "std/processus.clr"
+
+const DET_CLOCK_MONO: e32 = 4
+const DET_AF_INET_OFF: n64 = 1
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+externe "C" {
+    fonc fb_sysctlbyname(nom: Ptr[n8], sortie: Adresse, len: PtrMut[n64], entree: Ptr[n8], n: n64) : e32 comme "sysctlbyname"
+    fonc fb_kenv(action: e32, nom: Ptr[n8], valeur: PtrMut[n8], taille: e32) : e32 comme "kenv"
+    fonc fb_errno() : Ptr[e32] comme "__error"
+    fonc fb_sysctlnametomib(nom: Ptr[n8], mib: PtrMut[e32], n: PtrMut[n64]) : e32 comme "sysctlnametomib"
+    fonc fb_sysctl(mib: Ptr[e32], n: n32, sortie: Adresse, len: PtrMut[n64], entree: Ptr[n8], n2: n64) : e32 comme "sysctl"
+    fonc fb_dlvsym(h: Adresse, nom: Ptr[n8], version: Ptr[n8]) : Adresse comme "dlvsym"
+    fonc fb_open(nom: Ptr[n8], flags: e32) : e32 comme "open"
+    fonc fb_close(fd: e32) : e32 comme "close"
+    fonc fb_ioctl(fd: e32, req: n64, ptr: Adresse) : e32 comme "ioctl"
+}
+
+fonc fb_num(cle: Chaîne) : ~n64 {
+    fixe nom = cle.vers_cstr()
+    var val: n64 = 0
+    var len: n64 = 8
+    fixe rc = non_sûr { fb_sysctlbyname(nom.comme_ptr(), PtrMut.depuis(mut val).comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) }
+    si rc != 0 { rendre Aucun }
+    si len == 4 { rendre Présent(val & 0xffffffff) }
+    si len == 8 { rendre Présent(val) }
+    Aucun
+}
+
+fonc fb_i32(cle: Chaîne) : ~e32 {
+    fixe nom = cle.vers_cstr()
+    var val: e32 = 0
+    var len: n64 = 4
+    fixe rc = non_sûr { fb_sysctlbyname(nom.comme_ptr(), PtrMut.depuis(mut val).comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) }
+    si rc != 0 ou len != 4 { rendre Aucun }
+    Présent(val)
+}
+
+fonc fb_str(cle: Chaîne, kenv: bool) : Chaîne {
+    fixe nom = cle.vers_cstr()
+    var buf: [n8; 1024] = [0; 1024]
+    var len: n64 = 1023
+    si kenv {
+        si non_sûr { fb_kenv(0, nom.comme_ptr(), buf.comme_ptr_mut(), 1023) } < 0 { rendre "" }
+    } sinon {
+        si non_sûr { fb_sysctlbyname(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) } != 0 { rendre "" }
+    }
+    buf[1023] = 0
+    imprimable(rogner(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }))
+}
+
+fonc fb_os_champ(cle: Chaîne) : Chaîne {
+    fixe t = lire_fichier_limité("/etc/os-release", 65536) attraper _ { rendre "" }
+    var pref = cle.cloner()
+    pref.pousser("=")
+    pour l dans lignes(t) {
+        si commence_par(l, pref) {
+            fixe s = rogner(l.tranche(pref.longueur(), l.longueur()))
+            si s.longueur() >= 2 et ((s.octet(0) == 34 et s.octet(s.longueur() - 1) == 34) ou (s.octet(0) == 39 et s.octet(s.longueur()-1) == 39)) {
+                rendre imprimable(s.tranche(1, s.longueur()-1))
+            }
+            rendre imprimable(s)
+        }
+    }
+    ""
+}
+
+fonc plat_os_id() : Chaîne {
+    fixe id = fb_os_champ("ID")
+    si id.est_vide() { rendre "freebsd" }
+    minuscules_ascii(id)
+}
+
+fonc plat_os_joli() : Chaîne {
+    var n = fb_os_champ("NAME")
+    var v = fb_os_champ("VERSION_ID")
+    si n.est_vide() { n = "FreeBSD"; v = fb_str("kern.osrelease", ❌) }
+    si non v.est_vide() { n.pousser(" "); n.pousser(v) }
+    n
+}
+
+fonc fb_host_propre(s: Chaîne) : bool {
+    fixe t = minuscules_ascii(s)
+    non t.est_vide() et t != "to be filled by o.e.m." et t != "system product name" et t != "default string" et t != "not specified" et t != "none"
+}
+
+fonc plat_hote() : Chaîne {
+    var v = fb_str("smbios.system.maker", ✅)
+    var p = fb_str("smbios.system.product", ✅)
+    si non fb_host_propre(v) { v = fb_str("smbios.planar.maker", ✅) }
+    si non fb_host_propre(p) { p = fb_str("smbios.planar.product", ✅) }
+    si fb_host_propre(p) {
+        si non fb_host_propre(v) ou commence_par(minuscules_ascii(p), minuscules_ascii(v)) { rendre p }
+        v.pousser(" "); v.pousser(p); rendre v
+    }
+    si fb_host_propre(v) { rendre v }
+    imprimable(systeme().hote)
+}
+
+fonc plat_init() : Chaîne { si existe("/etc/rc") { "rc" } sinon { "init" } }
+
+fonc plat_dewm() : Chaîne {
+    var n = environnement("XDG_CURRENT_DESKTOP", "")
+    si n.est_vide() { n = environnement("XDG_SESSION_DESKTOP", "") }
+    si n.est_vide() { n = environnement("DESKTOP_SESSION", "") }
+    si n.est_vide() { rendre "" }
+    fixe mode = environnement("XDG_SESSION_TYPE", "")
+    si non mode.est_vide() { n.pousser(" ("); n.pousser(mode); n.pousser(")") }
+    imprimable(n)
+}
+
+fonc fb_mem_pair(used0: n64, total: n64) : Chaîne {
+    si total == 0 { rendre "0 MiB / 0 MiB (%{0})" }
+    fixe used = si used0 > total { total } sinon { used0 }
+    var s = décimal(used / 1048576)
+    s.pousser(" MiB / "); s.pousser(décimal(total / 1048576)); s.pousser(" MiB (%{")
+    s.pousser(décimal(((used comme f64 / total comme f64) * 100.0) comme n64)); s.pousser("})")
+    s
+}
+
+fonc plat_memoire() : Chaîne {
+    fixe total = selon fb_num("hw.physmem") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe ps = selon fb_num("hw.pagesize") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe libre = selon fb_num("vm.stats.vm.v_free_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe inact = selon fb_num("vm.stats.vm.v_inactive_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe cache = selon fb_num("vm.stats.vm.v_cache_count") { Présent(v) -> v, _ -> 0 }
+    fixe laundry = selon fb_num("vm.stats.vm.v_laundry_count") { Présent(v) -> v, _ -> 0 }
+    fixe arc = selon fb_num("kstat.zfs.misc.arcstats.size") { Présent(v) -> v, _ -> 0 }
+    si total == 0 ou ps == 0 { rendre "unknown" }
+    fixe dispo = (libre + inact + cache + laundry) * ps + arc
+    fb_mem_pair(si dispo < total { total - dispo } sinon { 0 }, total)
+}
+
+fonc plat_swap() : Chaîne {
+    fixe total = selon fb_num("vm.swap_total") { Présent(v) -> v, _ -> rendre "unknown" }
+    si total == 0 { rendre fb_mem_pair(0, 0) }
+    fixe ps = selon fb_num("hw.pagesize") { Présent(v) -> v, _ -> rendre "unknown" }
+    si ps == 0 { rendre "unknown" }
+    fixe cle = "vm.swap_info".vers_cstr()
+    var mib: [e32; 16] = [0; 16]
+    var n: n64 = 15
+    si non_sûr { fb_sysctlnametomib(cle.comme_ptr(), mib.comme_ptr_mut(), PtrMut.depuis(mut n)) } != 0 ou n >= 16 { rendre "unknown" }
+    var used: n64 = 0
+    pour i dans 0..256 {
+        mib[n] = i comme e32
+        var x: [n64; 4] = [0; 4]
+        var len: n64 = 32
+        fixe rc = non_sûr { fb_sysctl(mib.comme_ptr(), (n+1) comme n32, x.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) }
+        si rc != 0 {
+            si non_sûr { fb_errno().lire() } == 2 et i > 0 { rendre fb_mem_pair(used, total) }
+            rendre "unknown"
+        }
+        si len != 32 ou (x[0] & 0xffffffff) != 2 { rendre "unknown" }
+        fixe nb = (x[2] >> 32) comme e32
+        fixe u = x[3] comme e32
+        si nb < 0 ou u < 0 ou u > nb { rendre "unknown" }
+        used += (u comme n64) * ps
+    }
+    "unknown"
+}
+
+fonc plat_paquets() : Chaîne {
+    ((( Ne jamais déclencher le bootstrap de pkg via /usr/sbin/pkg.
+        Query locale et constante, sans option de réseau ni interpolation. )))
+    si non existe("/usr/local/sbin/pkg") ou non existe("/var/db/pkg/local.sqlite") { rendre "unknown" }
+    fixe r = exécuter_commande("/usr/local/sbin/pkg query -a '%n' 2>/dev/null") attraper _ { rendre "unknown" }
+    si r.code != 0 { rendre "unknown" }
+    var n: n64 = 0
+    pour l dans lignes(r.sortie) { si non l.est_vide() { n += 1 } }
+    var s = décimal(n); s.pousser(" (pkg)"); s
+}
+
+fonc plat_batterie() : Chaîne {
+    fixe n = selon fb_i32("hw.acpi.battery.units") { Présent(v) -> v, _ -> rendre "" }
+    fixe life = selon fb_i32("hw.acpi.battery.life") { Présent(v) -> v, _ -> rendre "" }
+    fixe state = selon fb_i32("hw.acpi.battery.state") { Présent(v) -> v, _ -> rendre "" }
+    si n <= 0 ou life < 0 ou life > 100 ou state < 0 ou state == 7 { rendre "" }
+    var s = "%{"; s.pousser(décimal(life comme n64)); s.pousser("} (")
+    s.pousser(si (state & 2) != 0 { "Charging" } sinon si (state & 1) != 0 { "Discharging" } sinon si life == 100 { "AC, Full" } sinon { "AC" })
+    fixe mins = selon fb_i32("hw.acpi.battery.time") { Présent(v) -> v, _ -> -1 }
+    si mins > 0 et mins < 6000 {
+        s.pousser(", ")
+        si mins >= 60 { s.pousser(décimal((mins / 60) comme n64)); s.pousser("h ") }
+        s.pousser(décimal((mins % 60) comme n64)); s.pousser("m")
+    }
+    s.pousser(")"); s
+}
+
+fonc fb_pseudo(fs: Chaîne) : bool {
+    fs == "devfs" ou fs == "fdescfs" ou fs == "procfs" ou fs == "linprocfs" ou fs == "linsysfs" ou fs == "tmpfs" ou fs == "kernfs" ou fs == "ptyfs" ou fs == "nullfs" ou fs == "autofs" ou fs == "mfs" ou fs == "unionfs" ou fs == "puffs" ou fs == "devtmpfs" ou fs == "proc"
+}
+
+fonc fb_ptr64(p: Adresse, off: n64) : n64 { non_sûr { (p.décaler_octets(off) comme Ptr[n64]).lire() } }
+fonc fb_ptr32(p: Adresse, off: n64) : n32 { non_sûr { (p.décaler_octets(off) comme Ptr[n32]).lire() } }
+fonc fb_ptr16(p: Adresse, off: n64) : n16 { non_sûr { (p.décaler_octets(off) comme Ptr[n16]).lire() } }
+
+fonc fb_champ(p: Adresse, off: n64, limite: n64) : Chaîne {
+    var s = Chaîne.nouvelle()
+    pour i dans 0..limite {
+        fixe b = non_sûr { (p.décaler_octets(off+i) comme Ptr[n8]).lire() }
+        si b == 0 { rompre }
+        s.pousser_octet(b)
+    }
+    imprimable(s)
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    fixe sym = "getmntinfo".vers_cstr()
+    fixe ver = "FBSD_1.5".vers_cstr()
+    fixe raw = non_sûr { fb_dlvsym((-2 comme e64) comme Adresse, sym.comme_ptr(), ver.comme_ptr()) }
+    si raw.est_nulle() { rendre out }
+    fixe lire: externe "C" fonc(PtrMut[Adresse], e32) : e32 = non_sûr { raw comme externe "C" fonc(PtrMut[Adresse], e32) : e32 }
+    var buf = Adresse.nulle()
+    fixe n = non_sûr { lire(PtrMut.depuis(mut buf), 2) }
+    si n <= 0 ou buf.est_nulle() { rendre out }
+    var vus: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..(n comme n64) {
+        si out.longueur() >= 32 { rompre }
+        fixe p = non_sûr { buf.décaler_octets(i * 2352) }
+        si fb_ptr32(p, 0) != 0x20140518 { rendre out }
+        fixe fs = fb_champ(p, 288, 16)
+        fixe mp = fb_champ(p, 1328, 1024)
+        si mp.est_vide() ou fb_pseudo(fs) ou (non tous et mp != "/") { continuer }
+        fixe id = fb_ptr64(p, 200)
+        var dup = ❌
+        pour v dans vus { si v == id { dup = ✅; rompre } }
+        si dup { continuer }
+        fixe bs = fb_ptr64(p, 16)
+        fixe blocks = fb_ptr64(p, 32)
+        fixe avail_raw = fb_ptr64(p, 48) comme e64
+        si bs == 0 ou blocks == 0 ou blocks > 0xffffffffffffffff / bs { continuer }
+        fixe total = blocks * bs
+        fixe avail = si avail_raw <= 0 { 0 } sinon si (avail_raw comme n64) >= blocks { total } sinon { (avail_raw comme n64) * bs }
+        fixe used = total - avail
+        var s = formater_capacite(used)
+        s.pousser(" / "); s.pousser(formater_capacite(total)); s.pousser(" (%{")
+        s.pousser(décimal(((used comme f64 / total comme f64) * 100.0) comme n64)); s.pousser("})")
+        si afficher_fs { s.pousser(" - "); s.pousser(fs) }
+        vus.pousser(id); out.pousser(DisqueEntree(montage: mp, valeur: s))
+    }
+    out
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe log = selon fb_num("hw.ncpu") { Présent(v) -> v, _ -> 0 }
+    fixe freq = selon fb_i32("dev.cpu.0.freq") { Présent(v) -> si v > 0 { (v comme n64)*1000000 } sinon { 0 }, _ -> 0 }
+    CpuCacheInfo(physiques: 0, logiques: log, l1d: 0, l1i: 0, l2: 0, l3: 0, freq_hz: freq, famille: 0, modele: 0, flags: "")
+}
+
+fonc fb_dmesg_gpu(l: Chaîne) : Chaîne {
+    fixe t = rogner(l)
+    si non commence_par(t, "vgapci") { rendre "" }
+    fixe debut = selon trouver(t, "<") { Présent(v) -> v + 1, _ -> rendre "" }
+    fixe suite = t.tranche(debut, t.longueur())
+    fixe fin = selon trouver(suite, ">") { Présent(v) -> v, _ -> rendre "" }
+    imprimable(rogner(suite.tranche(0, fin)))
+}
+
+fonc fb_dmesg_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe txt = lire_fichier_limité("/var/run/dmesg.boot", 4194304) attraper _ { rendre out }
+    pour l dans lignes(txt) {
+        fixe nom = fb_dmesg_gpu(l)
+        si nom.est_vide() { continuer }
+        var dup = ❌
+        pour g dans out { si nom == g { dup = ✅; rompre } }
+        si non dup { out.pousser(nom) }
+        si out.longueur() >= 16 { rompre }
+    }
+    out
+}
+
+fonc plat_gpu() : Chaîne {
+    fixe g = plat_gpus()
+    si g.est_vide() { rendre "unknown" }
+    g[0].cloner()
+}
+
+
+
+fonc fb_hex4(n: n16) : Chaîne {
+    var s = Chaîne.nouvelle()
+    fixe table = "0123456789abcdef"
+    pour i dans 0..4 {
+        fixe nib = ((n comme n64) >> ((3-i)*4)) & 15
+        s.pousser_octet(table.octet(nib))
+    }
+    s
+}
+
+fonc fb_pci_nom(vid: n16, did: n16) : Chaîne {
+    fixe v = fb_hex4(vid)
+    fixe d = fb_hex4(did)
+    fixe chemins: [Chaîne; 5] = ["/usr/local/share/pciids/pci.ids", "/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids", "/usr/share/misc/pci_vendors"]
+    pour p dans chemins {
+        fixe t = lire_fichier_limité(p, 8388608) attraper _ { continuer }
+        var dans_vendor = ❌
+        var vendor = ""
+        pour l dans lignes(t) {
+            si l.est_vide() ou commence_par(l, "#") { continuer }
+            si l.octet(0) != 9 {
+                si dans_vendor { rompre }
+                si l.longueur() > 5 et l.tranche(0, 4) == v { dans_vendor = ✅; vendor = rogner(l.tranche(5, l.longueur())) }
+            } sinon si dans_vendor et l.longueur() > 6 et l.octet(1) != 9 et l.tranche(1, 5) == d {
+                fixe nom = rogner(l.tranche(6, l.longueur()))
+                si non vendor.est_vide() et non commence_par(minuscules_ascii(nom), minuscules_ascii(vendor)) {
+                    vendor.pousser(" "); vendor.pousser(nom); rendre imprimable(vendor)
+                }
+                rendre imprimable(nom)
+            }
+        }
+    }
+    var nom = selon vid {
+        0x10de -> "NVIDIA Graphics"
+        0x1002 -> "AMD Graphics"
+        0x8086 -> "Intel Graphics"
+        0x1234 -> "QEMU Graphics"
+        0x15ad -> "VMware Graphics"
+        0x1af4 -> "Virtio Graphics"
+        _ -> "PCI Graphics"
+    }
+    nom.pousser(" ("); nom.pousser(v); nom.pousser(":"); nom.pousser(d); nom.pousser(")")
+    nom
+}
+
+fonc fb_gpu_pci() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe dev = "/dev/pci".vers_cstr()
+    fixe fd = non_sûr { fb_open(dev.comme_ptr(), 0x00100000) }
+    si fd < 0 { rendre out }
+    ((( pciio.h FreeBSD 14.3 : pci_conf_io 48, pci_conf 48 ; PCIOCGETCONF _IOWR('p',5,...). )))
+    var matches: [n64; 384] = [0; 384]
+    var io: [n64; 6] = [0; 6]
+    pour essai dans 0..256 {
+        io[2] = 3072
+        io[3] = non_sûr { matches.comme_ptr_mut().comme_adresse() comme n64 }
+        si non_sûr { fb_ioctl(fd, 0xc0307005, io.comme_ptr_mut().comme_adresse()) } != 0 { rompre }
+        fixe n = io[2] >> 32
+        si n > 64 { rompre }
+        pour j dans 0..n {
+            fixe e = non_sûr { matches.comme_ptr().comme_adresse().décaler_octets(j * 48) }
+            fixe classe = non_sûr { (e.décaler_octets(18) comme Ptr[n8]).lire() }
+            si classe != 3 { continuer }
+            out.pousser(fb_pci_nom(fb_ptr16(e, 14), fb_ptr16(e, 16)))
+            si out.longueur() >= 16 { rompre }
+        }
+        si out.longueur() >= 16 ou (io[5] & 0xffffffff) != 2 ou n == 0 { rompre }
+    }
+    fixe _ = non_sûr { fb_close(fd) }
+    out
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    fixe gs = fb_gpu_pci()
+    si non gs.est_vide() { rendre gs }
+    fb_dmesg_gpus()
+}
+
+((( DRM/KMS : mode actif du premier CRTC, pas un mode préféré inactif. )))
+fonc fb_drm_mode(fd: e32) : Chaîne {
+    var res: [n64; 8] = [0; 8]
+    si non_sûr { fb_ioctl(fd, 0xc04064a0, res.comme_ptr_mut().comme_adresse()) } != 0 { rendre "" }
+    fixe n = res[4] >> 32
+    si n == 0 ou n > 64 { rendre "" }
+    var ids: [n32; 64] = [0; 64]
+    res[1] = non_sûr { ids.comme_ptr_mut().comme_adresse() comme n64 }
+    res[4] = n << 32
+    res[5] = 0
+    si non_sûr { fb_ioctl(fd, 0xc04064a0, res.comme_ptr_mut().comme_adresse()) } != 0 { rendre "" }
+    fixe lus = res[4] >> 32
+    si lus > n { rendre "" }
+    pour i dans 0..lus {
+        ((( drm_mode_crtc : 104 octets, mode_valid +32, mode +36. )))
+        var c: [n64; 13] = [0; 13]
+        c[1] = (ids[i] comme n64) << 32
+        si non_sûr { fb_ioctl(fd, 0xc06864a1, c.comme_ptr_mut().comme_adresse()) } != 0 { continuer }
+        fixe p = non_sûr { c.comme_ptr().comme_adresse() }
+        si fb_ptr32(p, 32) == 0 { continuer }
+        fixe w = fb_ptr16(p, 40) comme n64
+        fixe h = fb_ptr16(p, 50) comme n64
+        fixe hz = fb_ptr32(p, 60) comme n64
+        si w == 0 ou h == 0 { continuer }
+        var s = décimal(w); s.pousser("x"); s.pousser(décimal(h))
+        si hz > 0 { s.pousser("@"); s.pousser(décimal(hz)); s.pousser("Hz") }
+        rendre s
+    }
+    ""
+}
+
+fonc plat_affichage() : Chaîne {
+    pour i dans 0..8 {
+        var path = "/dev/dri/card"; path.pousser(décimal(i))
+        fixe p = path.vers_cstr()
+        fixe fd = non_sûr { fb_open(p.comme_ptr(), 0x00100000) }
+        si fd < 0 { continuer }
+        fixe s = fb_drm_mode(fd)
+        fixe _ = non_sûr { fb_close(fd) }
+        si non s.est_vide() { rendre s }
+    }
+    ""
+}

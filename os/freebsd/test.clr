@@ -1,0 +1,17 @@
+importer "detect.clr"
+
+fonc principal() : e64 {
+    si fb_dmesg_gpu("vgapci0: <VGA-compatible display> port 0x3000") != "VGA-compatible display" { rendre 1 }
+    si non fb_dmesg_gpu("cpu0: AMD Ryzen").est_vide() { rendre 2 }
+    si fb_host_propre("To Be Filled By O.E.M.") { rendre 3 }
+    si non fb_host_propre("ThinkPad") { rendre 4 }
+    si non fb_pseudo("devfs") ou fb_pseudo("ufs") { rendre 5 }
+    si fb_hex4(0xa) != "000a" ou fb_hex4(0xabcd) != "abcd" { rendre 6 }
+    si fb_mem_pair(1048576, 2097152) != "1 MiB / 2 MiB (%{50})" { rendre 7 }
+    si fb_mem_pair(1048576, 0) != "0 MiB / 0 MiB (%{0})" { rendre 8 }
+    si plat_os_id().est_vide() ou plat_os_joli().est_vide() { rendre 9 }
+    si plat_memoire() == "unknown" { rendre 10 }
+    fixe d = plat_disques(❌, ✅)
+    si d.est_vide() ou d[0].montage != "/" { rendre 11 }
+    0
+}
