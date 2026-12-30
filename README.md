@@ -9,7 +9,7 @@ Full **Clair** port of `shitfetch` compiling directly to native `x86_64-macos` (
   - **Linux**: `/etc/os-release`, `/proc/meminfo`, `/proc/cpuinfo`, `/proc/1/comm`, `/proc/mounts` multi-disk, DRM `/sys/class/drm` + **`pci.ids` GPU lookup**, display modes, `BAT0`, pacman / dpkg / apk / xbps / flatpak / snap / nix / cargo packages.
   - **FreeBSD**: sysctl/kenv, VM and swap counters, versioned getmntinfo, read-only PCI and DRM, ACPI battery, local pkg database. See [FreeBSD ABI and limitations](os/freebsd/ABI.md).
   - **OpenBSD**: sysctl and UVM, getmntinfo, boot-log GPU/CPU data, wsdisplay framebuffer, APM battery, installed package directories. See [OpenBSD ABI and limitations](os/openbsd/ABI.md).
-  - **NetBSD**: platform sysctl/VM counters, mount information, kernel-log GPU detection, pkgsrc and local device interfaces (see the backend's ABI notes).
+  - **NetBSD**: platform sysctl/VM counters, mount information, kernel-log GPU detection, pkgsrc and local device interfaces (see [NetBSD ABI and limitations](os/netbsd/ABI.md)).
 
   - **Shared**: POSIX `getifaddrs` Local IPv4, `clock_gettime` `--perf` per-module timings.
 - **Complete Logo & Palette Library**: **603 full ASCII logos** (`ascii_1..4.clr`, including `amd`/`intel`/`nvidia`/`clair`), **126 mini logos** (`mini_ascii.clr`), **78 language logos + `chip_rgb`** (`lang_ascii.clr`), and **712 palettes** (`palettes_1..2.clr`, `#RRGGBB`, named ANSI colors).
@@ -38,7 +38,7 @@ make test                    # native smoke tests with --vérifier-mémoire + EL
 make install                 # install binary and man pages to $(PREFIX)
 ```
 
-Use the current Clair compiler and its standard library. If they aren't installed
+Use Clair with the expanded std from [Clair PR #4](https://github.com/pdlayer/clair/pull/4) (or a later revision). If they aren't installed
 together, override `CLAIR=/absolute/path/to/clair` and
 `CLAIR_STD=/absolute/path/to/std`. No machine-specific build paths are required.
 
