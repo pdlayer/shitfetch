@@ -1,0 +1,258 @@
+((( RFC 1950 zlib, RFC 1951 DEFLATE. Décompresseur complet, compresseur en
+    blocs non comprimés pour éviter une dépendance tierce sur Windows. )))
+
+const STD_ZLIB_TAILLE_MAX: n64 = 67108864
+
+erreur ErreurZlib { DonneesInvalides Memoire TropGrand }
+
+forme ZLecture {
+    pos: n64
+    registre: n64
+    bits: n64
+}
+
+forme ZArbre {
+    comptes: [n64; 16]
+    symboles: Liste[n64]
+}
+
+@sans_évasion
+fonc z_bits(data: Liste[n8], mut l: ZLecture, n: n64) : ErreurZlib!n64 {
+    tant l.bits < n {
+        si l.pos >= data.longueur() { échouer ErreurZlib.DonneesInvalides }
+        l.registre = l.registre | ((data[l.pos] comme n64) << l.bits)
+        l.pos += 1
+        l.bits += 8
+    }
+    fixe v = l.registre & ((1 << n) - 1)
+    l.registre = l.registre >> n
+    l.bits -= n
+    v
+}
+
+@sans_évasion
+fonc z_aligner(mut l: ZLecture) {
+    l.registre = 0
+    l.bits = 0
+}
+
+((( mode : 0 = code des longueurs (complet), 1 = littéral/longueur,
+    2 = distances (arbre vide permis si aucun back-reference). )))
+fonc z_arbre(longueurs: Liste[n64], mode: n64) : ErreurZlib!ZArbre {
+    var comptes: [n64; 16] = [0; 16]
+    var max: n64 = 0
+    pour n dans longueurs {
+        si n > 15 { échouer ErreurZlib.DonneesInvalides }
+        comptes[n] += 1
+        si n > max { max = n }
+    }
+    si max == 0 et mode != 2 { échouer ErreurZlib.DonneesInvalides }
+    var reste: e64 = 1
+    pour n dans 1..16 {
+        reste = reste * 2 - (comptes[n] comme e64)
+        si reste < 0 { échouer ErreurZlib.DonneesInvalides }
+    }
+    si reste != 0 et (mode == 0 ou max > 1) { échouer ErreurZlib.DonneesInvalides }
+    var offsets: [n64; 16] = [0; 16]
+    pour n dans 1..15 { offsets[n + 1] = offsets[n] + comptes[n] }
+    var symboles: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..(longueurs.longueur() - comptes[0]) { symboles.pousser(0) }
+    pour i dans 0..longueurs.longueur() {
+        fixe n = longueurs[i]
+        si n != 0 {
+            symboles[offsets[n]] = i
+            offsets[n] += 1
+        }
+    }
+    ZArbre(comptes: comptes, symboles: symboles)
+}
+
+@sans_évasion
+fonc z_symbole(data: Liste[n8], mut l: ZLecture, arbre: ZArbre) : ErreurZlib!n64 {
+    var code: n64 = 0
+    var premier: n64 = 0
+    var index: n64 = 0
+    pour longueur dans 1..16 {
+        code = (code << 1) | essayer z_bits(data, mut l, 1)
+        fixe compte = arbre.comptes[longueur]
+        si code >= premier et code - premier < compte {
+            rendre arbre.symboles[index + code - premier]
+        }
+        index += compte
+        premier = (premier + compte) << 1
+    }
+    échouer ErreurZlib.DonneesInvalides
+}
+
+forme ZArbres { littéraux: ZArbre distances: ZArbre }
+
+fonc z_fixes() : ErreurZlib!ZArbres {
+    var ll: Liste[n64] = Liste.nouvelle()
+    var dd: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..288 {
+        ll.pousser(si i < 144 { 8 } sinon si i < 256 { 9 } sinon si i < 280 { 7 } sinon { 8 })
+    }
+    pour _ dans 0..32 { dd.pousser(5) }
+    ZArbres(littéraux: essayer z_arbre(ll, 1), distances: essayer z_arbre(dd, 2))
+}
+
+fonc z_dynamiques(data: Liste[n8], mut l: ZLecture) : ErreurZlib!ZArbres {
+    fixe nl = 257 + essayer z_bits(data, mut l, 5)
+    fixe nd = 1 + essayer z_bits(data, mut l, 5)
+    fixe nc = 4 + essayer z_bits(data, mut l, 4)
+    si nl > 286 { échouer ErreurZlib.DonneesInvalides }
+    fixe ordre: [n64; 19] = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
+    var codes: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..19 { codes.pousser(0) }
+    pour i dans 0..nc { codes[ordre[i]] = essayer z_bits(data, mut l, 3) }
+    fixe arbre = essayer z_arbre(codes, 0)
+    var longueurs: Liste[n64] = Liste.nouvelle()
+    tant longueurs.longueur() < nl + nd {
+        fixe sym = essayer z_symbole(data, mut l, arbre)
+        si sym < 16 { longueurs.pousser(sym) }
+        sinon {
+            var val: n64 = 0
+            var répétitions: n64 = 0
+            si sym == 16 {
+                si longueurs.est_vide() { échouer ErreurZlib.DonneesInvalides }
+                val = longueurs[longueurs.longueur() - 1]
+                répétitions = 3 + essayer z_bits(data, mut l, 2)
+            } sinon si sym == 17 {
+                répétitions = 3 + essayer z_bits(data, mut l, 3)
+            } sinon si sym == 18 {
+                répétitions = 11 + essayer z_bits(data, mut l, 7)
+            } sinon { échouer ErreurZlib.DonneesInvalides }
+            si répétitions > nl + nd - longueurs.longueur() { échouer ErreurZlib.DonneesInvalides }
+            pour _ dans 0..répétitions { longueurs.pousser(val) }
+        }
+    }
+    si longueurs[256] == 0 { échouer ErreurZlib.DonneesInvalides }
+    var ll: Liste[n64] = Liste.nouvelle()
+    var dd: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..nl { ll.pousser(longueurs[i]) }
+    pour i dans nl..(nl+nd) { dd.pousser(longueurs[i]) }
+    ZArbres(littéraux: essayer z_arbre(ll, 1), distances: essayer z_arbre(dd, 2))
+}
+
+fonc z_bloc_huffman(data: Liste[n8], mut l: ZLecture, arbres: ZArbres,
+                   mut out: Liste[n8], max: n64, fenêtre: n64) : ErreurZlib!rien {
+    fixe bases: [n64; 29] = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258]
+    fixe extra: [n64; 29] = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0]
+    fixe dbases: [n64; 30] = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577]
+    fixe dextra: [n64; 30] = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13]
+    tant vrai {
+        fixe sym = essayer z_symbole(data, mut l, arbres.littéraux)
+        si sym < 256 {
+            si out.longueur() >= max { échouer ErreurZlib.TropGrand }
+            out.pousser(sym comme n8)
+        } sinon si sym == 256 { rendre }
+        sinon {
+            si sym > 285 { échouer ErreurZlib.DonneesInvalides }
+            fixe j = sym - 257
+            fixe n = bases[j] + essayer z_bits(data, mut l, extra[j])
+            fixe ds = essayer z_symbole(data, mut l, arbres.distances)
+            si ds >= 30 { échouer ErreurZlib.DonneesInvalides }
+            fixe distance = dbases[ds] + essayer z_bits(data, mut l, dextra[ds])
+            si distance > fenêtre ou distance > out.longueur() { échouer ErreurZlib.DonneesInvalides }
+            si n > max - out.longueur() { échouer ErreurZlib.TropGrand }
+            pour _ dans 0..n { out.pousser(out[out.longueur() - distance]) }
+        }
+    }
+}
+
+@sans_évasion
+fonc z_adler(data: Liste[n8]) : n64 {
+    var a: n64 = 1
+    var b: n64 = 0
+    pour v dans data {
+        a = (a + (v comme n64)) % 65521
+        b = (b + a) % 65521
+    }
+    (b << 16) | a
+}
+
+fonc z_décompresser(data: Liste[n8], off: n64, max: n64) : ErreurZlib!Liste[n8] {
+    si off > data.longueur() ou data.longueur() - off < 6 { échouer ErreurZlib.DonneesInvalides }
+    fixe cmf = data[off] comme n64
+    fixe flg = data[off + 1] comme n64
+    si (cmf & 15) != 8 ou (cmf >> 4) > 7 ou (flg & 32) != 0 ou (((cmf << 8) | flg) % 31) != 0 {
+        échouer ErreurZlib.DonneesInvalides
+    }
+    fixe fenêtre = 1 << ((cmf >> 4) + 8)
+    var l = ZLecture(pos: off + 2, registre: 0, bits: 0)
+    var out: Liste[n8] = Liste.nouvelle()
+    tant vrai {
+        fixe fin = essayer z_bits(data, mut l, 1)
+        fixe genre = essayer z_bits(data, mut l, 2)
+        si genre == 0 {
+            z_aligner(mut l)
+            fixe n = essayer z_bits(data, mut l, 16)
+            fixe inverse = essayer z_bits(data, mut l, 16)
+            si (n ^ inverse) != 65535 { échouer ErreurZlib.DonneesInvalides }
+            si n > max - out.longueur() { échouer ErreurZlib.TropGrand }
+            si n > data.longueur() - l.pos { échouer ErreurZlib.DonneesInvalides }
+            pour i dans 0..n { out.pousser(data[l.pos + i]) }
+            l.pos += n
+        } sinon si genre == 1 {
+            fixe arbres = essayer z_fixes()
+            essayer z_bloc_huffman(data, mut l, arbres, mut out, max, fenêtre)
+        } sinon si genre == 2 {
+            fixe arbres = essayer z_dynamiques(data, mut l)
+            essayer z_bloc_huffman(data, mut l, arbres, mut out, max, fenêtre)
+        } sinon { échouer ErreurZlib.DonneesInvalides }
+        si fin == 1 { rompre }
+    }
+    z_aligner(mut l)
+    si data.longueur() - l.pos < 4 { échouer ErreurZlib.DonneesInvalides }
+    var adler: n64 = 0
+    pour i dans 0..4 { adler = (adler << 8) | (data[l.pos + i] comme n64) }
+    si adler != z_adler(out) { échouer ErreurZlib.DonneesInvalides }
+    out
+}
+
+fonc décompresser_zlib(data: Liste[n8]) : ErreurZlib!Liste[n8] {
+    z_décompresser(data, 0, STD_ZLIB_TAILLE_MAX)
+}
+
+fonc zcompat_décompresser_offset(data: Liste[n8], off: n64, attendu: n64) : ErreurZlib!Liste[n8] {
+    si attendu > STD_ZLIB_TAILLE_MAX { échouer ErreurZlib.TropGrand }
+    fixe out = essayer z_décompresser(data, off, attendu)
+    si out.longueur() != attendu { échouer ErreurZlib.DonneesInvalides }
+    out
+}
+
+fonc compresser_zlib(data: Liste[n8]) : ErreurZlib!Liste[n8] {
+    si data.longueur() > STD_ZLIB_TAILLE_MAX { échouer ErreurZlib.TropGrand }
+    var out: Liste[n8] = Liste.nouvelle()
+    out.pousser(0x78); out.pousser(0x01)
+    var pos: n64 = 0
+    tant vrai {
+        fixe reste = data.longueur() - pos
+        fixe n = si reste > 65535 { 65535 } sinon { reste }
+        fixe fin = reste == n
+        out.pousser(si fin { 1 } sinon { 0 })
+        fixe inverse = n ^ 65535
+        out.pousser((n & 255) comme n8); out.pousser((n >> 8) comme n8)
+        out.pousser((inverse & 255) comme n8); out.pousser((inverse >> 8) comme n8)
+        pour i dans 0..n { out.pousser(data[pos + i]) }
+        pos += n
+        si fin { rompre }
+    }
+    fixe adler = z_adler(data)
+    pour i dans 0..4 { out.pousser(((adler >> ((3 - i) * 8)) & 255) comme n8) }
+    out
+}
+
+fonc crc32(data: Liste[n8]) : n32 {
+    var table: [n32; 256] = [0; 256]
+    pour i dans 0..256 {
+        var c = i comme n32
+        pour _ dans 0..8 {
+            c = si (c & 1) != 0 { (c >> 1) ^ 0xedb88320 } sinon { c >> 1 }
+        }
+        table[i] = c
+    }
+    var crc: n32 = 0xffffffff
+    pour b dans data { crc = (crc >> 8) ^ table[(crc ^ (b comme n32)) & 255] }
+    crc ^ 0xffffffff
+}

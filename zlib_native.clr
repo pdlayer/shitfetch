@@ -1,0 +1,35 @@
+((( Pont streaming zlib LP64. Pour Windows LLP64 utiliser zlib_pur.clr. )))
+importer "std/zlib.clr"
+
+externe "C" depuis "z" {
+    fonc zcompat_version() : Ptr[n8] comme "zlibVersion"
+    fonc zcompat_inflate_init(strm: PtrMut[n64], ver: Ptr[n8], stream_size: e32) : e32 comme "inflateInit_"
+    fonc zcompat_inflate(strm: PtrMut[n64], flush: e32) : e32 comme "inflate"
+    fonc zcompat_inflate_end(strm: PtrMut[n64]) : e32 comme "inflateEnd"
+}
+
+fonc zcompat_décompresser_offset(pack: Liste[n8], off: n64, attendu: n64) : ErreurZlib!Liste[n8] {
+    si off >= pack.longueur() { échouer ErreurZlib.DonneesInvalides }
+    si attendu > STD_ZLIB_TAILLE_MAX { échouer ErreurZlib.TropGrand }
+    fixe cap = attendu + 1
+    fixe reste = pack.longueur() - off
+    fixe entrée = si reste > 0xffffffff { 0xffffffff } sinon { reste }
+    var out: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..cap { out.pousser(0) }
+    ((( z_stream LP64 : next_in=0, avail_in=8, next_out=24,
+        avail_out=32, total_out=40. 112 octets ; alignement 8. )))
+    var strm: [n64; 14] = [0; 14]
+    strm[0] = non_sûr { pack.comme_ptr().décaler(off).comme_adresse().comme_entier() }
+    strm[1] = entrée
+    strm[3] = non_sûr { out.comme_ptr_mut().comme_adresse().comme_entier() }
+    strm[4] = cap
+    fixe rc_init = non_sûr { zcompat_inflate_init(strm.comme_ptr_mut(), zcompat_version(), 112) }
+    si rc_init != 0 { échouer ErreurZlib.DonneesInvalides }
+    fixe rc = non_sûr { zcompat_inflate(strm.comme_ptr_mut(), 4) }
+    fixe total = strm[5]
+    fixe fin = non_sûr { zcompat_inflate_end(strm.comme_ptr_mut()) }
+    si rc != 1 ou fin != 0 ou total != attendu { échouer ErreurZlib.DonneesInvalides }
+    var res: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..total { res.pousser(out[i]) }
+    res
+}

@@ -1,0 +1,55 @@
+importer "zlib_pur.clr"
+importer "std/fichier.clr"
+importer "std/nombres.clr"
+
+fonc ztest_égal(a: Liste[n8], b: Liste[n8]) : bool {
+    si a.longueur() != b.longueur() { rendre faux }
+    pour i dans 0..a.longueur() { si a[i] != b[i] { rendre faux } }
+    vrai
+}
+
+fonc ztest_échec(z: Liste[n8]) : bool {
+    fixe _ = décompresser_zlib(z) attraper _ { rendre vrai }
+    faux
+}
+
+fonc ztest_échec_taille(z: Liste[n8], n: n64) : bool {
+    fixe _ = zcompat_décompresser_offset(z, 6, n) attraper _ { rendre vrai }
+    faux
+}
+
+fonc principal() : e64 {
+    pour i dans 0..6 {
+        var nom = "d"
+        nom.pousser(décimal(i))
+        fixe d = lire_octets(nom) attraper _ { rendre 1 }
+        nom = "z"; nom.pousser(décimal(i))
+        fixe z = lire_octets(nom) attraper _ { rendre 2 }
+        fixe déc = décompresser_zlib(z) attraper _ { afficher(i); rendre 3 }
+        si non ztest_égal(d, déc) { afficher(i); rendre 4 }
+        nom = "o"; nom.pousser(décimal(i))
+        fixe o = lire_octets(nom) attraper _ { rendre 5 }
+        fixe offset = zcompat_décompresser_offset(o, 6, d.longueur()) attraper _ { rendre 6 }
+        si non ztest_égal(offset, d) { rendre 7 }
+        fixe comp = compresser_zlib(d) attraper _ { rendre 8 }
+        fixe dec = décompresser_zlib(comp) attraper _ { rendre 9 }
+        si non ztest_égal(dec, d) { rendre 10 }
+        var encoded = "e"; encoded.pousser(décimal(i))
+        écrire_octets(encoded, comp) attraper _ { rendre 11 }
+        var tronqué: Liste[n8] = Liste.nouvelle()
+        pour j dans 0..(z.longueur() - 1) { tronqué.pousser(z[j]) }
+        si non ztest_échec(tronqué) { rendre 14 }
+        si d.longueur() > 0 {
+            si non ztest_échec_taille(o, d.longueur() - 1) { rendre 15 }
+        }
+        var corrompu = z.cloner()
+        fixe dernier = corrompu.longueur() - 1
+        corrompu[dernier] = corrompu[dernier] ^ 1
+        fixe _ = décompresser_zlib(corrompu) attraper _ { continuer }
+        rendre 12
+    }
+    fixe crc_test: Liste[n8] = [49,50,51,52,53,54,55,56,57]
+    si crc32(crc_test) != 0xcbf43926 { rendre 13 }
+    afficher("ok zlib")
+    0
+}

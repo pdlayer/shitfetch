@@ -1,0 +1,2 @@
+((( zlib système sur POSIX ; RFC 1950/1951 autonome sur Windows. )))
+importer "os/{os}/zlib.clr"

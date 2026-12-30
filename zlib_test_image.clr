@@ -1,0 +1,16 @@
+importer "image.clr"
+
+fonc principal() : e64 {
+    fixe pixels: Liste[n8] = [255,0,0,255, 0,255,0,255, 0,0,255,255, 70,80,90,120]
+    fixe img = ImageRgba(w: 2,h: 2,pixels: pixels.cloner())
+    si non img_encoder_png(img, "image-test.png") { rendre 1 }
+    selon img_decoder_png("image-test.png") {
+        Présent(x) -> {
+            si x.w != 2 ou x.h != 2 ou x.pixels.longueur() != pixels.longueur() { rendre 2 }
+            pour i dans 0..pixels.longueur() { si x.pixels[i] != pixels[i] { rendre 3 } }
+        }
+        _ -> rendre 4
+    }
+    afficher("ok image zlib")
+    0
+}

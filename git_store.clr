@@ -1,18 +1,11 @@
-((( Lecture d'objets Git loose + packfiles v2 (OFS_DELTA / REF_DELTA) via libz streaming. )))
+((( Lecture d'objets Git loose + packfiles v2 (OFS_DELTA / REF_DELTA) via zlib. )))
 
 importer "std/fichier.clr"
 importer "std/dossier.clr"
 importer "std/chemin.clr"
 importer "std/texte.clr"
 importer "std/nombres.clr"
-importer "std/zlib.clr"
-
-externe "C" depuis "z" {
-    fonc gstore_zlib_ver() : Ptr[n8] comme "zlibVersion"
-    fonc gstore_inflate_init(strm: PtrMut[n8], ver: Ptr[n8], stream_size: e32) : e32 comme "inflateInit_"
-    fonc gstore_inflate(strm: PtrMut[n8], flush: e32) : e32 comme "inflate"
-    fonc gstore_inflate_end(strm: PtrMut[n8]) : e32 comme "inflateEnd"
-}
+importer "zlib_compat.clr"
 
 forme GitObjet {
     type_id: n8
@@ -78,50 +71,9 @@ fonc gstore_octets_vers_hex(buf: Liste[n8], off: n64, len: n64) : Chaîne {
     out
 }
 
-@sans_évasion
-fonc gstore_ecrire_ptr(mut strm: [n8; 112], off: n64, val: n64) {
-    pour i dans 0..8 { strm[off + i] = ((val >> (i * 8)) & 255) comme n8 }
-}
-
-@sans_évasion
-fonc gstore_ecrire_u32(mut strm: [n8; 112], off: n64, val: n64) {
-    pour i dans 0..4 { strm[off + i] = ((val >> (i * 8)) & 255) comme n8 }
-}
-
-@sans_évasion
-fonc gstore_lire_u64(strm: [n8; 112], off: n64) : n64 {
-    var v: n64 = 0
-    pour i dans 0..8 { v = v | ((strm[off + i] comme n64) << (i * 8)) }
-    v
-}
-
 fonc gstore_inflate_a_offset(pack: Liste[n8], off: n64, taille_attendue: n64) : ~Liste[n8] {
-    si off >= pack.longueur() { rendre Aucun }
-    var cap: n64 = si taille_attendue > 0 { taille_attendue + 16 } sinon { 1024 }
-    si cap > 67108864 { rendre Aucun }
-    var out: Liste[n8] = Liste.nouvelle()
-    pour _ dans 0..cap { out.pousser(0) }
-
-    var strm: [n8; 112] = [0; 112]
-    fixe p_in: n64 = non_sûr { pack.comme_ptr().décaler(off).comme_adresse().comme_entier() }
-    fixe p_out: n64 = non_sûr { out.comme_ptr_mut().comme_adresse().comme_entier() }
-    gstore_ecrire_ptr(mut strm, 0, p_in)
-    gstore_ecrire_u32(mut strm, 8, pack.longueur() - off)
-    gstore_ecrire_ptr(mut strm, 24, p_out)
-    gstore_ecrire_u32(mut strm, 32, cap)
-
-    fixe ver = non_sûr { gstore_zlib_ver() }
-    fixe rc_init = non_sûr { gstore_inflate_init(strm.comme_ptr_mut(), ver, 112) }
-    si rc_init != 0 { rendre Aucun }
-    fixe rc = non_sûr { gstore_inflate(strm.comme_ptr_mut(), 4) }
-    fixe total_out = gstore_lire_u64(strm, 40)
-    fixe _ = non_sûr { gstore_inflate_end(strm.comme_ptr_mut()) }
-    si rc != 1 et rc != 0 { rendre Aucun }
-
-    var res: Liste[n8] = Liste.nouvelle()
-    fixe n_out = si total_out <= cap { total_out } sinon { cap }
-    pour i dans 0..n_out { res.pousser(out[i]) }
-    Présent(res)
+    fixe out = zcompat_décompresser_offset(pack, off, taille_attendue) attraper _ { rendre Aucun }
+    Présent(out)
 }
 
 @sans_évasion

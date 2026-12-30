@@ -1,0 +1,33 @@
+importer "git_store.clr"
+
+fonc principal() : e64 {
+    pour i dans 0..6 {
+        var nom = "d"; nom.pousser(décimal(i))
+        fixe d = lire_octets(nom) attraper _ { rendre 1 }
+        nom = "o"; nom.pousser(décimal(i))
+        fixe o = lire_octets(nom) attraper _ { rendre 2 }
+        selon gstore_inflate_a_offset(o, 6, d.longueur()) {
+            Présent(x) -> {
+                si x.longueur() != d.longueur() { rendre 3 }
+                pour j dans 0..d.longueur() { si d[j] != x[j] { rendre 4 } }
+            }
+            _ -> rendre 5
+        }
+        selon gstore_inflate_a_offset(o, 6, d.longueur() + 1) {
+            Présent(_) -> rendre 6
+            _ -> {}
+        }
+    }
+    fixe sha = rogner(lire_fichier("blob-id") attraper _ { rendre 7 })
+    fixe attendu = lire_octets("blob") attraper _ { rendre 8 }
+    fixe store = gstore_ouvrir("repo/.git")
+    selon gstore_lire_objet(store, sha) {
+        Présent(obj) -> {
+            si obj.type_id != 3 ou obj.donnees.longueur() != attendu.longueur() { rendre 9 }
+            pour i dans 0..attendu.longueur() { si obj.donnees[i] != attendu[i] { rendre 10 } }
+        }
+        _ -> rendre 11
+    }
+    afficher("ok compat")
+    0
+}
