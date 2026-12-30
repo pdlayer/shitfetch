@@ -28,36 +28,44 @@ jobs:
         with:
           repository: pdlayer/clair
           ref: ${{ inputs.clair_ref || 'main' }}
-          path: build/clair-src
+          path: .ci-work/clair-src
           persist-credentials: false
       - name: Bootstrap Clair and build
         shell: bash
         run: |
           set -euo pipefail
           root="$PWD"
-          cd build/clair-src
-          git rev-parse HEAD | tee "$root/build/clair-revision.txt"
+          cd .ci-work/clair-src
+          git rev-parse HEAD | tee "$root/.ci-work/clair-revision.txt"
           make bootstrap BOOTSTRAP=./clair
-          mkdir -p "$root/build/ci-clair"
-          ./build/s3/clair compiler src/principal.clr --cible x86_64-linux -o "$root/build/ci-clair/clair"
-          cp -R std "$root/build/ci-clair/std"
+          mkdir -p "$root/.ci-work/ci-clair"
+          ./build/s3/clair compiler src/principal.clr --cible x86_64-linux -o "$root/.ci-work/ci-clair/clair"
+          cp -R std "$root/.ci-work/ci-clair/std"
           cd "$root"
-          make cross CLAIR="$root/build/clair-src/build/s3/clair" CLAIR_STD="$root/build/clair-src/std"
+          make cross CLAIR="$root/.ci-work/clair-src/build/s3/clair" CLAIR_STD="$root/.ci-work/clair-src/std"
+          mkdir -p .ci-work/cache-parser
           for target in x86_64-macos aarch64-macos; do
-            "$root/build/clair-src/build/s3/clair" compiler tests/macos_display_cache.clr --std "$root/build/clair-src/std" --cible "$target" --vérifier-mémoire -o "build/cross/cache-parser-$target"
+            "$root/.ci-work/clair-src/build/s3/clair" compiler tests/macos_display_cache.clr --std "$root/.ci-work/clair-src/std" --cible "$target" --vérifier-mémoire -o ".ci-work/cache-parser/cache-parser-$target"
           done
-          cp build/clair-revision.txt build/cross/
-          test "$(find build/cross -type f -name 'shitfetch-*' | wc -l | tr -d ' ')" = 13
+          test "$(find dist/cross -type f -name 'shitfetch-*' | wc -l | tr -d ' ')" = 13
       - uses: actions/upload-artifact@v7
         with:
           name: shitfetch-cross
-          path: build/cross/
+          path: dist/cross/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-cache-tests
+          path: .ci-work/cache-parser/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@v7
         with:
           name: clair-linux-ci
-          path: build/ci-clair/
+          path: .ci-work/ci-clair/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 2
 
@@ -87,40 +95,45 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: shitfetch-cross
-          path: build/cross
+          path: dist/cross
       - name: Restore executable permission
         if: runner.os != 'Windows'
         shell: bash
-        run: chmod +x "build/cross/shitfetch-${{ matrix.target }}"
+        run: chmod +x "dist/cross/shitfetch-${{ matrix.target }}"
       - name: Verify Darwin code signature
         if: runner.os == 'macOS'
         shell: bash
-        run: codesign --verify --strict "build/cross/shitfetch-${{ matrix.target }}"
+        run: codesign --verify --strict "dist/cross/shitfetch-${{ matrix.target }}"
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'macOS'
+        with:
+          name: darwin-cache-tests
+          path: .ci-work/cache-parser
       - name: Test Darwin display cache parser
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          chmod +x "build/cross/cache-parser-${{ matrix.target }}"
-          "build/cross/cache-parser-${{ matrix.target }}"
+          chmod +x ".ci-work/cache-parser/cache-parser-${{ matrix.target }}"
+          ".ci-work/cache-parser/cache-parser-${{ matrix.target }}"
       - name: Native smoke tests (POSIX)
         if: runner.os != 'Windows'
         shell: bash
-        run: python3 tests/smoke-platform.py "build/cross/shitfetch-${{ matrix.target }}" --git-fixture
+        run: python3 tests/smoke-platform.py "dist/cross/shitfetch-${{ matrix.target }}" --git-fixture
       - name: Native smoke tests (Windows)
         if: runner.os == 'Windows'
-        run: python tests/smoke-platform.py "build/cross/shitfetch-${{ matrix.target }}.exe" --git-fixture
+        run: python tests/smoke-platform.py "dist/cross/shitfetch-${{ matrix.target }}.exe" --git-fixture
       - uses: actions/download-artifact@v8
         if: matrix.target == 'x86_64-linux'
         with:
           name: clair-linux-ci
-          path: build/ci-clair
+          path: .ci-work/ci-clair
       - name: Full Linux suite and both zlib codecs
         if: matrix.target == 'x86_64-linux'
         shell: bash
         run: |
           set -euo pipefail
-          export CLAIR="$PWD/build/ci-clair/clair"
-          export CLAIR_STD="$PWD/build/ci-clair/std"
+          export CLAIR="$PWD/.ci-work/ci-clair/clair"
+          export CLAIR_STD="$PWD/.ci-work/ci-clair/std"
           chmod +x "$CLAIR"
           make test
           ./zlib_test.sh

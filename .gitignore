@@ -6,3 +6,4 @@ shitfetch.exe
 shitfetch-linux
 *.o
 .DS_Store
+.ci-work/

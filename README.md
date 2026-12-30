@@ -32,12 +32,12 @@
 ## Build & Test
 
 ```sh
-make                         # build native ./shitfetch
+make                         # build native ./build/shitfetch
 make TARGET=x86_64-freebsd   # build for a specific Clair target
-make linux                   # cross-compile ./shitfetch-linux (ELF64 x86_64)
-make cross                   # build all thirteen supported targets in build/cross/
+make linux                   # cross-compile ./build/shitfetch-linux (ELF64 x86_64)
+make cross                   # build all thirteen supported targets in dist/cross/
 make check                   # type & borrow check without linking
-make test                    # native smoke tests with --vérifier-mémoire + ELF64 checks
+make test                    # native smoke tests; temporary fixtures are cleaned up
 make install                 # install binary and man pages to $(PREFIX)
 ```
 
@@ -51,8 +51,8 @@ and Windows x86_64/aarch64. The compiler's target names `*-macos` are unchanged.
 DragonFly BSD requires Clair and std from [dot/dragonfly-bsd](https://git.pdlayer.com/clair/?h=dot%2Fdragonfly-bsd) (or a later revision containing the target).
 
 For Android/Termux, use `make PREFIX="$PREFIX" install` with a native Clair
-compiler, or cross-build with `make TARGET=aarch64-android` and transfer the
-executable to Termux's home directory. Bionic getifaddrs requires API 24+;
+compiler, or cross-build with `make TARGET=aarch64-android` and transfer
+`build/shitfetch` to Termux's home directory. Bionic getifaddrs requires API 24+;
 SELinux may restrict access to some hardware information.
 
 On Windows, use `clair compiler principal.clr --vérifier-mémoire -o shitfetch.exe --cible x86_64-windows`
