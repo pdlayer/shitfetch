@@ -9,9 +9,16 @@ CLAIR_STD ?=
 TARGET ?=
 STD_FLAGS = $(if $(strip $(CLAIR_STD)),--std "$(CLAIR_STD)")
 TARGET_FLAGS = $(if $(strip $(TARGET)),--cible $(TARGET))
-CROSS_TARGETS := x86_64-linux aarch64-linux x86_64-macos aarch64-macos x86_64-freebsd aarch64-freebsd x86_64-netbsd x86_64-openbsd
+CROSS_TARGETS := x86_64-linux aarch64-linux x86_64-macos aarch64-macos x86_64-freebsd aarch64-freebsd x86_64-netbsd x86_64-openbsd x86_64-android aarch64-android x86_64-windows aarch64-windows
 
 TARGET_NAME := shitfetch
+ifneq ($(findstring -windows,$(TARGET)),)
+TARGET_NAME := shitfetch.exe
+else ifeq ($(strip $(TARGET)),)
+ifeq ($(OS),Windows_NT)
+TARGET_NAME := shitfetch.exe
+endif
+endif
 LINUX_NAME := shitfetch-linux
 MAN1 := shitfetch.1
 MAN5 := shitfetch.5
@@ -31,7 +38,8 @@ linux:
 cross:
 	mkdir -p build/cross
 	@set -e; for target in $(CROSS_TARGETS); do \
-		$(CLAIR) compiler principal.clr $(STD_FLAGS) --cible "$$target" --vérifier-mémoire -o "build/cross/shitfetch-$$target"; \
+		case "$$target" in *-windows) suffix=.exe ;; *) suffix= ;; esac; \
+		$(CLAIR) compiler principal.clr $(STD_FLAGS) --cible "$$target" --vérifier-mémoire -o "build/cross/shitfetch-$$target$$suffix"; \
 	done
 
 check:
@@ -118,4 +126,4 @@ uninstall:
 	rm -f $(DESTDIR)$(MANDIR)/man7/shitfetch.7
 
 clean:
-	rm -rf $(TARGET_NAME) $(LINUX_NAME) build/ widget/build/
+	rm -rf shitfetch shitfetch.exe $(LINUX_NAME) build/ widget/build/

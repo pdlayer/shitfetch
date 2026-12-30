@@ -2,6 +2,7 @@ build/
 dist/
 widget/build/
 shitfetch
+shitfetch.exe
 shitfetch-linux
 *.o
 .DS_Store
