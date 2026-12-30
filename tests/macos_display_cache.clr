@@ -1,0 +1,20 @@
+importer "std/materiel.clr"
+
+importer "../os/macos/detect.clr"
+
+fonc principal() : e64 {
+    fixe record = "1\n100\n1:2:3:0:1\n1920x1080@180Hz [External]"
+    fixe fp = "1:2:3:0:1"
+    si mac_affichage_cache_valide(record, fp, 100) != "1920x1080@180Hz [External]" { rendre 1 }
+    si mac_affichage_cache_valide(record, fp, 129).est_vide() { rendre 2 }
+    si non mac_affichage_cache_valide(record, fp, 130).est_vide() { rendre 3 }
+    si non mac_affichage_cache_valide(record, fp, 99).est_vide() { rendre 4 }
+    si non mac_affichage_cache_valide(record, "1:2:4:0:1", 100).est_vide() { rendre 5 }
+    si non mac_affichage_cache_valide(record, "", 100).est_vide() { rendre 6 }
+    si non mac_affichage_cache_valide("1\n100\n1:2:3:0:1\n1920x1080@180Hz\ninvalid", fp, 100).est_vide() { rendre 7 }
+    si non mac_affichage_cache_valide("1\n100\n1:2:3:0:1\n0x1080", fp, 100).est_vide() { rendre 8 }
+    si non mac_affichage_cache_valide("1\n100\n1:2:3:0:1\n1920x1080@9999Hz", fp, 100).est_vide() { rendre 9 }
+    si non mac_affichage_cache_valide("2\n100\n1:2:3:0:1\n1920x1080", fp, 100).est_vide() { rendre 10 }
+    afficher("macOS display cache: OK")
+    0
+}

@@ -43,6 +43,9 @@ jobs:
           cp -R std "$root/build/ci-clair/std"
           cd "$root"
           make cross CLAIR="$root/build/clair-src/build/s3/clair" CLAIR_STD="$root/build/clair-src/std"
+          for target in x86_64-macos aarch64-macos; do
+            "$root/build/clair-src/build/s3/clair" compiler tests/macos_display_cache.clr --std "$root/build/clair-src/std" --cible "$target" --vérifier-mémoire -o "build/cross/cache-parser-$target"
+          done
           cp build/clair-revision.txt build/cross/
           test "$(find build/cross -type f -name 'shitfetch-*' | wc -l | tr -d ' ')" = 13
       - uses: actions/upload-artifact@v7
@@ -93,6 +96,12 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: codesign --verify --strict "build/cross/shitfetch-${{ matrix.target }}"
+      - name: Test Darwin display cache parser
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          chmod +x "build/cross/cache-parser-${{ matrix.target }}"
+          "build/cross/cache-parser-${{ matrix.target }}"
       - name: Native smoke tests (POSIX)
         if: runner.os != 'Windows'
         shell: bash

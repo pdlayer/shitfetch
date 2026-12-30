@@ -8,6 +8,7 @@ importer "std/identite.clr"
 importer "std/chemin.clr"
 importer "std/fichier.clr"
 importer "std/environnement.clr"
+importer "std/temps.clr"
 
 const DET_CLOCK_MONO: e32 = 6
 const DET_AF_INET_OFF: n64 = 1
@@ -19,6 +20,11 @@ externe "C" {
     fonc mac_getmntinfo(mntbufp: PtrMut[Adresse], flags: e32) : e32 comme "getmntinfo$INODE64"
     fonc mac_dlopen(path: Ptr[n8], mode: e32) : Adresse comme "dlopen"
     fonc mac_dlsym(handle: Adresse, sym: Ptr[n8]) : Adresse comme "dlsym"
+    fonc mac_cache_open(nom: Ptr[n8], flags: e32) : e32 comme "open"
+    fonc mac_cache_read(fd: e32, p: PtrMut[n8], taille: n64) : e64 comme "read"
+    fonc mac_cache_mkstemp(nom: PtrMut[n8]) : e32 comme "mkstemp"
+    fonc mac_cache_write(fd: e32, p: Ptr[n8], taille: n64) : e64 comme "write"
+    fonc mac_cache_close(fd: e32) : e32 comme "close"
 }
 
 forme CpuCacheInfo {
@@ -465,8 +471,198 @@ fonc plat_gpu() : Chaîne {
     gs[0].cloner()
 }
 
+((( Cache borné: une résolution CoreGraphics vérifiée récemment, jamais
+    une résolution estimée à partir de l'EDID. L'empreinte IOKit exclut les
+    configurations ambiguës; la limite temporelle couvre les changements
+    de mode que le pilote ne reflète pas dans ses propriétés. )))
+
 @sans_évasion
+fonc mac_io_prop_n64(iok: Adresse, cf: Adresse, obj: n32, cle: Chaîne) : ~n64 {
+    fixe k = mac_cf_str(cf, cle)
+    si k.est_nulle() { rendre Aucun }
+    fixe s_prop = mac_sym(iok, "IORegistryEntryCreateCFProperty")
+    si s_prop.est_nulle() { mac_cf_release(cf, k); rendre Aucun }
+    fixe f_prop: externe "C" fonc(n32, Adresse, Adresse, n32) : Adresse = non_sûr { s_prop comme externe "C" fonc(n32, Adresse, Adresse, n32) : Adresse }
+    fixe val = non_sûr { f_prop(obj, k, Adresse.nulle(), 0) }
+    mac_cf_release(cf, k)
+    si val.est_nulle() { rendre Aucun }
+    var res: ~n64 = Aucun
+    fixe s_tid = mac_sym(cf, "CFGetTypeID")
+    fixe s_ntid = mac_sym(cf, "CFNumberGetTypeID")
+    fixe s_dtid = mac_sym(cf, "CFDataGetTypeID")
+    si non s_tid.est_nulle() et non s_ntid.est_nulle() et non s_dtid.est_nulle() {
+        fixe f_tid: externe "C" fonc(Adresse) : n64 = non_sûr { s_tid comme externe "C" fonc(Adresse) : n64 }
+        fixe f_ntid: externe "C" fonc() : n64 = non_sûr { s_ntid comme externe "C" fonc() : n64 }
+        fixe f_dtid: externe "C" fonc() : n64 = non_sûr { s_dtid comme externe "C" fonc() : n64 }
+        fixe tid = non_sûr { f_tid(val) }
+        si tid == (non_sûr { f_ntid() }) {
+            fixe s_nval = mac_sym(cf, "CFNumberGetValue")
+            si non s_nval.est_nulle() {
+                fixe f_nval: externe "C" fonc(Adresse, e32, PtrMut[e64]) : n8 = non_sûr { s_nval comme externe "C" fonc(Adresse, e32, PtrMut[e64]) : n8 }
+                var n: e64 = 0
+                si (non_sûr { f_nval(val, 4, PtrMut.depuis(mut n)) }) != 0 et n >= 0 { res = Présent(n comme n64) }
+            }
+        } sinon si tid == (non_sûr { f_dtid() }) {
+            fixe s_len = mac_sym(cf, "CFDataGetLength")
+            fixe s_ptr = mac_sym(cf, "CFDataGetBytePtr")
+            si non s_len.est_nulle() et non s_ptr.est_nulle() {
+                fixe f_len: externe "C" fonc(Adresse) : e64 = non_sûr { s_len comme externe "C" fonc(Adresse) : e64 }
+                fixe f_ptr: externe "C" fonc(Adresse) : Adresse = non_sûr { s_ptr comme externe "C" fonc(Adresse) : Adresse }
+                fixe len = non_sûr { f_len(val) }
+                fixe ptr = non_sûr { f_ptr(val) }
+                si non ptr.est_nulle() {
+                    si len == 4 { res = Présent(mac_le_n32_ptr(ptr, 0)) }
+                    sinon si len == 8 { res = Présent(mac_le_n64_ptr(ptr, 0)) }
+                }
+            }
+        }
+    }
+    mac_cf_release(cf, val)
+    res
+}
+
+fonc mac_affichage_empreinte() : Chaîne {
+    fixe iok = mac_dlopen_fw("/System/Library/Frameworks/IOKit.framework/IOKit")
+    fixe cf = mac_dlopen_fw("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    si iok.est_nulle() ou cf.est_nulle() { rendre "" }
+    fixe sm = mac_sym(iok, "IOServiceMatching")
+    fixe sg = mac_sym(iok, "IOServiceGetMatchingServices")
+    fixe sn = mac_sym(iok, "IOIteratorNext")
+    fixe sr = mac_sym(iok, "IOObjectRelease")
+    fixe sid = mac_sym(iok, "IORegistryEntryGetRegistryEntryID")
+    si sm.est_nulle() ou sg.est_nulle() ou sn.est_nulle() ou sr.est_nulle() ou sid.est_nulle() { rendre "" }
+    fixe fm: externe "C" fonc(Ptr[n8]) : Adresse = non_sûr { sm comme externe "C" fonc(Ptr[n8]) : Adresse }
+    fixe fg: externe "C" fonc(n32, Adresse, PtrMut[n32]) : e32 = non_sûr { sg comme externe "C" fonc(n32, Adresse, PtrMut[n32]) : e32 }
+    fixe fn: externe "C" fonc(n32) : n32 = non_sûr { sn comme externe "C" fonc(n32) : n32 }
+    fixe fr: externe "C" fonc(n32) : e32 = non_sûr { sr comme externe "C" fonc(n32) : e32 }
+    fixe fid: externe "C" fonc(n32, PtrMut[n64]) : e32 = non_sûr { sid comme externe "C" fonc(n32, PtrMut[n64]) : e32 }
+    fixe cls = "IOFramebuffer".vers_cstr()
+    fixe md = non_sûr { fm(cls.comme_ptr()) }
+    si md.est_nulle() { rendre "" }
+    var it: n32 = 0
+    si (non_sûr { fg(0, md, PtrMut.depuis(mut it)) }) != 0 { rendre "" }
+    fixe fb = non_sûr { fn(it) }
+    fixe second = non_sûr { fn(it) }
+    fixe _ = non_sûr { fr(it) }
+    si second != 0 { fixe _ = non_sûr { fr(second) } }
+    si fb == 0 { rendre "" }
+    si second != 0 { fixe _ = non_sûr { fr(fb) }; rendre "" }
+    var ident: n64 = 0
+    fixe rc = non_sûr { fid(fb, PtrMut.depuis(mut ident)) }
+    fixe clk = mac_io_prop_n64(iok, cf, fb, "IOFBCurrentPixelClock")
+    fixe count = mac_io_prop_n64(iok, cf, fb, "IOFBCurrentPixelCount")
+    fixe transform = mac_io_prop_n64(iok, cf, fb, "IOFBTransform")
+    fixe scale = mac_io_prop_n64(iok, cf, fb, "IOFBUIScale")
+    fixe _ = non_sûr { fr(fb) }
+    si rc != 0 ou ident == 0 { rendre "" }
+    fixe c = selon clk { Présent(v) -> v, _ -> rendre "" }
+    fixe n = selon count { Présent(v) -> v, _ -> rendre "" }
+    fixe t = selon transform { Présent(v) -> v, _ -> rendre "" }
+    fixe sc = selon scale { Présent(v) -> v, _ -> rendre "" }
+    si c == 0 ou n == 0 ou sc == 0 { rendre "" }
+    var res = décimal(ident)
+    res.pousser(":"); res.pousser(décimal(c))
+    res.pousser(":"); res.pousser(décimal(n))
+    res.pousser(":"); res.pousser(décimal(t))
+    res.pousser(":"); res.pousser(décimal(sc))
+    res
+}
+
+@sans_évasion
+fonc mac_affichage_cache_valide(texte: Chaîne, empreinte: Chaîne, maintenant: n64) : Chaîne {
+    fixe parts = découper(texte, 10)
+    si parts.longueur() != 4 { rendre "" }
+    si parts[0] != "1" ou parts[2] != empreinte ou empreinte.est_vide() { rendre "" }
+    fixe t = selon naturel(parts[1]) { Présent(v) -> v, _ -> rendre "" }
+    si t == 0 ou maintenant < t ou maintenant - t >= 30 { rendre "" }
+    fixe val = parts[3].cloner()
+    si val.est_vide() ou val.longueur() > 64 ou imprimable(val.cloner()) != val { rendre "" }
+    var mode = val.cloner()
+    si finit_par(mode, " [Internal]") { mode = mode.tranche(0, mode.longueur()-11) }
+    sinon si finit_par(mode, " [External]") { mode = mode.tranche(0, mode.longueur()-11) }
+    fixe a = découper(mode, 64)
+    si a.longueur() < 1 ou a.longueur() > 2 { rendre "" }
+    fixe dims = découper(a[0], 120)
+    si dims.longueur() != 2 { rendre "" }
+    fixe w = selon naturel(dims[0]) { Présent(v) -> v, _ -> rendre "" }
+    fixe h = selon naturel(dims[1]) { Présent(v) -> v, _ -> rendre "" }
+    si w == 0 ou h == 0 ou w > 32768 ou h > 32768 { rendre "" }
+    si a.longueur() == 2 {
+        fixe hz = a[1].cloner()
+        si non finit_par(hz, "Hz") { rendre "" }
+        fixe f = selon naturel(hz.tranche(0,hz.longueur()-2)) { Présent(v) -> v, _ -> rendre "" }
+        si f == 0 ou f > 2000 { rendre "" }
+    }
+    val
+}
+
+((( O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, Darwin fcntl.h.
+    Ne pas attendre sur un FIFO ou suivre un lien de cache. )))
+fonc mac_affichage_cache_lire(fichier: Chaîne) : Chaîne {
+    fixe c = fichier.vers_cstr()
+    fixe fd = non_sûr { mac_cache_open(c.comme_ptr(), 0x01000104) }
+    si fd < 0 { rendre "" }
+    var buf: [n8; 513] = [0; 513]
+    fixe n = non_sûr { mac_cache_read(fd, buf.comme_ptr_mut(), 513) }
+    fixe rc = non_sûr { mac_cache_close(fd) }
+    si n <= 0 ou n > 512 ou rc != 0 { rendre "" }
+    var txt = Chaîne.nouvelle()
+    pour i dans 0..(n comme n64) { txt.pousser_octet(buf[i]) }
+    txt
+}
+
+fonc mac_affichage_cache_ecrire(dossier: Chaîne, fichier: Chaîne, empreinte: Chaîne, valeur: Chaîne, t: n64) {
+    créer_dossiers(dossier) attraper _ { rendre }
+    var txt = "1
+"
+    txt.pousser(décimal(t)); txt.pousser("
+")
+    txt.pousser(empreinte); txt.pousser("
+"); txt.pousser(valeur)
+    var tmp = fichier.cloner()
+    tmp.pousser(".XXXXXX")
+    var c = tmp.vers_cstr()
+    fixe fd = non_sûr { mac_cache_mkstemp(c.comme_ptr_mut()) }
+    si fd < 0 { rendre }
+    fixe chemin = non_sûr { Chaîne.depuis_cstr(c.comme_ptr()) }
+    fixe n = non_sûr { mac_cache_write(fd, txt.comme_ptr(), txt.longueur()) }
+    fixe rc = non_sûr { mac_cache_close(fd) }
+    si n != (txt.longueur() comme e64) ou rc != 0 {
+        supprimer_fichier(chemin) attraper _ {}
+        rendre
+    }
+    renommer(chemin, fichier) attraper _ { supprimer_fichier(chemin) attraper _ {} }
+}
+
 fonc plat_affichage() : Chaîne {
+    si environnement("SHITFETCH_DISPLAY_CACHE", "") == "0" { rendre mac_affichage_vivant() }
+    var dossier = environnement("SHITFETCH_DISPLAY_CACHE_DIR", "")
+    si dossier.est_vide() {
+        fixe home = environnement("HOME", "")
+        si home.est_vide() { rendre mac_affichage_vivant() }
+        dossier = joindre_chemin(home, "Library/Caches/shitfetch")
+    }
+    fixe empreinte = mac_affichage_empreinte()
+    si empreinte.est_vide() { rendre mac_affichage_vivant() }
+    fixe maintenant = selon secondes_unix() { Présent(v) -> v, _ -> rendre mac_affichage_vivant() }
+    fixe fichier = joindre_chemin(dossier, "display-v1")
+    fixe contenu = mac_affichage_cache_lire(fichier)
+    fixe cache = mac_affichage_cache_valide(contenu, empreinte, maintenant)
+    si non cache.est_vide() {
+        var res = cache.cloner()
+        res.pousser(" [Cached]")
+        rendre res
+    }
+    fixe vivant = mac_affichage_vivant()
+    si non vivant.est_vide() et mac_affichage_empreinte() == empreinte {
+        fixe t = selon secondes_unix() { Présent(v) -> v, _ -> 0 }
+        si t > 0 { mac_affichage_cache_ecrire(dossier, fichier, empreinte, vivant, t) }
+    }
+    vivant
+}
+
+@sans_évasion
+fonc mac_affichage_vivant() : Chaîne {
     fixe cg = mac_dlopen_fw("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
     si cg.est_nulle() { rendre "" }
     fixe s_main = mac_sym(cg, "CGMainDisplayID")

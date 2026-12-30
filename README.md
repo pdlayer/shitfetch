@@ -67,6 +67,21 @@ are omitted rather than invented. On any native target with Python 3, run
 On a POSIX development host, `./zlib_test.sh` checks both codecs against
 fixture data and Python zlib, with Git delta and PNG round-trip tests.
 
+### macOS display latency
+
+The first display lookup uses CoreGraphics to obtain the actual pixel mode
+and refresh rate. On a single identifiable IOFramebuffer, subsequent runs
+reuse that value for at most **30 seconds**, provided the registry ID, current
+pixel clock/count, rotation and UI scale still match. Cache hits are marked
+`[Cached]`; a change to a mode detail not exposed by IOKit may remain cached
+until the deadline. Multiple/unknown framebuffers, malformed cache records,
+clock rollback and unavailable IOKit fields use the live query instead.
+Writes are private and atomic; a failed cache operation never prevents fetch.
+
+Run `SHITFETCH_DISPLAY_CACHE=0 shitfetch` to always query CoreGraphics.
+`SHITFETCH_DISPLAY_CACHE_DIR` overrides the cache directory (normally
+`~/Library/Caches/shitfetch`) for testing. No background process is installed.
+
 ## License
 
 BSD 3-Clause Clear License. See [LICENSE](LICENSE).
