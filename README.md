@@ -48,7 +48,7 @@ together, override `CLAIR=/absolute/path/to/clair` and
 Build targets: Linux x86_64/aarch64, Darwin (macOS) x86_64/aarch64, FreeBSD
 x86_64/aarch64, NetBSD x86_64, OpenBSD x86_64, DragonFly BSD x86_64, Android x86_64/aarch64
 and Windows x86_64/aarch64. The compiler's target names `*-macos` are unchanged.
-DragonFly BSD requires a Clair compiler and std with the `x86_64-dragonfly` target.
+DragonFly BSD requires Clair and std from [dot/dragonfly-bsd](https://git.pdlayer.com/clair/?h=dot%2Fdragonfly-bsd) (or a later revision containing the target).
 
 For Android/Termux, use `make PREFIX="$PREFIX" install` with a native Clair
 compiler, or cross-build with `make TARGET=aarch64-android` and transfer the
