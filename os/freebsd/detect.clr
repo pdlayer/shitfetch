@@ -432,3 +432,7 @@ fonc plat_affichage() : Chaîne {
 fonc plat_cpu_nom() : Chaîne {
     selon processeur() { Présent(p) -> p.cloner(), _ -> "unknown" }
 }
+
+((( Les variables d’environnement POSIX sont traitées dans detect.clr. )))
+fonc plat_shell_nom() : Chaîne { "" }
+fonc plat_locale_nom() : Chaîne { "" }

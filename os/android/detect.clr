@@ -413,3 +413,7 @@ fonc plat_cpu_caches() : CpuCacheInfo {
     }
     CpuCacheInfo(physiques: 0, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3, freq_hz: freq, famille: fam, modele: model, flags: flags)
 }
+
+((( Les variables d’environnement POSIX sont traitées dans detect.clr. )))
+fonc plat_shell_nom() : Chaîne { "" }
+fonc plat_locale_nom() : Chaîne { "" }

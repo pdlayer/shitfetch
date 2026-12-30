@@ -1,4 +1,4 @@
-((( Collecte complète des données système avec chronométrage --perf et IP locale POSIX. )))
+((( Collecte complète des données système avec chronométrage --perf et IP locale multiplateforme. )))
 
 importer "types.clr"
 importer "ansi.clr"
@@ -33,6 +33,8 @@ fonc det_module_actif(cfg: ConfigFetch, nom: Chaîne) : bool {
 fonc det_shell() : Chaîne {
     var sh = imprimable(environnement("SHELL", ""))
     si Sys.os() == "windows" et sh.est_vide() {
+        fixe shell_natif = plat_shell_nom()
+        si non shell_natif.est_vide() et shell_natif != "unknown" { rendre shell_natif }
         sh = imprimable(environnement("ComSpec", environnement("COMSPEC", "")))
     }
     si sh.est_vide() { rendre "unknown" }
@@ -91,6 +93,8 @@ fonc det_locale() : Chaîne {
     si non lc.est_vide() { rendre lc }
     fixe lg = imprimable(environnement("LANG", ""))
     si non lg.est_vide() { rendre lg }
+    fixe locale_native = plat_locale_nom()
+    si non locale_native.est_vide() { rendre locale_native }
     "unknown"
 }
 
