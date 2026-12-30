@@ -1,0 +1,21 @@
+((( Windows : compteur monotone haute résolution QPC en ticks, fréquence QPF. )))
+externe "C" depuis "kernel32.dll" {
+    fonc det_qpc(compte: PtrMut[e64]) : e32 comme "QueryPerformanceCounter"
+    fonc det_qpf(freq: PtrMut[e64]) : e32 comme "QueryPerformanceFrequency"
+}
+
+@sans_évasion
+fonc det_maintenant_ns() : n64 {
+    var t: e64 = 0
+    var f: e64 = 0
+    si (non_sûr { det_qpf(PtrMut.depuis(mut f)) }) == 0 ou f <= 0 { rendre 0 }
+    si (non_sûr { det_qpc(PtrMut.depuis(mut t)) }) == 0 ou t < 0 { rendre 0 }
+    fixe freq = f comme n64
+    fixe ticks = t comme n64
+    fixe sec = ticks / freq
+    fixe r = ticks % freq
+    si r > 0xffffffffffffffff / 1000000000 { rendre 0 }
+    fixe ns = (r * 1000000000) / freq
+    si sec > (0xffffffffffffffff - ns) / 1000000000 { rendre 0 }
+    sec * 1000000000 + ns
+}

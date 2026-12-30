@@ -22,6 +22,12 @@ fonc cfg_chemin_defaut() : ~Chaîne {
         }
         _ -> {}
     }
+    si Sys.os() == "windows" {
+        fixe appdata = environnement("APPDATA", "")
+        si non appdata.est_vide() { rendre Présent(joindre_chemin(appdata, "shitfetch/config.jsonc")) }
+        fixe profil = environnement("USERPROFILE", "")
+        si non profil.est_vide() { rendre Présent(joindre_chemin(profil, ".config/shitfetch/config.jsonc")) }
+    }
     selon variable("HOME") {
         Présent(home) -> {
             si non home.est_vide() {

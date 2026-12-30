@@ -2,3 +2,16 @@
 externe "C" {
     fonc det_clock_gettime(clk_id: e32, ts: PtrMut[e64]) : e32 comme "clock_gettime"
 }
+
+const DET_HORLOGE_MONO: e32 = 1
+
+@sans_évasion
+fonc det_maintenant_ns() : n64 {
+    var ts: [e64; 2] = [0; 2]
+    fixe rc = non_sûr { det_clock_gettime(DET_HORLOGE_MONO, ts.comme_ptr_mut()) }
+    si rc != 0 ou ts[0] < 0 ou ts[1] < 0 ou ts[1] >= 1000000000 { rendre 0 }
+    fixe sec = ts[0] comme n64
+    fixe ns = ts[1] comme n64
+    si sec > (0xffffffffffffffff - ns) / 1000000000 { rendre 0 }
+    sec * 1000000000 + ns
+}

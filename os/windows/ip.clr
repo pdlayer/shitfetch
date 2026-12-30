@@ -1,0 +1,29 @@
+((( GetAdaptersAddresses(AF_INET) retourne ses listes dans un tampon fourni.
+    ABI IP_ADAPTER_ADDRESSES_LH et IP_ADAPTER_UNICAST_ADDRESS_LH Win64
+    (x64/ARM64). Les pointeurs et longueurs sont contrôlés avant lecture. )))
+importer "ip_parse.clr"
+
+externe "C" depuis "iphlpapi.dll" {
+    fonc det_win_adapters(famille: n32, options: n32, réservé: Adresse, tampon: Adresse, taille: PtrMut[n32]) : n32 comme "GetAdaptersAddresses"
+}
+
+@sans_évasion
+fonc det_local_ip() : Chaîne {
+    var taille: n32 = 15000
+    pour _ dans 0..3 {
+        si taille == 0 ou taille > 16777216 { rendre "" }
+        fixe mots = ((taille comme n64) + 7) / 8
+        var mem: Liste[n64] = Liste.nouvelle()
+        pour _ dans 0..mots { mem.pousser(0) }
+        fixe base = mem.comme_ptr_mut().comme_adresse()
+        fixe capacité = mots * 8
+        taille = capacité comme n32
+        fixe rc = non_sûr { det_win_adapters(2, 14, Adresse.nulle(), base, PtrMut.depuis(mut taille)) }
+        si rc == 0 {
+            si (taille comme n64) > capacité { rendre "" }
+            rendre det_win_ip_extraire(base, capacité)
+        }
+        si rc != 111 { rendre "" }
+    }
+    ""
+}

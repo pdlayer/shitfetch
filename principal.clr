@@ -108,7 +108,7 @@ fonc cli_repertoire_courant() : Chaîne {
 
 fonc cli_construire_entete_et_infos_sys(d: DonneesSys, cfg: ConfigFetch, lcol: Chaîne, couleurs: bool) : Liste[Chaîne] {
     var out: Liste[Chaîne] = Liste.nouvelle()
-    fixe user = imprimable(environnement("USER", "user"))
+    fixe user = imprimable(environnement("USER", environnement("USERNAME", "user")))
     fixe host = imprimable(systeme().hote)
     si cfg.afficher_entete {
         fixe col_hdr = resoudre_couleur(cfg.couleur_entete.cloner(), lcol.cloner())

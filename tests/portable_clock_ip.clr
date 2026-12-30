@@ -1,0 +1,7 @@
+importer "../os/{os}/horloge.clr"
+importer "../os/{os}/ip.clr"
+fonc principal() : e64 {
+    afficher(det_maintenant_ns())
+    afficher(det_local_ip())
+    0
+}

@@ -405,3 +405,8 @@ fonc plat_cpu_caches() : CpuCacheInfo {
     }
     CpuCacheInfo(physiques: log, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3, freq_hz: freq_hz, famille: fam, modele: mod_n, flags: flags)
 }
+
+@sans_évasion
+fonc plat_cpu_nom() : Chaîne {
+    selon processeur() { Présent(p) -> p.cloner(), _ -> "unknown" }
+}

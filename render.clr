@@ -250,7 +250,7 @@ fonc rendre_fetch(
 @sans_évasion
 fonc construire_infos_systeme(d: DonneesSys, cfg: ConfigFetch, logo_col: Chaîne, couleurs: bool) : Liste[Chaîne] {
     var info: Liste[Chaîne] = Liste.nouvelle()
-    fixe user = imprimable(environnement("USER", "user"))
+    fixe user = imprimable(environnement("USER", environnement("USERNAME", "user")))
     fixe host = imprimable(systeme().hote)
 
     var ents = cfg.entrees.cloner()
@@ -362,7 +362,7 @@ fonc rendre_systeme_lignes(d: DonneesSys, cfg: ConfigFetch, couleurs: bool, logo
         _ -> resoudre_logo(cfg, d.os_id.cloner(), ❌)
     }
     fixe info = construire_infos_systeme(d, cfg, logo.palette[0].cloner(), couleurs)
-    fixe user = imprimable(environnement("USER", "user"))
+    fixe user = imprimable(environnement("USER", environnement("USERNAME", "user")))
     fixe host = imprimable(systeme().hote)
     rendre_fetch_lignes(logo, user, host, info, cfg, couleurs)
 }

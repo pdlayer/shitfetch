@@ -434,3 +434,8 @@ fonc plat_cpu_caches() : CpuCacheInfo {
     fixe txt = lire_fichier("/var/run/dmesg.boot") attraper _ { "" }
     ob_cpu_journal(txt, log, ob_hw_int(21), freq)
 }
+
+@sans_évasion
+fonc plat_cpu_nom() : Chaîne {
+    selon processeur() { Présent(p) -> p.cloner(), _ -> "unknown" }
+}

@@ -1,0 +1,41 @@
+importer "../os/windows/ip_parse.clr"
+
+fonc exiger(ok: bool) {
+    si non ok { panique("échec IP Windows (tampon synthétique)") }
+}
+fonc u32(mut mots: Liste[n64], off: n64, v: n32) {
+    non_sûr { (mots.comme_ptr_mut().comme_adresse().décaler_octets(off) comme PtrMut[n32]).écrire(v) }
+}
+fonc ptr(mut mots: Liste[n64], off: n64, destination: n64) {
+    fixe base = mots.comme_ptr_mut().comme_adresse()
+    non_sûr { (base.décaler_octets(off) comme PtrMut[Adresse]).écrire(base.décaler_octets(destination)) }
+}
+fonc principal() : e64 {
+    var mots: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..32 { mots.pousser(0) }
+    u32(mut mots, 0, 108)
+    u32(mut mots, 100, 6)
+    u32(mut mots, 104, 1)
+    ptr(mut mots, 24, 128)
+    u32(mut mots, 128, 32)
+    ptr(mut mots, 144, 192)
+    u32(mut mots, 152, 16)
+    u32(mut mots, 192, 2)
+    u32(mut mots, 196, 0x0701a8c0)
+    fixe base = mots.comme_ptr_mut().comme_adresse()
+    exiger(det_win_ip_extraire(base, 256) == "192.168.1.7")
+    u32(mut mots, 104, 2)
+    exiger(det_win_ip_extraire(base, 256) == "")
+    u32(mut mots, 104, 1)
+    u32(mut mots, 100, 24)
+    exiger(det_win_ip_extraire(base, 256) == "")
+    u32(mut mots, 100, 6)
+    u32(mut mots, 152, 8)
+    exiger(det_win_ip_extraire(base, 256) == "")
+    u32(mut mots, 152, 16)
+    exiger(det_win_ip_extraire(base, 200) == "")
+    u32(mut mots, 196, 0x0100007f)
+    exiger(det_win_ip_extraire(base, 256) == "")
+    afficher("ok")
+    0
+}

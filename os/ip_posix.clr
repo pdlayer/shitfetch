@@ -1,0 +1,72 @@
+importer "std/nombres.clr"
+
+externe "C" {
+    fonc det_getifaddrs(ifap: PtrMut[Adresse]) : e32 comme "getifaddrs"
+    fonc det_freeifaddrs(ifa: Adresse) comme "freeifaddrs"
+}
+
+@sans_évasion
+fonc det_lire_ptr(base: Adresse, off: n64) : Adresse {
+    non_sûr {
+        fixe p: Ptr[Adresse] = base.décaler_octets(off) comme Ptr[Adresse]
+        p.lire()
+    }
+}
+
+@sans_évasion
+fonc det_lire_u32(base: Adresse, off: n64) : n64 {
+    non_sûr {
+        fixe bp: Ptr[n8] = base.décaler_octets(off) comme Ptr[n8]
+        (bp.décaler(0).lire() comme n64) |
+        ((bp.décaler(1).lire() comme n64) << 8) |
+        ((bp.décaler(2).lire() comme n64) << 16) |
+        ((bp.décaler(3).lire() comme n64) << 24)
+    }
+}
+
+@sans_évasion
+fonc det_local_ip() : Chaîne {
+    var head: Adresse = Adresse.nulle()
+    fixe p_head: PtrMut[Adresse] = PtrMut.depuis(mut head)
+    si (non_sûr { det_getifaddrs(p_head) }) != 0 ou head.est_nulle() { rendre "" }
+    var cur = head
+    var res = ""
+    tant non cur.est_nulle() {
+        fixe flags = det_lire_u32(cur, 16)
+        fixe sa = det_lire_ptr(cur, 24)
+        si (flags & 9) == 1 et non sa.est_nulle() {
+            ((( sockaddr BSD/Darwin commence par sa_len ; l’adresse IPv4
+                occupe quatre octets à partir de 4. Ne pas lire un sockaddr court. )))
+            si DET_IP_AF_INET_OFF == 1 {
+                fixe longueur = non_sûr { (sa comme Ptr[n8]).lire() }
+                si longueur < 8 { cur = det_lire_ptr(cur, 0); continuer }
+            }
+            fixe fam = non_sûr {
+                si DET_IP_AF_INET_OFF == 1 {
+                    (sa.décaler_octets(1) comme Ptr[n8]).lire() comme n16
+                } sinon {
+                    (sa comme Ptr[n16]).lire()
+                }
+            }
+            si fam == 2 {
+                fixe a = non_sûr { (sa.décaler_octets(4) comme Ptr[n8]).lire() }
+                fixe b = non_sûr { (sa.décaler_octets(5) comme Ptr[n8]).lire() }
+                fixe c = non_sûr { (sa.décaler_octets(6) comme Ptr[n8]).lire() }
+                fixe d = non_sûr { (sa.décaler_octets(7) comme Ptr[n8]).lire() }
+                si a != 127 et a != 0 {
+                    res = décimal(a comme n64)
+                    res.pousser(".")
+                    res.pousser(décimal(b comme n64))
+                    res.pousser(".")
+                    res.pousser(décimal(c comme n64))
+                    res.pousser(".")
+                    res.pousser(décimal(d comme n64))
+                    rompre
+                }
+            }
+        }
+        cur = det_lire_ptr(cur, 0)
+    }
+    non_sûr { det_freeifaddrs(head) }
+    res
+}

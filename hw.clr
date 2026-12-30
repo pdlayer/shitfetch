@@ -140,7 +140,7 @@ fonc hw_clone_cfg(cfg: ConfigFetch, logo_nom: Chaîne) : ConfigFetch {
 
 @sans_évasion
 fonc construire_hw_cpu_lignes(cfg: ConfigFetch, couleurs: bool) : Liste[Chaîne] {
-    fixe nom = selon processeur() { Présent(p) -> imprimable(p.cloner()), _ -> "unknown" }
+    fixe nom = imprimable(plat_cpu_nom())
     fixe vendeur = hw_detecter_vendeur(nom)
     fixe logo_id = si cfg.logo == "auto" {
         si vendeur == "unknown" { "generic_cpu" } sinon { vendeur.cloner() }

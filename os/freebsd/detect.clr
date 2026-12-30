@@ -427,3 +427,8 @@ fonc plat_affichage() : Chaîne {
     }
     ""
 }
+
+@sans_évasion
+fonc plat_cpu_nom() : Chaîne {
+    selon processeur() { Présent(p) -> p.cloner(), _ -> "unknown" }
+}

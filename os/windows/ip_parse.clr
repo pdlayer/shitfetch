@@ -1,0 +1,61 @@
+((( Analyse des listes IP_ADAPTER_ADDRESSES_LH et IP_ADAPTER_UNICAST_ADDRESS_LH Win64. )))
+importer "std/nombres.clr"
+
+@sans_évasion
+fonc det_win_ip_ptr(base: Adresse, off: n64) : Adresse {
+    non_sûr { (base.décaler_octets(off) comme Ptr[Adresse]).lire() }
+}
+
+@sans_évasion
+fonc det_win_ip_u32(base: Adresse, off: n64) : n32 {
+    non_sûr { (base.décaler_octets(off) comme Ptr[n32]).lire() }
+}
+
+@sans_évasion
+fonc det_win_ip_dans(base: Adresse, taille: n64, ptr: Adresse, besoin: n64) : bool {
+    fixe b = non_sûr { base comme n64 }
+    fixe p = non_sûr { ptr comme n64 }
+    p >= b et besoin <= taille et p - b <= taille - besoin
+}
+
+@sans_évasion
+fonc det_win_ip_extraire(base: Adresse, taille: n64) : Chaîne {
+    var cur = base
+    var étapes: n64 = 0
+    tant non cur.est_nulle() et étapes < taille / 8 {
+        étapes += 1
+        si non det_win_ip_dans(base, taille, cur, 108) { rompre }
+        fixe len = det_win_ip_u32(cur, 0) comme n64
+        si len < 108 ou non det_win_ip_dans(base, taille, cur, len) { rompre }
+        ((( IfType à 100 ; OperStatus à 104. Écarter loopback et interface inactive. )))
+        si det_win_ip_u32(cur, 104) == 1 et det_win_ip_u32(cur, 100) != 24 {
+            var uni = det_win_ip_ptr(cur, 24)
+            tant non uni.est_nulle() et étapes < taille / 8 {
+                étapes += 1
+                si non det_win_ip_dans(base, taille, uni, 28) { rompre }
+                fixe ul = det_win_ip_u32(uni, 0) comme n64
+                si ul < 28 ou non det_win_ip_dans(base, taille, uni, ul) { rompre }
+                fixe sa = det_win_ip_ptr(uni, 16)
+                fixe sl = det_win_ip_u32(uni, 24)
+                si sl >= 16 et det_win_ip_dans(base, taille, sa, 16) {
+                    fixe fam = non_sûr { (sa comme Ptr[n16]).lire() }
+                    si fam == 2 {
+                        fixe v = non_sûr { sa.décaler_octets(4) comme Ptr[n8] }
+                        fixe a = non_sûr { v.lire() }
+                        si a != 0 et a != 127 {
+                            var s = décimal(a comme n64)
+                            pour j dans 1..4 {
+                                s.pousser(".")
+                                s.pousser(décimal((non_sûr { v.décaler(j).lire() }) comme n64))
+                            }
+                            rendre s
+                        }
+                    }
+                }
+                uni = det_win_ip_ptr(uni, 8)
+            }
+        }
+        cur = det_win_ip_ptr(cur, 8)
+    }
+    ""
+}
