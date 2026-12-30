@@ -11,6 +11,7 @@
   - **OpenBSD**: sysctl and UVM, getmntinfo, boot-log GPU/CPU data, wsdisplay framebuffer, APM battery, installed package directories. See [OpenBSD ABI and limitations](os/openbsd/ABI.md).
   - **NetBSD**: platform sysctl/VM counters, mount information, kernel-log GPU detection, pkgsrc and local device interfaces (see [NetBSD ABI and limitations](os/netbsd/ABI.md)).
 
+  - **DragonFly BSD**: sysctl memory/swap and CPU topology, native getmntinfo disks, ACPI battery, read-only PCI/DRM detection. See [DragonFly ABI and limits](os/dragonfly/ABI.md).
   - **Android / Termux**: Bionic properties, SoC identification, logical CPU count, RAM/swap, user storage, Termux packages, GPU/display/battery when the OS grants access. See [Android limits](os/android/README.md).
   - **Windows**: Unicode Win32 detection (OS, CPU/topology, memory/pagefile, GPU/display, battery, disks, local package databases). See [Windows ABI and limits](os/windows/ABI.md).
   - **Shared**: local IPv4 and monotonic per-module timings via POSIX APIs or Windows GetAdaptersAddresses / QueryPerformanceCounter.
@@ -34,7 +35,7 @@
 make                         # build native ./shitfetch
 make TARGET=x86_64-freebsd   # build for a specific Clair target
 make linux                   # cross-compile ./shitfetch-linux (ELF64 x86_64)
-make cross                   # build all twelve supported targets in build/cross/
+make cross                   # build all thirteen supported targets in build/cross/
 make check                   # type & borrow check without linking
 make test                    # native smoke tests with --vérifier-mémoire + ELF64 checks
 make install                 # install binary and man pages to $(PREFIX)
@@ -45,9 +46,9 @@ together, override `CLAIR=/absolute/path/to/clair` and
 `CLAIR_STD=/absolute/path/to/std`. No machine-specific build paths are required.
 
 Build targets: Linux x86_64/aarch64, Darwin (macOS) x86_64/aarch64, FreeBSD
-x86_64/aarch64, NetBSD x86_64, OpenBSD x86_64, Android x86_64/aarch64
+x86_64/aarch64, NetBSD x86_64, OpenBSD x86_64, DragonFly BSD x86_64, Android x86_64/aarch64
 and Windows x86_64/aarch64. The compiler's target names `*-macos` are unchanged.
-DragonFly BSD (present in the Zig reference) has no Clair compiler target yet.
+DragonFly BSD requires a Clair compiler and std with the `x86_64-dragonfly` target.
 
 For Android/Termux, use `make PREFIX="$PREFIX" install` with a native Clair
 compiler, or cross-build with `make TARGET=aarch64-android` and transfer the

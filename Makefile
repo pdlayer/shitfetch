@@ -9,7 +9,7 @@ CLAIR_STD ?=
 TARGET ?=
 STD_FLAGS = $(if $(strip $(CLAIR_STD)),--std "$(CLAIR_STD)")
 TARGET_FLAGS = $(if $(strip $(TARGET)),--cible $(TARGET))
-CROSS_TARGETS := x86_64-linux aarch64-linux x86_64-macos aarch64-macos x86_64-freebsd aarch64-freebsd x86_64-netbsd x86_64-openbsd x86_64-android aarch64-android x86_64-windows aarch64-windows
+CROSS_TARGETS := x86_64-linux aarch64-linux x86_64-macos aarch64-macos x86_64-freebsd aarch64-freebsd x86_64-netbsd x86_64-openbsd x86_64-dragonfly x86_64-android aarch64-android x86_64-windows aarch64-windows
 
 TARGET_NAME := shitfetch
 ifneq ($(findstring -windows,$(TARGET)),)

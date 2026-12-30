@@ -1,0 +1,391 @@
+((( DragonFly BSD 6.4 LP64 : sysctl, getmntinfo, ACPI, PCI et DRM. )))
+importer "../../ansi.clr"
+importer "parse.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/environnement.clr"
+importer "std/fichiers/lecture_bornee.clr"
+importer "std/processus.clr"
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+externe "C" {
+    fonc df_sysctlbyname(nom: Ptr[n8], sortie: Adresse, len: PtrMut[n64], entree: Ptr[n8], n: n64) : e32 comme "sysctlbyname"
+    fonc df_kenv(action: e32, nom: Ptr[n8], valeur: PtrMut[n8], taille: e32) : e32 comme "kenv"
+    fonc df_getmntinfo(buf: PtrMut[Adresse], flags: e32) : e32 comme "getmntinfo"
+    fonc df_open(nom: Ptr[n8], flags: e32) : e32 comme "open"
+    fonc df_close(fd: e32) : e32 comme "close"
+    fonc df_ioctl(fd: e32, req: n64, ptr: Adresse) : e32 comme "ioctl"
+}
+
+fonc df_num(cle: Chaîne) : ~n64 {
+    fixe nom = cle.vers_cstr()
+    var val: n64 = 0
+    var len: n64 = 8
+    fixe rc = non_sûr { df_sysctlbyname(nom.comme_ptr(), PtrMut.depuis(mut val).comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) }
+    si rc != 0 { rendre Aucun }
+    si len == 4 { rendre Présent(val & 0xffffffff) }
+    si len == 8 { rendre Présent(val) }
+    Aucun
+}
+
+fonc df_i32(cle: Chaîne) : ~e32 {
+    fixe nom = cle.vers_cstr()
+    var val: e32 = 0
+    var len: n64 = 4
+    fixe rc = non_sûr { df_sysctlbyname(nom.comme_ptr(), PtrMut.depuis(mut val).comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) }
+    si rc != 0 ou len != 4 { rendre Aucun }
+    Présent(val)
+}
+
+fonc df_str(cle: Chaîne, kenv: bool) : Chaîne {
+    fixe nom = cle.vers_cstr()
+    var buf: [n8; 1024] = [0; 1024]
+    var len: n64 = 1023
+    si kenv {
+        si non_sûr { df_kenv(0, nom.comme_ptr(), buf.comme_ptr_mut(), 1023) } < 0 { rendre "" }
+    } sinon {
+        si non_sûr { df_sysctlbyname(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut len), Ptr.nul(), 0) } != 0 { rendre "" }
+    }
+    buf[1023] = 0
+    imprimable(rogner(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) }))
+}
+
+fonc df_os_champ(cle: Chaîne) : Chaîne {
+    fixe t = lire_fichier_limité("/etc/os-release", 65536) attraper _ { rendre "" }
+    var pref = cle.cloner()
+    pref.pousser("=")
+    pour l dans lignes(t) {
+        si commence_par(l, pref) {
+            fixe s = rogner(l.tranche(pref.longueur(), l.longueur()))
+            si s.longueur() >= 2 et ((s.octet(0) == 34 et s.octet(s.longueur() - 1) == 34) ou (s.octet(0) == 39 et s.octet(s.longueur()-1) == 39)) {
+                rendre imprimable(s.tranche(1, s.longueur()-1))
+            }
+            rendre imprimable(s)
+        }
+    }
+    ""
+}
+
+fonc plat_os_id() : Chaîne {
+    fixe id = df_os_champ("ID")
+    si id.est_vide() { rendre "dragonfly" }
+    minuscules_ascii(id)
+}
+
+fonc plat_os_joli() : Chaîne {
+    var n = df_os_champ("NAME")
+    var v = df_os_champ("VERSION_ID")
+    si n.est_vide() { n = "DragonFly BSD"; v = df_str("kern.osrelease", ❌) }
+    si non v.est_vide() { n.pousser(" "); n.pousser(v) }
+    n
+}
+
+fonc plat_hote() : Chaîne {
+    var v = df_str("smbios.system.maker", ✅)
+    var p = df_str("smbios.system.product", ✅)
+    si non df_host_propre(v) { v = df_str("smbios.planar.maker", ✅) }
+    si non df_host_propre(p) { p = df_str("smbios.planar.product", ✅) }
+    si df_host_propre(p) {
+        si non df_host_propre(v) ou commence_par(minuscules_ascii(p), minuscules_ascii(v)) { rendre p }
+        v.pousser(" "); v.pousser(p); rendre v
+    }
+    si df_host_propre(v) { rendre v }
+    imprimable(systeme().hote)
+}
+
+fonc plat_init() : Chaîne { si existe("/etc/rc") { "rc" } sinon { "init" } }
+
+fonc plat_dewm() : Chaîne {
+    var n = environnement("XDG_CURRENT_DESKTOP", "")
+    si n.est_vide() { n = environnement("XDG_SESSION_DESKTOP", "") }
+    si n.est_vide() { n = environnement("DESKTOP_SESSION", "") }
+    si n.est_vide() { rendre "" }
+    fixe mode = environnement("XDG_SESSION_TYPE", "")
+    si non mode.est_vide() { n.pousser(" ("); n.pousser(mode); n.pousser(")") }
+    imprimable(n)
+}
+
+fonc plat_memoire() : Chaîne {
+    fixe total = selon df_num("vm.stats.vm.v_page_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe ps = selon df_num("hw.pagesize") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe libre = selon df_num("vm.stats.vm.v_free_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe inact = selon df_num("vm.stats.vm.v_inactive_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe cache = selon df_num("vm.stats.vm.v_cache_count") { Présent(v) -> v, _ -> rendre "unknown" }
+    si ps == 0 ou total == 0 ou total > 0xffffffffffffffff / ps { rendre "unknown" }
+    var used = total
+    pour n dans [libre, inact, cache] { used = si n >= used { 0 } sinon { used - n } }
+    df_mem_pair(used * ps, total * ps)
+}
+
+fonc plat_swap() : Chaîne {
+    ((( DragonFly vm.swap_size et vm.swap_free sont en pages, pas en octets. )))
+    fixe total = selon df_num("vm.swap_size") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe libre = selon df_num("vm.swap_free") { Présent(v) -> v, _ -> rendre "unknown" }
+    fixe ps = selon df_num("hw.pagesize") { Présent(v) -> v, _ -> rendre "unknown" }
+    si ps == 0 ou libre > total ou total > 0xffffffffffffffff / ps { rendre "unknown" }
+    df_mem_pair((total-libre)*ps, total*ps)
+}
+
+fonc plat_paquets() : Chaîne {
+    ((( Ne jamais déclencher le bootstrap de pkg via /usr/sbin/pkg.
+        Query locale et constante, sans option de réseau ni interpolation. )))
+    si non existe("/usr/local/sbin/pkg") ou non existe("/var/db/pkg/local.sqlite") { rendre "unknown" }
+    fixe r = exécuter_commande("/usr/local/sbin/pkg query -a '%n' 2>/dev/null") attraper _ { rendre "unknown" }
+    si r.code != 0 { rendre "unknown" }
+    var n: n64 = 0
+    pour l dans lignes(r.sortie) { si non l.est_vide() { n += 1 } }
+    var s = décimal(n); s.pousser(" (pkg)"); s
+}
+
+fonc plat_batterie() : Chaîne {
+    fixe n = selon df_i32("hw.acpi.battery.units") { Présent(v) -> v, _ -> rendre "" }
+    fixe life = selon df_i32("hw.acpi.battery.life") { Présent(v) -> v, _ -> rendre "" }
+    fixe state = selon df_i32("hw.acpi.battery.state") { Présent(v) -> v, _ -> rendre "" }
+    si n <= 0 ou life < 0 ou life > 100 ou state < 0 ou state == 7 { rendre "" }
+    var s = "%{"; s.pousser(décimal(life comme n64)); s.pousser("} (")
+    s.pousser(si (state & 2) != 0 { "Charging" } sinon si (state & 1) != 0 { "Discharging" } sinon si life == 100 { "AC, Full" } sinon { "AC" })
+    fixe mins = selon df_i32("hw.acpi.battery.time") { Présent(v) -> v, _ -> -1 }
+    si mins > 0 et mins < 6000 {
+        s.pousser(", ")
+        si mins >= 60 { s.pousser(décimal((mins / 60) comme n64)); s.pousser("h ") }
+        s.pousser(décimal((mins % 60) comme n64)); s.pousser("m")
+    }
+    s.pousser(")"); s
+}
+
+fonc df_ptr64(p: Adresse, off: n64) : n64 { non_sûr { (p.décaler_octets(off) comme Ptr[n64]).lire() } }
+fonc df_ptr32(p: Adresse, off: n64) : n32 { non_sûr { (p.décaler_octets(off) comme Ptr[n32]).lire() } }
+fonc df_ptr16(p: Adresse, off: n64) : n16 { non_sûr { (p.décaler_octets(off) comme Ptr[n16]).lire() } }
+
+fonc df_champ(p: Adresse, off: n64, limite: n64) : Chaîne {
+    var s = Chaîne.nouvelle()
+    pour i dans 0..limite {
+        fixe b = non_sûr { (p.décaler_octets(off+i) comme Ptr[n8]).lire() }
+        si b == 0 { rompre }
+        s.pousser_octet(b)
+    }
+    imprimable(s)
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    var buf = Adresse.nulle()
+    fixe n = non_sûr { df_getmntinfo(PtrMut.depuis(mut buf), 2) }
+    si n <= 0 ou buf.est_nulle() { rendre out }
+    var vus: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..(n comme n64) {
+        si out.longueur() >= 32 { rompre }
+        fixe p = non_sûr { buf.décaler_octets(i * 320) }
+        fixe fs = df_champ(p, 104, 16)
+        fixe mp = df_champ(p, 120, 80)
+        si mp.est_vide() ou df_pseudo(fs) ou (non tous et mp != "/") { continuer }
+        fixe id = df_ptr64(p, 64)
+        var dup = ❌
+        pour v dans vus { si id != 0 et v == id { dup = ✅; rompre } }
+        si dup { continuer }
+        fixe bs_signed = df_ptr64(p, 8) comme e64
+        fixe blocks_signed = df_ptr64(p, 24) comme e64
+        si bs_signed <= 0 ou blocks_signed <= 0 { continuer }
+        fixe bs = bs_signed comme n64
+        fixe blocks = blocks_signed comme n64
+        fixe avail_raw = df_ptr64(p, 40) comme e64
+        si blocks > 0xffffffffffffffff / bs { continuer }
+        fixe total = blocks * bs
+        fixe avail = si avail_raw <= 0 { 0 } sinon si (avail_raw comme n64) >= blocks { total } sinon { (avail_raw comme n64) * bs }
+        fixe used = total - avail
+        var s = formater_capacite(used)
+        s.pousser(" / "); s.pousser(formater_capacite(total)); s.pousser(" (%{")
+        s.pousser(décimal(((used comme f64 / total comme f64) * 100.0) comme n64)); s.pousser("})")
+        si afficher_fs { s.pousser(" - "); s.pousser(fs) }
+        vus.pousser(id); out.pousser(DisqueEntree(montage: mp, valeur: s))
+    }
+    out
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe log = selon df_num("hw.ncpu") { Présent(v) -> v, _ -> 0 }
+    fixe freq = selon df_i32("hw.clockrate") { Présent(v) -> si v > 0 { (v comme n64)*1000000 } sinon { 0 }, _ -> 0 }
+    var paires: Liste[n64] = Liste.nouvelle()
+    var complet = log > 0 et log <= 1024
+    si complet {
+        pour i dans 0..log {
+            var base = "hw.cpu_topology.cpu"; base.pousser(décimal(i))
+            var p = base.cloner(); p.pousser(".physical_id")
+            var c = base.cloner(); c.pousser(".core_id")
+            fixe chip = selon df_i32(p) { Présent(v) -> v, _ -> -1 }
+            fixe coeur = selon df_i32(c) { Présent(v) -> v, _ -> -1 }
+            si chip < 0 ou coeur < 0 { complet = ❌; rompre }
+            fixe id = ((chip comme n64) << 32) | (coeur comme n64)
+            var deja = ❌
+            pour x dans paires { si x == id { deja = ✅; rompre } }
+            si non deja { paires.pousser(id) }
+        }
+    }
+    fixe phys = si complet { paires.longueur() } sinon { 0 }
+    CpuCacheInfo(physiques: phys, logiques: log, l1d: 0, l1i: 0, l2: 0, l3: 0, freq_hz: freq, famille: 0, modele: 0, flags: "")
+}
+
+fonc df_dmesg_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe txt = lire_fichier_limité("/var/run/dmesg.boot", 4194304) attraper _ { rendre out }
+    pour l dans lignes(txt) {
+        fixe nom = df_dmesg_gpu(l)
+        si nom.est_vide() { continuer }
+        var dup = ❌
+        pour g dans out { si nom == g { dup = ✅; rompre } }
+        si non dup { out.pousser(nom) }
+        si out.longueur() >= 16 { rompre }
+    }
+    out
+}
+
+fonc plat_gpu() : Chaîne {
+    fixe g = plat_gpus()
+    si g.est_vide() { rendre "unknown" }
+    g[0].cloner()
+}
+
+
+
+fonc df_pci_nom(vid: n16, did: n16) : Chaîne {
+    fixe v = df_hex4(vid)
+    fixe d = df_hex4(did)
+    fixe chemins: [Chaîne; 5] = ["/usr/local/share/pciids/pci.ids", "/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids", "/usr/share/misc/pci_vendors"]
+    pour p dans chemins {
+        fixe t = lire_fichier_limité(p, 8388608) attraper _ { continuer }
+        var dans_vendor = ❌
+        var vendor = ""
+        pour l dans lignes(t) {
+            si l.est_vide() ou commence_par(l, "#") { continuer }
+            si l.octet(0) != 9 {
+                si dans_vendor { rompre }
+                si l.longueur() > 5 et l.tranche(0, 4) == v { dans_vendor = ✅; vendor = rogner(l.tranche(5, l.longueur())) }
+            } sinon si dans_vendor et l.longueur() > 6 et l.octet(1) != 9 et l.tranche(1, 5) == d {
+                fixe nom = rogner(l.tranche(6, l.longueur()))
+                si non vendor.est_vide() et non commence_par(minuscules_ascii(nom), minuscules_ascii(vendor)) {
+                    vendor.pousser(" "); vendor.pousser(nom); rendre imprimable(vendor)
+                }
+                rendre imprimable(nom)
+            }
+        }
+    }
+    var nom = selon vid {
+        0x10de -> "NVIDIA Graphics"
+        0x1002 -> "AMD Graphics"
+        0x8086 -> "Intel Graphics"
+        0x1234 -> "QEMU Graphics"
+        0x15ad -> "VMware Graphics"
+        0x1af4 -> "Virtio Graphics"
+        _ -> "PCI Graphics"
+    }
+    nom.pousser(" ("); nom.pousser(v); nom.pousser(":"); nom.pousser(d); nom.pousser(")")
+    nom
+}
+
+fonc df_gpu_pci() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe dev = "/dev/pci".vers_cstr()
+    fixe fd = non_sûr { df_open(dev.comme_ptr(), 0x00020000) }
+    si fd < 0 { rendre out }
+    ((( DragonFly sys/sys/pciio.h : pci_conf_io 48, pci_conf 48 ; PCIOCGETCONF _IOWR('p',5,...). )))
+    var matches: [n64; 384] = [0; 384]
+    var io: [n64; 6] = [0; 6]
+    pour essai dans 0..256 {
+        io[2] = 3072
+        io[3] = non_sûr { matches.comme_ptr_mut().comme_adresse() comme n64 }
+        si non_sûr { df_ioctl(fd, 0xc0307005, io.comme_ptr_mut().comme_adresse()) } != 0 { rompre }
+        fixe n = io[2] >> 32
+        si n > 64 { rompre }
+        pour j dans 0..n {
+            fixe e = non_sûr { matches.comme_ptr().comme_adresse().décaler_octets(j * 48) }
+            fixe classe = non_sûr { (e.décaler_octets(18) comme Ptr[n8]).lire() }
+            si classe != 3 { continuer }
+            out.pousser(df_pci_nom(df_ptr16(e, 14), df_ptr16(e, 16)))
+            si out.longueur() >= 16 { rompre }
+        }
+        si out.longueur() >= 16 ou (io[5] & 0xffffffff) != 2 ou n == 0 { rompre }
+    }
+    fixe _ = non_sûr { df_close(fd) }
+    out
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    fixe gs = df_gpu_pci()
+    si non gs.est_vide() { rendre gs }
+    df_dmesg_gpus()
+}
+
+((( DRM/KMS : mode actif du premier CRTC, pas un mode préféré inactif. )))
+fonc df_drm_mode(fd: e32) : Chaîne {
+    var res: [n64; 8] = [0; 8]
+    si non_sûr { df_ioctl(fd, 0xc04064a0, res.comme_ptr_mut().comme_adresse()) } != 0 { rendre "" }
+    fixe n = res[4] >> 32
+    si n == 0 ou n > 64 { rendre "" }
+    var ids: [n32; 64] = [0; 64]
+    res[1] = non_sûr { ids.comme_ptr_mut().comme_adresse() comme n64 }
+    res[4] = n << 32
+    res[5] = 0
+    si non_sûr { df_ioctl(fd, 0xc04064a0, res.comme_ptr_mut().comme_adresse()) } != 0 { rendre "" }
+    fixe lus = res[4] >> 32
+    si lus > n { rendre "" }
+    pour i dans 0..lus {
+        ((( drm_mode_crtc : 104 octets, mode_valid +32, mode +36. )))
+        var c: [n64; 13] = [0; 13]
+        c[1] = (ids[i] comme n64) << 32
+        si non_sûr { df_ioctl(fd, 0xc06864a1, c.comme_ptr_mut().comme_adresse()) } != 0 { continuer }
+        fixe p = non_sûr { c.comme_ptr().comme_adresse() }
+        si df_ptr32(p, 32) == 0 { continuer }
+        fixe w = df_ptr16(p, 40) comme n64
+        fixe h = df_ptr16(p, 50) comme n64
+        fixe hz = df_ptr32(p, 60) comme n64
+        si w == 0 ou h == 0 { continuer }
+        var s = décimal(w); s.pousser("x"); s.pousser(décimal(h))
+        si hz > 0 { s.pousser("@"); s.pousser(décimal(hz)); s.pousser("Hz") }
+        rendre s
+    }
+    ""
+}
+
+fonc plat_affichage() : Chaîne {
+    pour i dans 0..8 {
+        var path = "/dev/dri/card"; path.pousser(décimal(i))
+        fixe p = path.vers_cstr()
+        fixe fd = non_sûr { df_open(p.comme_ptr(), 0x00020000) }
+        si fd < 0 { continuer }
+        fixe s = df_drm_mode(fd)
+        fixe _ = non_sûr { df_close(fd) }
+        si non s.est_vide() { rendre s }
+    }
+    ""
+}
+
+@sans_évasion
+fonc plat_cpu_nom() : Chaîne {
+    fixe cpu = df_str("hw.model", ❌)
+    si cpu.est_vide() { "unknown" } sinon { cpu.cloner() }
+}
+
+((( Les variables d’environnement POSIX sont traitées dans detect.clr. )))
+fonc plat_shell_nom() : Chaîne { "" }
+fonc plat_locale_nom() : Chaîne { "" }

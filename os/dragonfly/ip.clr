@@ -1,0 +1,2 @@
+const DET_IP_AF_INET_OFF: n64 = 1
+importer "../ip_posix.clr"

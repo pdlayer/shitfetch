@@ -1,0 +1,40 @@
+importer "../../ansi.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+fonc df_host_propre(s: Chaîne) : bool {
+    fixe t = minuscules_ascii(s)
+    non t.est_vide() et t != "to be filled by o.e.m." et t != "system product name" et t != "default string" et t != "not specified" et t != "none"
+}
+
+fonc df_mem_pair(used0: n64, total: n64) : Chaîne {
+    si total == 0 { rendre "0 MiB / 0 MiB (%{0})" }
+    fixe used = si used0 > total { total } sinon { used0 }
+    var s = décimal(used / 1048576)
+    s.pousser(" MiB / "); s.pousser(décimal(total / 1048576)); s.pousser(" MiB (%{")
+    s.pousser(décimal(((used comme f64 / total comme f64) * 100.0) comme n64)); s.pousser("})")
+    s
+}
+
+fonc df_pseudo(fs: Chaîne) : bool {
+    fs == "devfs" ou fs == "fdescfs" ou fs == "procfs" ou fs == "linprocfs" ou fs == "linsysfs" ou fs == "tmpfs" ou fs == "kernfs" ou fs == "ptyfs" ou fs == "nullfs" ou fs == "autofs" ou fs == "mfs" ou fs == "unionfs" ou fs == "puffs" ou fs == "devtmpfs" ou fs == "proc"
+}
+
+fonc df_dmesg_gpu(l: Chaîne) : Chaîne {
+    fixe t = rogner(l)
+    si non commence_par(t, "vgapci") { rendre "" }
+    fixe debut = selon trouver(t, "<") { Présent(v) -> v + 1, _ -> rendre "" }
+    fixe suite = t.tranche(debut, t.longueur())
+    fixe fin = selon trouver(suite, ">") { Présent(v) -> v, _ -> rendre "" }
+    imprimable(rogner(suite.tranche(0, fin)))
+}
+
+fonc df_hex4(n: n16) : Chaîne {
+    var s = Chaîne.nouvelle()
+    fixe table = "0123456789abcdef"
+    pour i dans 0..4 {
+        fixe nib = ((n comme n64) >> ((3-i)*4)) & 15
+        s.pousser_octet(table.octet(nib))
+    }
+    s
+}

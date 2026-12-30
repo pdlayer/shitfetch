@@ -1,0 +1,14 @@
+importer "parse.clr"
+
+fonc principal() : e64 {
+    si df_dmesg_gpu("vgapci0: <VGA-compatible display> port 0x3000") != "VGA-compatible display" { rendre 1 }
+    si non df_dmesg_gpu("cpu0: AMD Ryzen").est_vide() { rendre 2 }
+    si df_host_propre("To Be Filled By O.E.M.") { rendre 3 }
+    si non df_host_propre("ThinkPad") { rendre 4 }
+    si non df_pseudo("devfs") ou df_pseudo("ufs") { rendre 5 }
+    si df_hex4(0xa) != "000a" ou df_hex4(0xabcd) != "abcd" { rendre 6 }
+    si df_mem_pair(1048576, 2097152) != "1 MiB / 2 MiB (%{50})" { rendre 7 }
+    si df_mem_pair(1048576, 0) != "0 MiB / 0 MiB (%{0})" { rendre 8 }
+    si df_pseudo("hammer2") { rendre 9 }
+    0
+}

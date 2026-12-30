@@ -1,0 +1,9 @@
+importer "detect.clr"
+
+fonc principal() : e64 {
+    si plat_os_id().est_vide() ou plat_os_joli().est_vide() { rendre 9 }
+    si plat_memoire() == "unknown" { rendre 10 }
+    fixe d = plat_disques(❌, ✅)
+    si d.est_vide() ou d[0].montage != "/" { rendre 11 }
+    0
+}
