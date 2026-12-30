@@ -4,85 +4,98 @@ DATADIR ?= $(PREFIX)/share
 MANDIR ?= $(DATADIR)/man
 DESTDIR ?=
 
-ZIG ?= zig
-OPTIMIZE ?= ReleaseSafe
-ZIG_FLAGS ?=
-ZIG_ENV ?=
-
-# Fall back to Zig's bundled musl when native libc detection fails (e.g. without GCC's crtbeginS.o).
-ifeq ($(filter clean uninstall,$(MAKECMDGOALS)),)
-ifeq ($(shell uname -s),Linux)
-ifneq ($(shell $(ZIG) libc >/dev/null 2>&1 && echo ok),ok)
-ZIG_FLAGS += -Dtarget=$(shell uname -m)-linux-musl
-endif
-endif
-endif
+CLAIR ?= $(shell command -v clair 2>/dev/null || echo /Users/pdlayer/.gemini/antigravity/scratch/clair/clair)
+CLAIR_STD ?= /Users/pdlayer/.gemini/antigravity/scratch/clair/std
 
 TARGET_NAME := shitfetch
-ZIG_OUT := zig-out/bin/$(TARGET_NAME)
-SHITFETCH_VERSION := 2.0.0
-DEB_RELEASE ?= 1
-DEB_VERSION ?= $(SHITFETCH_VERSION)-$(DEB_RELEASE)
-DEB_ARCH ?= $(shell dpkg --print-architecture 2>/dev/null || uname -m)
-DEB_ROOT := build/deb/$(TARGET_NAME)
-DEB := $(TARGET_NAME)_$(DEB_VERSION)_$(DEB_ARCH).deb
+LINUX_NAME := shitfetch-linux
 MAN1 := shitfetch.1
 MAN5 := shitfetch.5
 MAN7 := shitfetch.7
 
-.PHONY: all build test check clean deb install uninstall
+.PHONY: all build linux check test install uninstall clean
 
 all: build
 
 build:
-	$(ZIG_ENV) $(ZIG) build -Doptimize=$(OPTIMIZE) -Dascii-dir="$(PREFIX)/share/shitfetch/ascii" $(ZIG_FLAGS)
+	rm -f $(TARGET_NAME)
+	$(CLAIR) compiler principal.clr --std "$(CLAIR_STD)" -o $(TARGET_NAME)
 
-test:
-	$(ZIG_ENV) $(ZIG) build test -Doptimize=$(OPTIMIZE) $(ZIG_FLAGS)
+linux:
+	$(CLAIR) compiler principal.clr --std "$(CLAIR_STD)" -o $(LINUX_NAME) --cible x86_64-linux
 
 check:
-	$(ZIG_ENV) $(ZIG) build check $(ZIG_FLAGS)
+	$(CLAIR) vérifier principal.clr --std "$(CLAIR_STD)"
 
-clean:
-	rm -rf zig-out .zig-cache build
-
-deb: build
-	rm -rf $(DEB_ROOT)
-	install -d $(DEB_ROOT)/DEBIAN
-	install -d $(DEB_ROOT)/usr/bin
-	install -d $(DEB_ROOT)/usr/share/man/man1
-	install -d $(DEB_ROOT)/usr/share/man/man5
-	install -d $(DEB_ROOT)/usr/share/man/man7
-	install -d $(DEB_ROOT)/usr/share/bash-completion/completions
-	install -d $(DEB_ROOT)/usr/share/fish/vendor_completions.d
-	install -d $(DEB_ROOT)/usr/share/zsh/site-functions
-	install -d $(DEB_ROOT)/usr/share/licenses/$(TARGET_NAME)
-	install -m 755 $(ZIG_OUT) $(DEB_ROOT)/usr/bin/$(TARGET_NAME)
-	gzip -cn $(MAN1) > $(DEB_ROOT)/usr/share/man/man1/$(MAN1).gz
-	gzip -cn $(MAN5) > $(DEB_ROOT)/usr/share/man/man5/$(MAN5).gz
-	gzip -cn $(MAN7) > $(DEB_ROOT)/usr/share/man/man7/$(MAN7).gz
-	install -m 644 shitfetch.bash $(DEB_ROOT)/usr/share/bash-completion/completions/$(TARGET_NAME)
-	install -m 644 shitfetch.fish $(DEB_ROOT)/usr/share/fish/vendor_completions.d/$(TARGET_NAME).fish
-	install -m 644 shitfetch.zsh $(DEB_ROOT)/usr/share/zsh/site-functions/_$(TARGET_NAME)
-	install -m 644 LICENSE $(DEB_ROOT)/usr/share/licenses/$(TARGET_NAME)/LICENSE
-	printf '%s\n' \
-		'Package: $(TARGET_NAME)' \
-		'Version: $(DEB_VERSION)' \
-		'Section: utils' \
-		'Priority: optional' \
-		'Architecture: $(DEB_ARCH)' \
-		'Maintainer: pdlayer' \
-		'Depends: libc6' \
-		'Description: minimal linux fetch' \
-		> $(DEB_ROOT)/DEBIAN/control
-	dpkg-deb --build --root-owner-group $(DEB_ROOT) $(DEB)
+test: linux
+	rm -f build/shitfetch_mem
+	mkdir -p build
+	$(CLAIR) compiler principal.clr --std "$(CLAIR_STD)" -o build/shitfetch_mem --vérifier-mémoire
+	./build/shitfetch_mem --no-color --no-config > build/t_default.txt
+	grep -Fq "OS:" build/t_default.txt
+	grep -Fq "CPU:" build/t_default.txt
+	grep -Fq "GPU:" build/t_default.txt
+	grep -Fq "Display:" build/t_default.txt
+	grep -Fq "Memory:" build/t_default.txt
+	./build/shitfetch_mem -t mini --no-color --no-config > build/t_mini.txt
+	grep -Fq "Kernel:" build/t_mini.txt
+	./build/shitfetch_mem --modules os,kernel,cpu,local-ip --no-color --no-config > build/t_mods.txt
+	grep -Fq "OS:" build/t_mods.txt
+	grep -Fq "CPU:" build/t_mods.txt
+	./build/shitfetch_mem -l clair --no-color --no-config > build/t_clair.txt
+	grep -Fq "/ /    / /" build/t_clair.txt
+	./build/shitfetch_mem -l void --no-color --no-config > build/t_void.txt
+	test -s build/t_void.txt
+	./build/shitfetch_mem -l none --no-color --no-config > build/t_none.txt
+	./build/shitfetch_mem --uwu --perf --no-color --no-config > build/t_uwu.txt
+	grep -Fq "ms)" build/t_uwu.txt
+	./build/shitfetch_mem --cpu --no-color --no-config > build/t_cpu.txt
+	grep -Fq "Microarch:" build/t_cpu.txt
+	grep -Fq "ISA:" build/t_cpu.txt
+	./build/shitfetch_mem --gpu --no-color --no-config > build/t_gpu.txt
+	grep -Fq "Vendor:" build/t_gpu.txt
+	printf '// test\n{"color": false, "uwu": true, "logo": "arch", "disk": {"all": true, "showFs": true}, "modules": [{"type": "custom", "text": "Hi {user} on {osid}"}, {"type": "module", "module": "cpu", "key": "Processor",},]}\n' > build/t_cfg.jsonc
+	./build/shitfetch_mem -c build/t_cfg.jsonc > build/t_cfg.txt
+	grep -Fq "Processor:" build/t_cfg.txt
+	grep -Fq "Hi " build/t_cfg.txt
+	./build/shitfetch_mem -g . --no-color --no-config > build/t_git.txt
+	grep -Fq "Branch: main" build/t_git.txt
+	grep -Fq "Created:" build/t_git.txt
+	grep -Fq "Activity:" build/t_git.txt
+	grep -Fq "License: BSD-3-Clause-Clear" build/t_git.txt
+	./build/shitfetch_mem --qr=CLAIR --no-color --no-config > build/t_qr.txt
+	grep -Fq "OS:" build/t_qr.txt
+	./build/shitfetch_mem --fire --frames 2 > build/t_fire.txt
+	grep -Fq "38;2;" build/t_fire.txt
+	./build/shitfetch_mem --spin=xy --spin-shade=braille --spin-frames 2 > build/t_spin_br.txt
+	test -s build/t_spin_br.txt
+	./build/shitfetch_mem --spin --spin-shade=blocks --spin-frames 2 > build/t_spin_bl.txt
+	test -s build/t_spin_bl.txt
+	printf 'newmtl sky\nKd 0.22 0.74 0.97\n' > build/t_tetra.mtl
+	printf 'mtllib t_tetra.mtl\nusemtl sky\nv 0 1 0\nv -1 -1 -1\nv 1 -1 -1\nv 0 -1 1\nf 1 2 3\nf 1 3 4\nf 1 4 2\nf 2 3 4\n' > build/t_tetra.obj
+	./build/shitfetch_mem --obj build/t_tetra.obj --color --no-config > build/t_obj_static.txt
+	grep -Fq "38;2;" build/t_obj_static.txt
+	./build/shitfetch_mem --spin --obj build/t_tetra.obj --spin-frames 2 > build/t_obj_spin.txt
+	test -s build/t_obj_spin.txt
+	./build/shitfetch_mem --color --no-config --save build/card.png
+	python3 -c 'import struct; d=open("build/card.png","rb").read(); assert d[:8]==b"\x89PNG\r\n\x1a\n" and d[12:16]==b"IHDR"; w,h=struct.unpack(">II",d[16:24]); assert w>200 and h>100, (w,h)'
+	./build/shitfetch_mem --image build/card.png --image-protocol halfblock --color --no-config > build/t_img_hb.txt
+	grep -Fq "38;2;" build/t_img_hb.txt
+	./build/shitfetch_mem --image build/card.png --image-protocol kitty --no-config > build/t_img_kitty.txt
+	grep -Fq "_Ga=T,f=100" build/t_img_kitty.txt
+	LC_ALL=C grep -aFq '/proc/cpuinfo' $(LINUX_NAME)
+	LC_ALL=C grep -aFq 'libz.so.1' $(LINUX_NAME)
+	LC_ALL=C grep -aFq 'libm.so.6' $(LINUX_NAME)
+	! LC_ALL=C grep -aFq 'sysctlbyname' $(LINUX_NAME)
+	! LC_ALL=C grep -aFq 'IOKit.framework' $(LINUX_NAME)
+	@echo "All full shitfetch Clair tests passed."
 
 install: build
 	install -d $(DESTDIR)$(BINDIR)
 	install -d $(DESTDIR)$(MANDIR)/man1
 	install -d $(DESTDIR)$(MANDIR)/man5
 	install -d $(DESTDIR)$(MANDIR)/man7
-	install -m 755 $(ZIG_OUT) $(DESTDIR)$(BINDIR)/$(TARGET_NAME)
+	install -m 755 $(TARGET_NAME) $(DESTDIR)$(BINDIR)/$(TARGET_NAME)
 	install -m 644 $(MAN1) $(DESTDIR)$(MANDIR)/man1/shitfetch.1
 	install -m 644 $(MAN5) $(DESTDIR)$(MANDIR)/man5/shitfetch.5
 	install -m 644 $(MAN7) $(DESTDIR)$(MANDIR)/man7/shitfetch.7
@@ -92,3 +105,6 @@ uninstall:
 	rm -f $(DESTDIR)$(MANDIR)/man1/shitfetch.1
 	rm -f $(DESTDIR)$(MANDIR)/man5/shitfetch.5
 	rm -f $(DESTDIR)$(MANDIR)/man7/shitfetch.7
+
+clean:
+	rm -rf $(TARGET_NAME) $(LINUX_NAME) build/ widget/build/

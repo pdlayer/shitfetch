@@ -1,0 +1,237 @@
+((( Modes matériels approfondis : --cpu (microarchitecture, ISA, caches) et --gpu (IOKit/PCI). )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "logo.clr"
+importer "render.clr"
+importer "detect.clr"
+importer "std/materiel.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+@sans_évasion
+fonc hw_detecter_vendeur(texte: Chaîne) : Chaîne {
+    fixe t = minuscules_ascii(texte)
+    si contient(t, "nvidia") ou contient(t, "nvaccel") ou contient(t, "geforce") ou contient(t, "rtx") ou contient(t, "gtx") { rendre "nvidia" }
+    si contient(t, "amd") ou contient(t, "ryzen") ou contient(t, "radeon") ou contient(t, "epyc") ou contient(t, "threadripper") { rendre "amd" }
+    si contient(t, "intel") ou contient(t, "core(") ou contient(t, "xeon") ou contient(t, "arc ") { rendre "intel" }
+    si contient(t, "apple") ou contient(t, "m1") ou contient(t, "m2") ou contient(t, "m3") ou contient(t, "m4") { rendre "apple" }
+    "unknown"
+}
+
+@sans_évasion
+fonc hw_label_vendeur(v: Chaîne) : Chaîne {
+    si v == "nvidia" { rendre "NVIDIA" }
+    si v == "amd" { rendre "AMD" }
+    si v == "intel" { rendre "Intel" }
+    si v == "apple" { rendre "Apple" }
+    "Unknown"
+}
+
+@sans_évasion
+fonc hw_microarch(vendeur: Chaîne, nom: Chaîne, fam: n64, mod_n: n64) : Chaîne {
+    si vendeur == "amd" {
+        si fam == 0x17 {
+            si mod_n == 0x01 ou mod_n == 0x11 ou mod_n == 0x18 ou mod_n == 0x20 { rendre "Zen (14 nm)" }
+            si mod_n == 0x08 { rendre "Zen+ (12 nm)" }
+            si mod_n == 0x31 ou mod_n == 0x47 ou mod_n == 0x60 ou mod_n == 0x68 ou mod_n == 0x71 ou mod_n == 0x90 ou mod_n == 0x98 { rendre "Zen 2 (7 nm)" }
+            rendre "Zen (Fam 17h)"
+        }
+        si fam == 0x19 {
+            si mod_n == 0x01 ou mod_n == 0x21 ou mod_n == 0x50 { rendre "Zen 3 (7 nm)" }
+            si mod_n == 0x40 ou mod_n == 0x44 { rendre "Zen 3+ (6 nm)" }
+            si mod_n == 0x11 ou mod_n == 0x18 ou mod_n == 0x61 ou mod_n == 0x74 ou mod_n == 0x78 ou mod_n == 0xa0 { rendre "Zen 4 (5 nm)" }
+            rendre "Zen 3/4 (Fam 19h)"
+        }
+        si fam == 0x1a { rendre "Zen 5 (4 nm)" }
+        si fam == 0x15 { rendre "Bulldozer/Excavator" }
+        rendre ""
+    }
+    si vendeur == "intel" et fam == 6 {
+        si mod_n == 0x4e ou mod_n == 0x5e { rendre "Skylake" }
+        si mod_n == 0x8e ou mod_n == 0x9e { rendre "Kaby/Coffee Lake" }
+        si mod_n == 0xa5 ou mod_n == 0xa6 { rendre "Comet Lake" }
+        si mod_n == 0x7e { rendre "Ice Lake" }
+        si mod_n == 0x8c ou mod_n == 0x8d { rendre "Tiger Lake" }
+        si mod_n == 0xa7 { rendre "Rocket Lake" }
+        si mod_n == 0x97 ou mod_n == 0x9a ou mod_n == 0xbf { rendre "Alder Lake" }
+        si mod_n == 0xb7 ou mod_n == 0xba { rendre "Raptor Lake" }
+        si mod_n == 0xaa ou mod_n == 0xac { rendre "Meteor Lake" }
+        si mod_n == 0xc5 ou mod_n == 0xc6 { rendre "Arrow Lake" }
+        si mod_n == 0xbd { rendre "Lunar Lake" }
+        rendre ""
+    }
+    fixe t = minuscules_ascii(nom)
+    si contient(t, "m6") { rendre "Apple M6 (2 nm)" }
+    si contient(t, "m5") { rendre "Apple M5 (3 nm)" }
+    si contient(t, "m4") { rendre "Apple M4 (3 nm)" }
+    si contient(t, "m3") { rendre "Apple M3 (3 nm)" }
+    si contient(t, "m2") { rendre "Apple M2 (5 nm)" }
+    si contient(t, "m1") { rendre "Apple M1 (5 nm)" }
+    ""
+}
+
+@sans_évasion
+fonc hw_extraire_isa(flags: Chaîne) : Chaîne {
+    si flags.est_vide() { rendre "" }
+    fixe f = minuscules_ascii(flags)
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    si contient(f, "sse4.2") ou contient(f, "sse4_2") { out.pousser("SSE4.2") }
+    si contient(f, "avx512") { out.pousser("AVX-512") }
+    si contient(f, "avx2") { out.pousser("AVX2") }
+    sinon si contient(f, "avx") { out.pousser("AVX") }
+    si contient(f, "fma") { out.pousser("FMA") }
+    si contient(f, "aes") { out.pousser("AES") }
+    si contient(f, "sha") { out.pousser("SHA") }
+    si out.est_vide() { rendre "" }
+    joindre(out, ", ")
+}
+
+@sans_évasion
+fonc hw_fmt_freq(hz: n64) : Chaîne {
+    si hz == 0 { rendre "" }
+    si hz >= 1000000000 {
+        fixe cent = (hz + 5000000) / 10000000
+        var s = décimal(cent / 100)
+        s.pousser(".")
+        fixe frac = cent % 100
+        si frac < 10 { s.pousser("0") }
+        s.pousser(décimal(frac))
+        s.pousser(" GHz")
+        rendre s
+    }
+    var s = décimal(hz / 1000000)
+    s.pousser(" MHz")
+    s
+}
+
+@sans_évasion
+fonc hw_gpu_spec(nom: Chaîne) : Chaîne {
+    fixe t = minuscules_ascii(nom)
+    si contient(t, "rtx 4090") { rendre "Ada Lovelace, 24 GiB GDDR6X" }
+    si contient(t, "rtx 4080") { rendre "Ada Lovelace, 16 GiB GDDR6X" }
+    si contient(t, "rtx 4070") { rendre "Ada Lovelace, 12 GiB GDDR6X" }
+    si contient(t, "rtx 4060") { rendre "Ada Lovelace, 8 GiB GDDR6" }
+    si contient(t, "rtx 3090") { rendre "Ampere, 24 GiB GDDR6X" }
+    si contient(t, "rtx 3080") { rendre "Ampere, 10/12 GiB GDDR6X" }
+    si contient(t, "rtx 3070") { rendre "Ampere, 8 GiB GDDR6" }
+    si contient(t, "rtx 3060") { rendre "Ampere, 12 GiB GDDR6" }
+    si contient(t, "rx 7900") { rendre "RDNA 3, 20/24 GiB GDDR6" }
+    si contient(t, "rx 7800") { rendre "RDNA 3, 16 GiB GDDR6" }
+    si contient(t, "rx 7600") { rendre "RDNA 3, 8 GiB GDDR6" }
+    si contient(t, "rx 6800") { rendre "RDNA 2, 16 GiB GDDR6" }
+    si contient(t, "rx 6600") { rendre "RDNA 2, 8 GiB GDDR6" }
+    si contient(t, "arc a770") { rendre "Alchemist (Xe-HPG), 16 GiB GDDR6" }
+    si contient(t, "arc a380") { rendre "Alchemist (Xe-HPG), 6 GiB GDDR6, 8 Xe-cores" }
+    si contient(t, "gtx 1080") { rendre "Pascal, 8 GiB GDDR5X" }
+    si contient(t, "gtx 1070") { rendre "Pascal, 8 GiB GDDR5" }
+    si contient(t, "gtx 1060") { rendre "Pascal, 6 GiB GDDR5" }
+    si contient(t, "gtx 1050") { rendre "Pascal, 2/4 GiB GDDR5" }
+    si contient(t, "gt 1030") { rendre "Pascal, 2 GiB GDDR5" }
+    ""
+}
+
+@sans_évasion
+fonc hw_clone_cfg(cfg: ConfigFetch, logo_nom: Chaîne) : ConfigFetch {
+    var c = cfg.cloner()
+    c.logo = logo_nom.cloner()
+    c
+}
+
+@sans_évasion
+fonc construire_hw_cpu_lignes(cfg: ConfigFetch, couleurs: bool) : Liste[Chaîne] {
+    fixe nom = selon processeur() { Présent(p) -> imprimable(p.cloner()), _ -> "unknown" }
+    fixe vendeur = hw_detecter_vendeur(nom)
+    fixe logo_id = si cfg.logo == "auto" {
+        si vendeur == "unknown" { "generic_cpu" } sinon { vendeur.cloner() }
+    } sinon {
+        cfg.logo.cloner()
+    }
+    fixe cfg_hw = hw_clone_cfg(cfg, logo_id.cloner())
+    fixe logo = resoudre_logo(cfg_hw, logo_id, ❌)
+    fixe lcol = logo.palette[0].cloner()
+    fixe info_c = plat_cpu_caches()
+
+    var lignes_info: Liste[Chaîne] = Liste.nouvelle()
+    lignes_info.pousser(rnd_cle_val("Vendor", hw_label_vendeur(vendeur), cfg_hw, lcol, couleurs, Aucun))
+    lignes_info.pousser(rnd_cle_val("Model", nom, cfg_hw, lcol, couleurs, Aucun))
+    fixe uarch = hw_microarch(vendeur, nom, info_c.famille, info_c.modele)
+    si non uarch.est_vide() {
+        lignes_info.pousser(rnd_cle_val("Microarch", uarch, cfg_hw, lcol, couleurs, Aucun))
+    }
+    lignes_info.pousser(rnd_cle_val("Arch", Sys.arch(), cfg_hw, lcol, couleurs, Aucun))
+    si info_c.physiques > 0 ou info_c.logiques > 0 {
+        var ct = décimal(si info_c.physiques > 0 { info_c.physiques } sinon { info_c.logiques })
+        ct.pousser(" cores")
+        si info_c.logiques > 0 { ct.pousser(" / "); ct.pousser(décimal(info_c.logiques)); ct.pousser(" threads") }
+        lignes_info.pousser(rnd_cle_val("Cores", ct, cfg_hw, lcol, couleurs, Aucun))
+    } sinon {
+        selon coeurs_cpu() {
+            Présent(n) -> { lignes_info.pousser(rnd_cle_val("Cores", décimal(n), cfg_hw, lcol, couleurs, Aucun)) }
+            _ -> {}
+        }
+    }
+    fixe freq = hw_fmt_freq(info_c.freq_hz)
+    si non freq.est_vide() { lignes_info.pousser(rnd_cle_val("Clock", freq, cfg_hw, lcol, couleurs, Aucun)) }
+    si info_c.l1d > 0 ou info_c.l1i > 0 {
+        var s = Chaîne.nouvelle()
+        si info_c.l1d > 0 { s.pousser(formater_octets_court(info_c.l1d)); s.pousser(" (data)") }
+        si info_c.l1i > 0 {
+            si non s.est_vide() { s.pousser(" + ") }
+            s.pousser(formater_octets_court(info_c.l1i)); s.pousser(" (instr)")
+        }
+        lignes_info.pousser(rnd_cle_val("L1 Cache", s, cfg_hw, lcol, couleurs, Aucun))
+    }
+    si info_c.l2 > 0 { lignes_info.pousser(rnd_cle_val("L2 Cache", formater_octets_court(info_c.l2), cfg_hw, lcol, couleurs, Aucun)) }
+    si info_c.l3 > 0 { lignes_info.pousser(rnd_cle_val("L3 Cache", formater_octets_court(info_c.l3), cfg_hw, lcol, couleurs, Aucun)) }
+    fixe isa = hw_extraire_isa(info_c.flags.cloner())
+    si non isa.est_vide() { lignes_info.pousser(rnd_cle_val("ISA", isa, cfg_hw, lcol, couleurs, Aucun)) }
+
+    rendre_fetch_lignes(logo, "CPU", Sys.arch(), lignes_info, cfg_hw, couleurs)
+}
+
+@sans_évasion
+fonc construire_hw_gpu_lignes(cfg: ConfigFetch, couleurs: bool) : Liste[Chaîne] {
+    fixe gs = plat_gpus()
+    fixe nom = si gs.est_vide() { "unknown" } sinon { gs[0].cloner() }
+    fixe vendeur = hw_detecter_vendeur(nom)
+    fixe logo_id = si cfg.logo == "auto" {
+        si vendeur == "unknown" { "generic_gpu" } sinon { vendeur.cloner() }
+    } sinon {
+        cfg.logo.cloner()
+    }
+    fixe cfg_hw = hw_clone_cfg(cfg, logo_id.cloner())
+    fixe logo = resoudre_logo(cfg_hw, logo_id, ❌)
+    fixe lcol = logo.palette[0].cloner()
+
+    var lignes_info: Liste[Chaîne] = Liste.nouvelle()
+    lignes_info.pousser(rnd_cle_val("Vendor", hw_label_vendeur(vendeur), cfg_hw, lcol, couleurs, Aucun))
+    si gs.longueur() > 1 {
+        pour i dans 0..gs.longueur() {
+            var k = "GPU "
+            k.pousser(décimal(i + 1))
+            lignes_info.pousser(rnd_cle_val(k, gs[i].cloner(), cfg_hw, lcol, couleurs, Aucun))
+        }
+    } sinon {
+        lignes_info.pousser(rnd_cle_val("Model", nom, cfg_hw, lcol, couleurs, Aucun))
+    }
+    fixe spec = hw_gpu_spec(nom)
+    si non spec.est_vide() { lignes_info.pousser(rnd_cle_val("Specs", spec, cfg_hw, lcol, couleurs, Aucun)) }
+    fixe disp = plat_affichage()
+    si non disp.est_vide() { lignes_info.pousser(rnd_cle_val("Display", disp, cfg_hw, lcol, couleurs, Aucun)) }
+    lignes_info.pousser(rnd_cle_val("OS", Sys.os(), cfg_hw, lcol, couleurs, Aucun))
+
+    rendre_fetch_lignes(logo, "GPU", Sys.os(), lignes_info, cfg_hw, couleurs)
+}
+
+@sans_évasion
+fonc afficher_hw_cpu(cfg: ConfigFetch, couleurs: bool) : e64 {
+    pour l dans construire_hw_cpu_lignes(cfg, couleurs) { afficher(l.cloner()) }
+    0
+}
+
+@sans_évasion
+fonc afficher_hw_gpu(cfg: ConfigFetch, couleurs: bool) : e64 {
+    pour l dans construire_hw_gpu_lignes(cfg, couleurs) { afficher(l.cloner()) }
+    0
+}

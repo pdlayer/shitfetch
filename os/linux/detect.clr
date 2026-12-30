@@ -1,0 +1,407 @@
+((( Détection native Linux : /etc/os-release, /proc, /sys, pci.ids, gestionnaires de paquets. )))
+
+importer "../../ansi.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/fichier.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/environnement.clr"
+importer "std/chemin.clr"
+importer "std/materiel.clr"
+
+const DET_CLOCK_MONO: e32 = 1
+const DET_AF_INET_OFF: n64 = 0
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+@sans_évasion
+fonc lx_retirer_guillemets(s: Chaîne) : Chaîne {
+    fixe t = rogner(s)
+    si t.longueur() >= 2 et ((t.octet(0) == 34 et t.octet(t.longueur() - 1) == 34) ou (t.octet(0) == 39 et t.octet(t.longueur() - 1) == 39)) {
+        rendre t.tranche(1, t.longueur() - 1)
+    }
+    t
+}
+
+@sans_évasion
+fonc lx_os_release_champ(cle: Chaîne) : ~Chaîne {
+    fixe txt = lire_fichier("/etc/os-release") attraper _ { rendre Aucun }
+    var pref = cle.cloner()
+    pref.pousser("=")
+    pour l dans lignes(txt) {
+        si commence_par(l, pref) {
+            fixe val = lx_retirer_guillemets(l.tranche(pref.longueur(), l.longueur()))
+            si non val.est_vide() { rendre Présent(val) }
+        }
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc plat_os_id() : Chaîne {
+    selon lx_os_release_champ("ID") {
+        Présent(id) -> { rendre minuscules_ascii(id.cloner()) }
+        _ -> {}
+    }
+    "linux"
+}
+
+@sans_évasion
+fonc plat_os_joli() : Chaîne {
+    selon lx_os_release_champ("PRETTY_NAME") {
+        Présent(p) -> { rendre p.cloner() }
+        _ -> {}
+    }
+    selon lx_os_release_champ("NAME") {
+        Présent(n) -> { rendre n.cloner() }
+        _ -> {}
+    }
+    "Linux"
+}
+
+@sans_évasion
+fonc plat_hote() : Chaîne {
+    fixe prod = rogner(lire_fichier("/sys/devices/virtual/dmi/id/product_name") attraper _ { "" })
+    si non prod.est_vide() et prod != "System Product Name" et prod != "To Be Filled By O.E.M." {
+        rendre prod
+    }
+    imprimable(systeme().hote)
+}
+
+@sans_évasion
+fonc plat_init() : Chaîne {
+    rogner(lire_fichier("/proc/1/comm") attraper _ { "" })
+}
+
+@sans_évasion
+fonc plat_dewm() : Chaîne {
+    fixe cur = environnement("XDG_CURRENT_DESKTOP", "")
+    si non cur.est_vide() { rendre imprimable(cur) }
+    fixe ses = environnement("DESKTOP_SESSION", "")
+    si non ses.est_vide() { rendre imprimable(ses) }
+    ""
+}
+
+@sans_évasion
+fonc lx_extraire_kib(ligne: Chaîne) : n64 {
+    selon trouver(ligne, ":") {
+        Présent(idx) -> {
+            fixe rest = rogner(ligne.tranche(idx + 1, ligne.longueur()))
+            fixe parts = découper(rest, 32)
+            si parts.longueur() > 0 {
+                selon naturel(parts[0]) {
+                    Présent(v) -> { rendre v }
+                    _ -> {}
+                }
+            }
+        }
+        _ -> {}
+    }
+    0
+}
+
+@sans_évasion
+fonc plat_memoire() : Chaîne {
+    fixe txt = lire_fichier("/proc/meminfo") attraper _ { rendre "unknown" }
+    var total_kib: n64 = 0
+    var avail_kib: n64 = 0
+    pour l dans lignes(txt) {
+        si commence_par(l, "MemTotal:") { total_kib = lx_extraire_kib(l) }
+        sinon si commence_par(l, "MemAvailable:") { avail_kib = lx_extraire_kib(l) }
+    }
+    si total_kib == 0 { rendre "unknown" }
+    fixe used_kib = si total_kib > avail_kib { total_kib - avail_kib } sinon { 0 }
+    fixe pct = (used_kib * 100) / total_kib
+    var out = décimal(used_kib / 1024)
+    out.pousser(" MiB / ")
+    out.pousser(décimal(total_kib / 1024))
+    out.pousser(" MiB (%{")
+    out.pousser(décimal(pct))
+    out.pousser("})")
+    out
+}
+
+@sans_évasion
+fonc plat_swap() : Chaîne {
+    fixe txt = lire_fichier("/proc/meminfo") attraper _ { rendre "0 MiB / 0 MiB (%{0})" }
+    var total_kib: n64 = 0
+    var free_kib: n64 = 0
+    pour l dans lignes(txt) {
+        si commence_par(l, "SwapTotal:") { total_kib = lx_extraire_kib(l) }
+        sinon si commence_par(l, "SwapFree:") { free_kib = lx_extraire_kib(l) }
+    }
+    si total_kib == 0 { rendre "0 MiB / 0 MiB (%{0})" }
+    fixe used_kib = si total_kib > free_kib { total_kib - free_kib } sinon { 0 }
+    fixe pct = (used_kib * 100) / total_kib
+    var out = décimal(used_kib / 1024)
+    out.pousser(" MiB / ")
+    out.pousser(décimal(total_kib / 1024))
+    out.pousser(" MiB (%{")
+    out.pousser(décimal(pct))
+    out.pousser("})")
+    out
+}
+
+@sans_évasion
+fonc lx_compter_dir(chemin: Chaîne) : n64 {
+    si non est_dossier(chemin) { rendre 0 }
+    fixe e = lister_dossier(chemin) attraper _ { rendre 0 }
+    e.longueur()
+}
+
+fonc plat_paquets() : Chaîne {
+    var parts: Liste[Chaîne] = Liste.nouvelle()
+    si est_dossier("/var/lib/pacman/local") {
+        fixe entrees = lister_dossier("/var/lib/pacman/local") attraper _ { Liste.nouvelle() }
+        var n: n64 = 0
+        pour e dans entrees { si e != "ALPM_DB_VERSION" { n += 1 } }
+        si n > 0 { var s = décimal(n); s.pousser(" (pacman)"); parts.pousser(s) }
+    }
+    si existe("/var/lib/dpkg/status") {
+        fixe txt = lire_fichier("/var/lib/dpkg/status") attraper _ { "" }
+        var n: n64 = 0
+        pour l dans lignes(txt) { si l == "Status: install ok installed" { n += 1 } }
+        si n > 0 { var s = décimal(n); s.pousser(" (dpkg)"); parts.pousser(s) }
+    }
+    si existe("/lib/apk/db/installed") {
+        fixe txt = lire_fichier("/lib/apk/db/installed") attraper _ { "" }
+        var n: n64 = 0
+        pour l dans lignes(txt) { si commence_par(l, "P:") { n += 1 } }
+        si n > 0 { var s = décimal(n); s.pousser(" (apk)"); parts.pousser(s) }
+    }
+    fixe xbps = lx_compter_dir("/var/db/xbps")
+    si xbps > 0 { var s = décimal(xbps); s.pousser(" (xbps)"); parts.pousser(s) }
+    fixe flat = lx_compter_dir("/var/lib/flatpak/app")
+    si flat > 0 { var s = décimal(flat); s.pousser(" (flatpak)"); parts.pousser(s) }
+    fixe snap = lx_compter_dir("/snap")
+    si snap > 0 { var s = décimal(snap); s.pousser(" (snap)"); parts.pousser(s) }
+    fixe nix = lx_compter_dir("/nix/store")
+    si nix > 0 { var s = décimal(nix); s.pousser(" (nix)"); parts.pousser(s) }
+    fixe home = environnement("HOME", "")
+    si non home.est_vide() {
+        fixe crates = joindre_chemin(home, ".cargo/.crates.toml")
+        si existe(crates) {
+            fixe txt = lire_fichier(crates) attraper _ { "" }
+            var nc: n64 = 0
+            pour l dans lignes(txt) { si commence_par(l, "\"") { nc += 1 } }
+            si nc > 0 { var s = décimal(nc); s.pousser(" (cargo)"); parts.pousser(s) }
+        }
+    }
+    si parts.est_vide() { rendre "" }
+    joindre(parts, ", ")
+}
+
+@sans_évasion
+fonc lx_strip_0x(s: Chaîne) : Chaîne {
+    fixe t = minuscules_ascii(rogner(s))
+    si commence_par(t, "0x") { rendre t.tranche(2, t.longueur()) }
+    t
+}
+
+@sans_évasion
+fonc lx_lookup_pci_ids(vendor_hex: Chaîne, dev_hex: Chaîne) : Chaîne {
+    si vendor_hex.longueur() < 4 ou dev_hex.longueur() < 4 { rendre "" }
+    fixe candidats: [Chaîne; 3] = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"]
+    fixe v4 = vendor_hex.tranche(0, 4)
+    fixe d4 = dev_hex.tranche(0, 4)
+    pour p dans candidats {
+        si non existe(p) { continuer }
+        fixe txt = lire_fichier(p) attraper _ { continuer }
+        var dans_v = ❌
+        pour l dans lignes(txt) {
+            si l.est_vide() ou commence_par(l, "#") { continuer }
+            si l.octet(0) != 9 {
+                si dans_v { rompre }
+                si l.longueur() >= 5 et l.tranche(0, 4) == v4 { dans_v = ✅ }
+                continuer
+            }
+            si dans_v et l.longueur() >= 6 et l.octet(1) != 9 et l.tranche(1, 5) == d4 {
+                rendre rogner(l.tranche(6, l.longueur()))
+            }
+        }
+    }
+    ""
+}
+
+@sans_évasion
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    si non est_dossier("/sys/class/drm") { rendre out }
+    fixe entrees = lister_dossier("/sys/class/drm") attraper _ { rendre out }
+    pour nom dans entrees {
+        si non commence_par(nom, "card") ou contient(nom, "-") { continuer }
+        fixe base = joindre_chemin("/sys/class/drm", nom)
+        fixe vpath = joindre_chemin(base, "device/vendor")
+        fixe dpath = joindre_chemin(base, "device/device")
+        si non existe(vpath) { continuer }
+        fixe vh = lx_strip_0x(lire_fichier(vpath) attraper _ { "" })
+        fixe dh = lx_strip_0x(lire_fichier(dpath) attraper _ { "" })
+        var vnom = ""
+        si vh == "10de" { vnom = "NVIDIA" }
+        sinon si vh == "1002" { vnom = "AMD" }
+        sinon si vh == "8086" { vnom = "Intel" }
+        sinon { continuer }
+        fixe dev_nom = lx_lookup_pci_ids(vh, dh)
+        var label = vnom.cloner()
+        label.pousser(" ")
+        si non dev_nom.est_vide() {
+            label.pousser(dev_nom)
+        } sinon {
+            label.pousser("Graphics")
+            si non dh.est_vide() { label.pousser(" (PCI 0x"); label.pousser(dh); label.pousser(")") }
+        }
+        out.pousser(label)
+    }
+    out
+}
+
+@sans_évasion
+fonc plat_gpu() : Chaîne {
+    fixe gs = plat_gpus()
+    si gs.est_vide() { rendre "" }
+    gs[0].cloner()
+}
+
+@sans_évasion
+fonc plat_affichage() : Chaîne {
+    si non est_dossier("/sys/class/drm") { rendre "" }
+    fixe entrees = lister_dossier("/sys/class/drm") attraper _ { rendre "" }
+    pour nom dans entrees {
+        si non commence_par(nom, "card") ou non contient(nom, "-") { continuer }
+        fixe base = joindre_chemin("/sys/class/drm", nom)
+        fixe st = rogner(lire_fichier(joindre_chemin(base, "status")) attraper _ { "" })
+        si st != "connected" { continuer }
+        fixe modes = lire_fichier(joindre_chemin(base, "modes")) attraper _ { "" }
+        fixe ls = lignes(modes)
+        si non ls.est_vide() {
+            fixe m = rogner(ls[0].cloner())
+            si non m.est_vide() { rendre m }
+        }
+    }
+    ""
+}
+
+@sans_évasion
+fonc plat_batterie() : Chaîne {
+    fixe cap_p = "/sys/class/power_supply/BAT0/capacity"
+    si non existe(cap_p) { rendre "" }
+    fixe cap = rogner(lire_fichier(cap_p) attraper _ { "" })
+    si cap.est_vide() { rendre "" }
+    fixe stat = rogner(lire_fichier("/sys/class/power_supply/BAT0/status") attraper _ { "" })
+    var out = "%{"
+    out.pousser(cap)
+    out.pousser("}")
+    si non stat.est_vide() { out.pousser(" ("); out.pousser(stat); out.pousser(")") }
+    out
+}
+
+@sans_évasion
+fonc lx_fs_reel(fs: Chaîne) : bool {
+    fs == "ext4" ou fs == "ext3" ou fs == "btrfs" ou fs == "xfs" ou fs == "zfs" ou fs == "f2fs" ou fs == "vfat" ou fs == "ntfs" ou fs == "exfat" ou fs == "apfs" ou fs == "fuseblk"
+}
+
+@sans_évasion
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    fixe txt = lire_fichier("/proc/mounts") attraper _ { rendre out }
+    var vus: Liste[Chaîne] = Liste.nouvelle()
+    pour l dans lignes(txt) {
+        fixe parts = découper(l, 32)
+        si parts.longueur() < 3 { continuer }
+        fixe dev = parts[0].cloner()
+        fixe mnt = parts[1].cloner()
+        fixe fs = parts[2].cloner()
+        si non lx_fs_reel(fs) { continuer }
+        si non tous et mnt != "/" { continuer }
+        var dup = ❌
+        pour v dans vus { si v == dev { dup = ✅; rompre } }
+        si dup { continuer }
+        selon disque(mnt) {
+            Présent(d) -> {
+                si d.total > 0 {
+                    fixe used = si d.total > d.disponible { d.total - d.disponible } sinon { 0 }
+                    fixe pct = (used * 100) / d.total
+                    var val = formater_capacite(used)
+                    val.pousser(" / ")
+                    val.pousser(formater_capacite(d.total))
+                    val.pousser(" (%{")
+                    val.pousser(décimal(pct))
+                    val.pousser("})")
+                    si afficher_fs { val.pousser(" - "); val.pousser(fs) }
+                    vus.pousser(dev)
+                    out.pousser(DisqueEntree(montage: mnt, valeur: val))
+                }
+            }
+            _ -> {}
+        }
+    }
+    out
+}
+
+@sans_évasion
+fonc lx_parse_cache_size(chemin: Chaîne) : n64 {
+    fixe raw = rogner(lire_fichier(chemin) attraper _ { "" })
+    si raw.est_vide() { rendre 0 }
+    fixe dernier = raw.octet(raw.longueur() - 1)
+    var mult: n64 = 1
+    var num_s = raw.cloner()
+    si dernier == 75 ou dernier == 107 { mult = 1024; num_s = raw.tranche(0, raw.longueur() - 1) }
+    sinon si dernier == 77 ou dernier == 109 { mult = 1048576; num_s = raw.tranche(0, raw.longueur() - 1) }
+    selon naturel(num_s) { Présent(v) -> { rendre v * mult }, _ -> { rendre 0 } }
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    var log: n64 = 0
+    var freq_hz: n64 = 0
+    var fam: n64 = 0
+    var mod_n: n64 = 0
+    var flags = ""
+    fixe cpu = lire_fichier("/proc/cpuinfo") attraper _ { "" }
+    pour l dans lignes(cpu) {
+        si commence_par(l, "processor") { log += 1 }
+        sinon si fam == 0 et commence_par(l, "cpu family") { fam = lx_extraire_kib(l) }
+        sinon si mod_n == 0 et commence_par(l, "model\t") { mod_n = lx_extraire_kib(l) }
+        sinon si flags.est_vide() et commence_par(l, "flags") {
+            selon trouver(l, ":") { Présent(i) -> { flags = rogner(l.tranche(i + 1, l.longueur())) }, _ -> {} }
+        } sinon si freq_hz == 0 et commence_par(l, "cpu MHz") {
+            selon trouver(l, ":") {
+                Présent(idx) -> {
+                    fixe p = découper(rogner(l.tranche(idx + 1, l.longueur())), 46)
+                    si p.longueur() > 0 { selon naturel(p[0]) { Présent(mhz) -> { freq_hz = mhz * 1000000 }, _ -> {} } }
+                }
+                _ -> {}
+            }
+        }
+    }
+    var l1d: n64 = 0; var l1i: n64 = 0; var l2: n64 = 0; var l3: n64 = 0
+    pour idx dans 0..4 {
+        var base = "/sys/devices/system/cpu/cpu0/cache/index"
+        base.pousser(décimal(idx))
+        si non est_dossier(base) { continuer }
+        fixe lvl = rogner(lire_fichier(joindre_chemin(base, "level")) attraper _ { "" })
+        fixe typ = rogner(lire_fichier(joindre_chemin(base, "type")) attraper _ { "" })
+        fixe sz = lx_parse_cache_size(joindre_chemin(base, "size"))
+        si lvl == "1" et typ == "Data" { l1d = sz }
+        sinon si lvl == "1" et typ == "Instruction" { l1i = sz }
+        sinon si lvl == "2" { l2 = sz }
+        sinon si lvl == "3" { l3 = sz }
+    }
+    CpuCacheInfo(physiques: log, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3, freq_hz: freq_hz, famille: fam, modele: mod_n, flags: flags)
+}

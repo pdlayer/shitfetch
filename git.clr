@@ -1,0 +1,682 @@
+((( Mode Git/dépôt complet en Clair pur : packfiles v2, 53w heatmap, .gitignore, deps, bar chart. )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "logo.clr"
+importer "lang_ascii.clr"
+importer "render.clr"
+importer "git_store.clr"
+importer "std/fichier.clr"
+importer "std/dossier.clr"
+importer "std/chemin.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/table.clr"
+importer "std/temps.clr"
+
+forme GitCommit {
+    auteur: Chaîne
+    sujet: Chaîne
+    ts: n64
+    parents: Liste[Chaîne]
+}
+
+forme GitStats {
+    fichiers: n64
+    taille_octets: n64
+    lignes_tot: n64
+    lignes_code: n64
+    lignes_comm: n64
+    lignes_vides: n64
+    langs: Table
+    ignore_exact: Liste[Chaîne]
+    ignore_ext: Liste[Chaîne]
+}
+
+fonc git_trouver_racine(depart: Chaîne) : ~Chaîne {
+    var cur = depart.cloner()
+    pour _ dans 0..32 {
+        fixe p_git = joindre_chemin(cur.cloner(), ".git")
+        si est_dossier(p_git) ou existe(p_git) { rendre Présent(cur) }
+        fixe parent = dossier_parent(cur.cloner())
+        si parent == cur { rompre }
+        cur = parent
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc git_dossier_git(racine: Chaîne) : Chaîne {
+    fixe p_git = joindre_chemin(racine.cloner(), ".git")
+    si est_dossier(p_git) { rendre p_git }
+    fixe contenu = lire_fichier(p_git) attraper _ { rendre p_git }
+    pour l dans lignes(contenu) {
+        fixe t = rogner(l.cloner())
+        si commence_par(t, "gitdir:") {
+            fixe rel = rogner(t.tranche(7, t.longueur()))
+            si est_absolu(rel) { rendre rel }
+            rendre joindre_chemin(racine.cloner(), rel)
+        }
+    }
+    p_git
+}
+
+@sans_évasion
+fonc git_resoudre_packed_ref(gitdir: Chaîne, ref_nom: Chaîne) : ~Chaîne {
+    fixe packed = joindre_chemin(gitdir, "packed-refs")
+    si non existe(packed) { rendre Aucun }
+    fixe txt = lire_fichier(packed) attraper _ { rendre Aucun }
+    pour l dans lignes(txt) {
+        fixe t = rogner(l.cloner())
+        si t.est_vide() ou commence_par(t, "#") ou commence_par(t, "^") { continuer }
+        fixe parts = découper(t, 32)
+        si parts.longueur() >= 2 et parts[1].cloner() == ref_nom {
+            rendre Présent(parts[0].cloner())
+        }
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc git_lire_head(gitdir: Chaîne) : Liste[Chaîne] {
+    var res: Liste[Chaîne] = Liste.nouvelle()
+    fixe txt = lire_fichier(joindre_chemin(gitdir.cloner(), "HEAD")) attraper _ {
+        res.pousser("?"); res.pousser(""); rendre res
+    }
+    fixe head = rogner(txt)
+    si commence_par(head, "ref:") {
+        fixe ref_nom = rogner(head.tranche(4, head.longueur()))
+        var branche = ref_nom.cloner()
+        si commence_par(ref_nom, "refs/heads/") { branche = ref_nom.tranche(11, ref_nom.longueur()) }
+        var hash = ""
+        fixe ref_path = joindre_chemin(gitdir.cloner(), ref_nom.cloner())
+        si existe(ref_path) {
+            hash = rogner(lire_fichier(ref_path) attraper _ { "" })
+        } sinon {
+            selon git_resoudre_packed_ref(gitdir, ref_nom) {
+                Présent(h) -> { hash = h.cloner() }
+                _ -> {}
+            }
+        }
+        res.pousser(branche); res.pousser(hash); rendre res
+    }
+    fixe court = si head.longueur() >= 7 { head.tranche(0, 7) } sinon { head.cloner() }
+    var det = "detached@"; det.pousser(court)
+    res.pousser(det); res.pousser(head); res
+}
+
+fonc git_parser_commit_corps(corps_octets: Liste[n8]) : GitCommit {
+    var corps = Chaîne.nouvelle()
+    pour b dans corps_octets { corps.pousser_octet(b) }
+    var auteur = "?"
+    var sujet = "?"
+    var ts: n64 = 0
+    var parents: Liste[Chaîne] = Liste.nouvelle()
+    var dans_msg = ❌
+    pour l dans lignes(corps) {
+        fixe ln = l.cloner()
+        si non dans_msg {
+            si ln.est_vide() { dans_msg = ✅; continuer }
+            si commence_par(ln, "parent ") {
+                parents.pousser(rogner(ln.tranche(7, ln.longueur())))
+            } sinon si commence_par(ln, "author ") {
+                fixe reste = ln.tranche(7, ln.longueur())
+                selon trouver(reste, " <") {
+                    Présent(idx) -> { auteur = rogner(reste.tranche(0, idx)) }
+                    _ -> { auteur = rogner(reste.cloner()) }
+                }
+                selon trouver(reste, "> ") {
+                    Présent(g) -> {
+                        fixe tail = rogner(reste.tranche(g + 2, reste.longueur()))
+                        fixe ps = découper(tail, 32)
+                        si ps.longueur() > 0 {
+                            selon naturel(ps[0].cloner()) {
+                                Présent(t) -> { ts = t }
+                                _ -> {}
+                            }
+                        }
+                    }
+                    _ -> {}
+                }
+            }
+        } sinon {
+            fixe s = rogner(ln)
+            si non s.est_vide() { sujet = s; rompre }
+        }
+    }
+    GitCommit(auteur: auteur, sujet: sujet, ts: ts, parents: parents)
+}
+
+@sans_évasion
+fonc git_fmt_date_unix(ts: n64) : Chaîne {
+    si ts == 0 { rendre "" }
+    ((( Algorithme civil_from_days (Howard Hinnant) )))
+    fixe z: e64 = ((ts / 86400) comme e64) + 719468
+    fixe era: e64 = z / 146097
+    fixe doe: e64 = z - era * 146097
+    fixe yoe: e64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    var y: e64 = yoe + era * 400
+    fixe doy: e64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    fixe mp: e64 = (5 * doy + 2) / 153
+    fixe d: e64 = doy - (153 * mp + 2) / 5 + 1
+    fixe m: e64 = si mp < 10 { mp + 3 } sinon { mp - 9 }
+    si m <= 2 { y += 1 }
+    var out = décimal(y comme n64)
+    out.pousser("-")
+    si m < 10 { out.pousser("0") }
+    out.pousser(décimal(m comme n64))
+    out.pousser("-")
+    si d < 10 { out.pousser("0") }
+    out.pousser(décimal(d comme n64))
+    out
+}
+
+@sans_évasion
+fonc git_heatmap_53w(bins: Liste[n64], couleurs: bool) : Chaîne {
+    var mx: n64 = 0
+    pour b dans bins { si b > mx { mx = b } }
+    var out = Chaîne.nouvelle()
+    pour b dans bins {
+        var lvl: n64 = 0
+        si b > 0 et mx > 0 {
+            lvl = (b * 4 + mx - 1) / mx
+            si lvl > 4 { lvl = 4 }
+        }
+        si couleurs {
+            si lvl == 0 { out.pousser("\x1b[38;5;238m·") }
+            sinon si lvl == 1 { out.pousser("\x1b[38;2;14;68;41m░") }
+            sinon si lvl == 2 { out.pousser("\x1b[38;2;0;109;50m▒") }
+            sinon si lvl == 3 { out.pousser("\x1b[38;2;38;166;65m▓") }
+            sinon { out.pousser("\x1b[38;2;57;211;83m█") }
+        } sinon {
+            si lvl == 0 { out.pousser("·") }
+            sinon si lvl == 1 { out.pousser("░") }
+            sinon si lvl == 2 { out.pousser("▒") }
+            sinon si lvl == 3 { out.pousser("▓") }
+            sinon { out.pousser("█") }
+        }
+    }
+    si couleurs { out.pousser("\x1b[0m") }
+    out
+}
+
+@sans_évasion
+fonc git_lire_remote(gitdir: Chaîne) : Chaîne {
+    fixe cfg = joindre_chemin(gitdir, "config")
+    si non existe(cfg) { rendre "" }
+    fixe txt = lire_fichier(cfg) attraper _ { rendre "" }
+    var dans_origin = ❌
+    pour l dans lignes(txt) {
+        fixe t = rogner(l.cloner())
+        si commence_par(t, "[") { dans_origin = (t == "[remote \"origin\"]"); continuer }
+        si dans_origin et commence_par(t, "url") {
+            selon trouver(t, "=") {
+                Présent(eq) -> {
+                    fixe u = rogner(t.tranche(eq + 1, t.longueur()))
+                    si non u.est_vide() { rendre u }
+                }
+                _ -> {}
+            }
+        }
+    }
+    ""
+}
+
+fonc git_trouver_remote_url(depart: Chaîne) : ~Chaîne {
+    fixe racine = selon git_trouver_racine(depart) {
+        Présent(r) -> r.cloner()
+        _ -> { rendre Aucun }
+    }
+    fixe url = git_lire_remote(git_dossier_git(racine))
+    si url.est_vide() { rendre Aucun }
+    Présent(url)
+}
+
+fonc git_dernier_tag(gitdir: Chaîne) : Chaîne {
+    fixe tdir = joindre_chemin(gitdir.cloner(), "refs/tags")
+    var dernier = ""
+    si est_dossier(tdir) {
+        fixe es = lister_dossier(tdir) attraper _ { Liste.nouvelle() }
+        pour e dans es {
+            fixe nm = e.cloner()
+            si nm > dernier { dernier = nm }
+        }
+    }
+    si non dernier.est_vide() { rendre dernier }
+    fixe packed = joindre_chemin(gitdir, "packed-refs")
+    si existe(packed) {
+        fixe txt = lire_fichier(packed) attraper _ { "" }
+        pour l dans lignes(txt) {
+            fixe t = rogner(l.cloner())
+            si commence_par(t, "#") ou commence_par(t, "^") { continuer }
+            fixe ps = découper(t, 32)
+            si ps.longueur() >= 2 et commence_par(ps[1].cloner(), "refs/tags/") {
+                fixe tg = ps[1].tranche(10, ps[1].longueur())
+                si tg > dernier { dernier = tg }
+            }
+        }
+    }
+    dernier
+}
+
+@sans_évasion
+fonc git_detecter_licence(racine: Chaîne) : Chaîne {
+    fixe candidats: [Chaîne; 4] = ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"]
+    pour nom dans candidats {
+        fixe p = joindre_chemin(racine.cloner(), nom.cloner())
+        si non existe(p) { continuer }
+        fixe txt = lire_fichier(p) attraper _ { continuer }
+        si contient(txt, "BSD 3-Clause Clear") { rendre "BSD-3-Clause-Clear" }
+        si contient(txt, "MIT License") ou contient(txt, "Permission is hereby granted, free of charge") { rendre "MIT" }
+        si contient(txt, "Apache License") { rendre "Apache-2.0" }
+        si contient(txt, "GNU GENERAL PUBLIC LICENSE") {
+            si contient(txt, "Version 3") { rendre "GPL-3.0" }
+            si contient(txt, "Version 2") { rendre "GPL-2.0" }
+            rendre "GPL"
+        }
+        si contient(txt, "Mozilla Public License") { rendre "MPL-2.0" }
+        si contient(txt, "ISC License") { rendre "ISC" }
+        si contient(txt, "Redistribution and use in source and binary forms") { rendre "BSD" }
+        si contient(txt, "Unlicense") { rendre "Unlicense" }
+        rendre "Custom"
+    }
+    "None"
+}
+
+@sans_évasion
+fonc git_detecter_build(racine: Chaîne) : Chaîne {
+    var b: Liste[Chaîne] = Liste.nouvelle()
+    si existe(joindre_chemin(racine.cloner(), "Makefile")) { b.pousser("Make") }
+    si existe(joindre_chemin(racine.cloner(), "build.zig")) { b.pousser("Zig") }
+    si existe(joindre_chemin(racine.cloner(), "Cargo.toml")) { b.pousser("Cargo") }
+    si existe(joindre_chemin(racine.cloner(), "package.json")) { b.pousser("npm") }
+    si existe(joindre_chemin(racine.cloner(), "CMakeLists.txt")) { b.pousser("CMake") }
+    si existe(joindre_chemin(racine.cloner(), "flake.nix")) { b.pousser("Nix") }
+    si b.est_vide() { rendre "" }
+    joindre(b, ", ")
+}
+
+@sans_évasion
+fonc git_detecter_ci(racine: Chaîne) : Chaîne {
+    si est_dossier(joindre_chemin(racine.cloner(), ".github/workflows")) { rendre "GitHub Actions" }
+    si existe(joindre_chemin(racine.cloner(), ".gitlab-ci.yml")) { rendre "GitLab CI" }
+    ""
+}
+
+@sans_évasion
+fonc git_extraire_deps(racine: Chaîne, max_d: n64) : Liste[Chaîne] {
+    var deps: Liste[Chaîne] = Liste.nouvelle()
+    fixe req = joindre_chemin(racine.cloner(), "requirements.txt")
+    si existe(req) {
+        fixe txt = lire_fichier(req) attraper _ { "" }
+        pour l dans lignes(txt) {
+            fixe t = rogner(l.cloner())
+            si t.est_vide() ou commence_par(t, "#") { continuer }
+            deps.pousser(découper(t, 61)[0].cloner())
+            si max_d > 0 et deps.longueur() >= max_d { rendre deps }
+        }
+    }
+    fixe cargo = joindre_chemin(racine.cloner(), "Cargo.toml")
+    si existe(cargo) {
+        fixe txt = lire_fichier(cargo) attraper _ { "" }
+        var dans_deps = ❌
+        pour l dans lignes(txt) {
+            fixe t = rogner(l.cloner())
+            si commence_par(t, "[") { dans_deps = (t == "[dependencies]"); continuer }
+            si dans_deps et non t.est_vide() et non commence_par(t, "#") {
+                selon trouver(t, "=") {
+                    Présent(i) -> {
+                        deps.pousser(rogner(t.tranche(0, i)))
+                        si max_d > 0 et deps.longueur() >= max_d { rendre deps }
+                    }
+                    _ -> {}
+                }
+            }
+        }
+    }
+    fixe pkg = joindre_chemin(racine.cloner(), "package.json")
+    si existe(pkg) {
+        fixe txt = lire_fichier(pkg) attraper _ { "" }
+        var dans_deps = ❌
+        pour l dans lignes(txt) {
+            fixe t = rogner(l.cloner())
+            si contient(t, "\"dependencies\"") { dans_deps = ✅; continuer }
+            si dans_deps {
+                si commence_par(t, "}") { dans_deps = ❌; continuer }
+                si commence_par(t, "\"") {
+                    selon trouver(t.tranche(1, t.longueur()), "\"") {
+                        Présent(q) -> {
+                            deps.pousser(t.tranche(1, q + 1))
+                            si max_d > 0 et deps.longueur() >= max_d { rendre deps }
+                        }
+                        _ -> {}
+                    }
+                }
+            }
+        }
+    }
+    deps
+}
+
+@sans_évasion
+fonc git_charger_gitignore(racine: Chaîne, mut st: GitStats) {
+    fixe p = joindre_chemin(racine, ".gitignore")
+    si non existe(p) { rendre }
+    fixe txt = lire_fichier(p) attraper _ { rendre }
+    pour l dans lignes(txt) {
+        fixe t0 = rogner(l.cloner())
+        si non t0.est_vide() et non commence_par(t0, "#") et non commence_par(t0, "!") {
+            fixe t = si finit_par(t0, "/") { t0.tranche(0, t0.longueur() - 1) } sinon { t0.cloner() }
+            si commence_par(t, "*.") {
+                st.ignore_ext.pousser(minuscules_ascii(t.tranche(2, t.longueur())))
+            } sinon {
+                st.ignore_exact.pousser(t.cloner())
+            }
+        }
+    }
+}
+
+@sans_évasion
+fonc git_est_ignore(nom: Chaîne, st: GitStats) : bool {
+    si nom == ".git" ou nom == "build" ou nom == "node_modules" ou nom == "target" ou nom == ".zig-cache" ou nom == "zig-out" {
+        rendre ✅
+    }
+    pour ex dans st.ignore_exact.cloner() { si nom == ex { rendre ✅ } }
+    selon extension(nom) {
+        Présent(e) -> {
+            fixe el = minuscules_ascii(e.cloner())
+            pour ie dans st.ignore_ext.cloner() { si el == ie { rendre ✅ } }
+        }
+        _ -> {}
+    }
+    ❌
+}
+
+@sans_évasion
+fonc git_lang_pour_ext(ext: Chaîne) : ~Chaîne {
+    fixe e = minuscules_ascii(ext)
+    si e == "clr" { rendre Présent("Clair") }
+    si e == "zig" { rendre Présent("Zig") }
+    si e == "rs" { rendre Présent("Rust") }
+    si e == "c" ou e == "h" { rendre Présent("C") }
+    si e == "cpp" ou e == "cc" ou e == "hpp" { rendre Présent("C++") }
+    si e == "py" { rendre Présent("Python") }
+    si e == "js" ou e == "mjs" { rendre Présent("JS") }
+    si e == "ts" ou e == "tsx" { rendre Présent("TS") }
+    si e == "go" { rendre Présent("Go") }
+    si e == "sh" ou e == "zsh" ou e == "bash" { rendre Présent("Shell") }
+    si e == "md" { rendre Présent("Markdown") }
+    si e == "json" ou e == "jsonc" { rendre Présent("JSON") }
+    si e == "nix" { rendre Présent("Nix") }
+    si e == "html" { rendre Présent("HTML") }
+    si e == "css" { rendre Présent("CSS") }
+    Aucun
+}
+
+@sans_évasion
+fonc git_est_commentaire(t: Chaîne) : bool {
+    commence_par(t, "//") ou commence_par(t, "#") ou commence_par(t, "(((") ou commence_par(t, "/*") ou commence_par(t, "--")
+}
+
+@sans_évasion
+fonc git_analyser_fichier(chemin: Chaîne, mut st: GitStats) : n64 {
+    fixe txt = lire_fichier(chemin) attraper _ { rendre 0 }
+    st.taille_octets += txt.longueur()
+    si txt.est_vide() { rendre 0 }
+    var total: n64 = 0
+    pour l dans lignes(txt) {
+        total += 1
+        fixe t = rogner(l.cloner())
+        si t.est_vide() { st.lignes_vides += 1 }
+        sinon si git_est_commentaire(t) { st.lignes_comm += 1 }
+        sinon { st.lignes_code += 1 }
+    }
+    st.lignes_tot += total
+    total
+}
+
+@sans_évasion
+fonc git_parcourir(dir: Chaîne, prof: n64, mut st: GitStats) {
+    si prof > 8 { rendre }
+    fixe entrees = lister_dossier(dir) attraper _ { rendre }
+    pour nom_r dans entrees {
+        fixe nom = nom_r.cloner()
+        si git_est_ignore(nom, st) { continuer }
+        fixe p = joindre_chemin(dir.cloner(), nom.cloner())
+        si est_dossier(p) {
+            git_parcourir(p, prof + 1, mut st)
+        } sinon {
+            st.fichiers += 1
+            selon extension(nom) {
+                Présent(ext) -> selon git_lang_pour_ext(ext.cloner()) {
+                    Présent(lang) -> {
+                        fixe lnom = lang.cloner()
+                        fixe nl = git_analyser_fichier(p, mut st)
+                        fixe prev: n64 = selon obtenir(st.langs, lnom) {
+                            Présent(v) -> v comme n64
+                            _ -> 0
+                        }
+                        mettre(mut st.langs, lnom, prev + nl)
+                    }
+                    _ -> {}
+                }
+                _ -> {}
+            }
+        }
+    }
+}
+
+fonc git_trier_table(tab: Table, max_items: n64) : Liste[Chaîne] {
+    fixe ks = clés(tab)
+    var noms: Liste[Chaîne] = Liste.nouvelle()
+    var vals: Liste[n64] = Liste.nouvelle()
+    pour k dans ks {
+        fixe kc = k.cloner()
+        fixe v: n64 = selon obtenir(tab, kc) { Présent(x) -> x comme n64, _ -> 0 }
+        noms.pousser(kc); vals.pousser(v)
+    }
+    var i: n64 = 1
+    tant i < noms.longueur() {
+        var j = i
+        tant j > 0 et vals[j] > vals[j - 1] {
+            fixe tv = vals[j]; vals[j] = vals[j - 1]; vals[j - 1] = tv
+            fixe tn = noms[j].cloner(); noms[j] = noms[j - 1].cloner(); noms[j - 1] = tn
+            j -= 1
+        }
+        i += 1
+    }
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe lim = si max_items > 0 et noms.longueur() > max_items { max_items } sinon { noms.longueur() }
+    pour k dans 0..lim { out.pousser(noms[k].cloner()) }
+    out
+}
+
+@sans_évasion
+fonc git_barre_langues(tab: Table, max_items: n64, largeur: n64, couleurs: bool) : Chaîne {
+    fixe top = git_trier_table(tab, max_items)
+    var total: n64 = 0
+    pour k dans clés(tab) { selon obtenir(tab, k.cloner()) { Présent(x) -> { total += x comme n64 }, _ -> {} } }
+    si total == 0 ou largeur == 0 { rendre "" }
+    var out = Chaîne.nouvelle()
+    var used: n64 = 0
+    pour i dans 0..top.longueur() {
+        fixe nm = top[i].cloner()
+        fixe v: n64 = selon obtenir(tab, nm) { Présent(x) -> x comme n64, _ -> 0 }
+        var cells = (v * largeur) / total
+        si cells == 0 et v > 0 et used < largeur { cells = 1 }
+        si used + cells > largeur { cells = largeur - used }
+        si i + 1 == top.longueur() et used < largeur { cells = largeur - used }
+        si couleurs {
+            fixe rgb = lang_chip_rgb(minuscules_ascii(nm))
+            out.pousser("\x1b[38;2;")
+            out.pousser(décimal(rgb[0] comme n64)); out.pousser(";")
+            out.pousser(décimal(rgb[1] comme n64)); out.pousser(";")
+            out.pousser(décimal(rgb[2] comme n64)); out.pousser("m")
+        }
+        pour _ dans 0..cells { out.pousser("█") }
+        used += cells
+    }
+    si couleurs { out.pousser("\x1b[0m") }
+    out
+}
+
+@sans_évasion
+fonc git_resume_table(tab: Table, max_items: n64) : Chaîne {
+    var total: n64 = 0
+    pour k dans clés(tab) { selon obtenir(tab, k.cloner()) { Présent(x) -> { total += x comme n64 }, _ -> {} } }
+    si total == 0 { rendre "" }
+    fixe top = git_trier_table(tab, max_items)
+    var out = Chaîne.nouvelle()
+    pour i dans 0..top.longueur() {
+        si i > 0 { out.pousser(", ") }
+        fixe nm = top[i].cloner()
+        fixe v: n64 = selon obtenir(tab, nm) { Présent(x) -> x comme n64, _ -> 0 }
+        fixe pct = (v * 100) / total
+        out.pousser(nm); out.pousser(" "); out.pousser(décimal(pct)); out.pousser("%")
+    }
+    out
+}
+
+@sans_évasion
+fonc git_top_lang_pour_repo(depart: Chaîne) : Chaîne {
+    fixe racine = selon git_trouver_racine(depart) { Présent(r) -> r.cloner(), _ -> { rendre "clair" } }
+    var st = GitStats(fichiers: 0, taille_octets: 0, lignes_tot: 0, lignes_code: 0, lignes_comm: 0, lignes_vides: 0, langs: table_nouvelle(), ignore_exact: Liste.nouvelle(), ignore_ext: Liste.nouvelle())
+    git_charger_gitignore(racine.cloner(), mut st)
+    git_parcourir(racine, 0, mut st)
+    fixe top = git_trier_table(st.langs, 1)
+    si top.est_vide() { rendre "clair" }
+    minuscules_ascii(top[0].cloner())
+}
+
+fonc construire_git_lignes(depart: Chaîne, cfg: ConfigFetch, couleurs: bool, logo_override: ~LogoResolu) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe racine = selon git_trouver_racine(depart) {
+        Présent(r) -> r.cloner()
+        _ -> {
+            out.pousser("shitfetch: aucun dépôt .git trouvé")
+            rendre out
+        }
+    }
+    fixe gitdir = git_dossier_git(racine.cloner())
+    fixe store = gstore_ouvrir(gitdir.cloner())
+    fixe head = git_lire_head(gitdir.cloner())
+    fixe branche = head[0].cloner()
+    fixe hash = head[1].cloner()
+    fixe hash_court = si hash.longueur() >= 7 { hash.tranche(0, 7) } sinon si hash.est_vide() { "?" } sinon { hash.cloner() }
+
+    fixe maintenant = selon secondes_unix() { Présent(s) -> s, _ -> 0 }
+    var bins: Liste[n64] = Liste.nouvelle()
+    pour _ dans 0..53 { bins.pousser(0) }
+
+    var vus = table_nouvelle()
+    var auteurs = table_nouvelle()
+    var file_h: Liste[Chaîne] = Liste.nouvelle()
+    si hash.longueur() >= 40 { file_h.pousser(hash.cloner()) }
+    var nb_commits: n64 = 0
+    var premier_auteur = ""
+    var premier_sujet = ""
+    var ts_min: n64 = 0
+    var ts_max: n64 = 0
+    var idx_f: n64 = 0
+    tant idx_f < file_h.longueur() et nb_commits < cfg.git.max_commits {
+        fixe h = file_h[idx_f].cloner()
+        idx_f += 1
+        si contient(vus, h) { continuer }
+        mettre(mut vus, h, 1)
+        selon gstore_lire_objet(store, h) {
+            Présent(obj) -> {
+                si obj.type_id != 1 { continuer }
+                fixe c = git_parser_commit_corps(obj.donnees.cloner())
+                nb_commits += 1
+                si premier_auteur.est_vide() { premier_auteur = c.auteur.cloner() }
+                si premier_sujet.est_vide() { premier_sujet = c.sujet.cloner() }
+                si c.ts > 0 {
+                    si ts_min == 0 ou c.ts < ts_min { ts_min = c.ts }
+                    si c.ts > ts_max { ts_max = c.ts }
+                    si maintenant >= c.ts {
+                        fixe age_w = (maintenant - c.ts) / 604800
+                        si age_w < 53 { bins[52 - age_w] = bins[52 - age_w] + 1 }
+                    }
+                }
+                fixe ac = c.auteur.cloner()
+                fixe prev_a: n64 = selon obtenir(auteurs, ac) { Présent(v) -> v comme n64, _ -> 0 }
+                mettre(mut auteurs, ac, prev_a + 1)
+                pour p dans c.parents.cloner() {
+                    si non contient(vus, p.cloner()) { file_h.pousser(p.cloner()) }
+                }
+            }
+            _ -> {}
+        }
+    }
+
+    fixe remote = git_lire_remote(gitdir.cloner())
+    fixe tag = git_dernier_tag(gitdir)
+    fixe licence = git_detecter_licence(racine.cloner())
+    fixe build = git_detecter_build(racine.cloner())
+    fixe ci = git_detecter_ci(racine.cloner())
+    fixe deps = git_extraire_deps(racine.cloner(), cfg.git.max_deps)
+    fixe has_docker = existe(joindre_chemin(racine.cloner(), "Dockerfile")) ou existe(joindre_chemin(racine.cloner(), "docker-compose.yml"))
+    var st = GitStats(fichiers: 0, taille_octets: 0, lignes_tot: 0, lignes_code: 0, lignes_comm: 0, lignes_vides: 0, langs: table_nouvelle(), ignore_exact: Liste.nouvelle(), ignore_ext: Liste.nouvelle())
+    git_charger_gitignore(racine.cloner(), mut st)
+    git_parcourir(racine.cloner(), 0, mut st)
+
+    fixe top_l_list = git_trier_table(st.langs, 1)
+    fixe top_l = si top_l_list.est_vide() { "clair" } sinon { minuscules_ascii(top_l_list[0].cloner()) }
+    var cfg_g = cfg.cloner()
+    cfg_g.logo = si cfg.logo == "auto" { top_l.cloner() } sinon { cfg.logo.cloner() }
+    fixe logo = selon logo_override.cloner() {
+        Présent(lo) -> lo.cloner()
+        _ -> resoudre_logo(cfg_g, top_l, ✅)
+    }
+    fixe lcol = logo.palette[0].cloner()
+
+    var info: Liste[Chaîne] = Liste.nouvelle()
+    fixe repo_nom = nom_fichier(racine)
+    info.pousser(rnd_cle_val("Project", repo_nom, cfg_g, lcol, couleurs, Aucun))
+    si non tag.est_vide() { info.pousser(rnd_cle_val("Version", tag, cfg_g, lcol, couleurs, Aucun)) }
+    info.pousser(rnd_cle_val("Branch", branche, cfg_g, lcol, couleurs, Aucun))
+    info.pousser(rnd_cle_val("Commit", hash_court, cfg_g, lcol, couleurs, Aucun))
+    si nb_commits > 0 { info.pousser(rnd_cle_val("Commits", décimal(nb_commits), cfg_g, lcol, couleurs, Aucun)) }
+    si ts_min > 0 { info.pousser(rnd_cle_val("Created", git_fmt_date_unix(ts_min), cfg_g, lcol, couleurs, Aucun)) }
+    si ts_max > 0 { info.pousser(rnd_cle_val("Updated", git_fmt_date_unix(ts_max), cfg_g, lcol, couleurs, Aucun)) }
+    si non premier_auteur.est_vide() { info.pousser(rnd_cle_val("Author", premier_auteur, cfg_g, lcol, couleurs, Aucun)) }
+    si non premier_sujet.est_vide() { info.pousser(rnd_cle_val("Subject", premier_sujet, cfg_g, lcol, couleurs, Aucun)) }
+    fixe nb_contrib = clés(auteurs).longueur()
+    si nb_contrib > 0 { info.pousser(rnd_cle_val("Contributors", décimal(nb_contrib), cfg_g, lcol, couleurs, Aucun)) }
+    fixe top_auteurs = git_resume_table(auteurs, cfg.git.max_auteurs)
+    si non top_auteurs.est_vide() { info.pousser(rnd_cle_val("Authors", top_auteurs, cfg_g, lcol, couleurs, Aucun)) }
+    si non remote.est_vide() { info.pousser(rnd_cle_val("Remote", remote, cfg_g, lcol, couleurs, Aucun)) }
+    info.pousser(rnd_cle_val("License", licence, cfg_g, lcol, couleurs, Aucun))
+    si non build.est_vide() { info.pousser(rnd_cle_val("Build", build, cfg_g, lcol, couleurs, Aucun)) }
+    si non ci.est_vide() { info.pousser(rnd_cle_val("CI", ci, cfg_g, lcol, couleurs, Aucun)) }
+    si has_docker { info.pousser(rnd_cle_val("Docker", "Yes", cfg_g, lcol, couleurs, Aucun)) }
+    si non deps.est_vide() { info.pousser(rnd_cle_val("Deps", joindre(deps, ", "), cfg_g, lcol, couleurs, Aucun)) }
+    info.pousser(rnd_cle_val("Files", décimal(st.fichiers), cfg_g, lcol, couleurs, Aucun))
+    info.pousser(rnd_cle_val("Size", formater_octets_court(st.taille_octets), cfg_g, lcol, couleurs, Aucun))
+    var loc_txt = décimal(st.lignes_tot)
+    si cfg.git.detail_loc {
+        loc_txt.pousser(" (")
+        loc_txt.pousser(décimal(st.lignes_code)); loc_txt.pousser(" code, ")
+        loc_txt.pousser(décimal(st.lignes_comm)); loc_txt.pousser(" comm, ")
+        loc_txt.pousser(décimal(st.lignes_vides)); loc_txt.pousser(" blank)")
+    }
+    info.pousser(rnd_cle_val("LOC", loc_txt, cfg_g, lcol, couleurs, Aucun))
+    fixe langs_txt = git_resume_table(st.langs, cfg.git.max_langages)
+    si non langs_txt.est_vide() {
+        info.pousser(rnd_cle_val("Languages", langs_txt, cfg_g, lcol, couleurs, Aucun))
+        fixe bar = git_barre_langues(st.langs, cfg.git.max_langages, cfg.git.largeur_barre, couleurs)
+        si non bar.est_vide() { info.pousser(bar) }
+    }
+    si nb_commits > 0 {
+        info.pousser(rnd_cle_val("Activity", git_heatmap_53w(bins, couleurs), cfg_g, lcol, couleurs, Aucun))
+    }
+    rendre_fetch_lignes(logo, repo_nom, branche, info, cfg_g, couleurs)
+}
+
+@sans_évasion
+fonc afficher_git_fetch(depart: Chaîne, cfg: ConfigFetch, couleurs: bool) : e64 {
+    fixe ls = construire_git_lignes(depart, cfg, couleurs, Aucun)
+    pour l dans ls { afficher(l.cloner()) }
+    si ls.longueur() == 1 et commence_par(ls[0].cloner(), "shitfetch:") { rendre 1 }
+    0
+}

@@ -1,0 +1,84 @@
+((( Transformation uwu respectant les séquences ANSI CSI (\x1b[...m). )))
+
+@sans_évasion
+fonc uwu_correspond_ci(s: Chaîne, i: n64, motif: Chaîne) : bool {
+    fixe m = motif.longueur()
+    si i + m > s.longueur() { rendre ❌ }
+    pour j dans 0..m {
+        var a = s.octet(i + j)
+        var b = motif.octet(j)
+        si a >= 65 et a <= 90 { a = a + 32 }
+        si b >= 65 et b <= 90 { b = b + 32 }
+        si a != b { rendre ❌ }
+    }
+    ✅
+}
+
+@sans_évasion
+fonc uwu_voyelle(b: n8) : ~n8 {
+    fixe c = si b >= 65 et b <= 90 { b + 32 } sinon { b }
+    si c == 97 ou c == 101 ou c == 105 ou c == 111 ou c == 117 {
+        rendre Présent(b)
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc uwuifier(s: Chaîne) : Chaîne {
+    var out = Chaîne.nouvelle()
+    fixe n = s.longueur()
+    var i: n64 = 0
+    tant i < n {
+        fixe b = s.octet(i)
+        si b == 27 et i + 1 < n et s.octet(i + 1) == 91 {
+            out.pousser_octet(27)
+            out.pousser_octet(91)
+            i += 2
+            tant i < n {
+                fixe c = s.octet(i)
+                out.pousser_octet(c)
+                i += 1
+                si c >= 64 et c <= 126 { rompre }
+            }
+            continuer
+        }
+        si uwu_correspond_ci(s, i, "ove") {
+            si b >= 65 et b <= 90 { out.pousser("Uv") } sinon { out.pousser("uv") }
+            i += 3
+            continuer
+        }
+        si (b == 116 ou b == 84) et i + 1 < n {
+            fixe nxt = s.octet(i + 1)
+            si nxt == 104 ou nxt == 72 {
+                si b == 84 { out.pousser_octet(68) } sinon { out.pousser_octet(100) }
+                i += 2
+                continuer
+            }
+        }
+        si (b == 110 ou b == 78) et i + 1 < n {
+            selon uwu_voyelle(s.octet(i + 1)) {
+                Présent(v) -> {
+                    out.pousser_octet(b)
+                    si v >= 65 et v <= 90 { out.pousser_octet(89) } sinon { out.pousser_octet(121) }
+                    out.pousser_octet(v)
+                    i += 2
+                    continuer
+                }
+                _ -> {}
+            }
+        }
+        si b == 114 ou b == 108 {
+            out.pousser_octet(119)
+            i += 1
+            continuer
+        }
+        si b == 82 ou b == 76 {
+            out.pousser_octet(87)
+            i += 1
+            continuer
+        }
+        out.pousser_octet(b)
+        i += 1
+    }
+    out
+}

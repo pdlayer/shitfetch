@@ -1,0 +1,244 @@
+((( Structures de configuration et de données système de shitfetch 3.0. )))
+
+importer "std/table.clr"
+
+@sans_évasion
+fonc shitfetch_version() : Chaîne { "3.0.0" }
+
+forme ModuleEntree {
+    genre: Chaîne
+    module: Chaîne
+    cle: Chaîne
+    couleur_cle: Chaîne
+    format: Chaîne
+    texte: Chaîne
+}
+
+forme ConfigSpin {
+    actif: bool
+    axe: Chaîne
+    lumiere: Chaîne
+    ombrage: Chaîne
+    vitesse: f64
+    taille: f64
+    profondeur: f64
+    hauteur: n64
+    frames: n64
+    fps: n64
+    rampe: Chaîne
+}
+
+forme ConfigGit {
+    max_commits: n64
+    max_auteurs: n64
+    max_langages: n64
+    max_deps: n64
+    largeur_barre: n64
+    detail_loc: bool
+}
+
+forme ConfigFetch {
+    modele: Chaîne
+    afficher_logo: bool
+    afficher_entete: bool
+    afficher_perf: bool
+    couleurs: ~bool
+    logo: Chaîne
+    logo_perso: ~Chaîne
+    dossier_ascii: Chaîne
+    separateur: Chaîne
+    couleur_cle: Chaîne
+    couleur_val: Chaîne
+    couleur_entete: Chaîne
+    couleur_logo: Chaîne
+    modules: Liste[Chaîne]
+    entrees: Liste[ModuleEntree]
+    disque_tous: bool
+    disque_afficher_fs: bool
+    uwu: bool
+    feu: bool
+    image_chemin: ~Chaîne
+    image_proto: Chaîne
+    save_chemin: ~Chaîne
+    git: ConfigGit
+    spin: ConfigSpin
+}
+
+forme DonneesSys {
+    os_joli: Chaîne
+    os_id: Chaîne
+    hote: Chaîne
+    noyau: Chaîne
+    init: Chaîne
+    uptime: Chaîne
+    paquets: Chaîne
+    shell: Chaîne
+    dewm: Chaîne
+    term: Chaîne
+    display_id: Chaîne
+    affichage: Chaîne
+    cpu: Chaîne
+    gpu: Chaîne
+    gpus: Liste[Chaîne]
+    memoire: Chaîne
+    swap: Chaîne
+    disque: Chaîne
+    disques_montages: Liste[Chaîne]
+    disques_valeurs: Liste[Chaîne]
+    local_ip: Chaîne
+    batterie: Chaîne
+    media: Chaîne
+    locale: Chaîne
+    temps_ms: Table
+}
+
+@sans_évasion
+fonc entree_module(nom: Chaîne) : ModuleEntree {
+    ModuleEntree(
+        genre: si nom == "break" { "break" } sinon si nom == "colors" { "colors" } sinon { "module" },
+        module: nom.cloner(),
+        cle: "",
+        couleur_cle: "",
+        format: "",
+        texte: ""
+    )
+}
+
+@sans_évasion
+fonc entrees_depuis_modules(mods: Liste[Chaîne]) : Liste[ModuleEntree] {
+    var out: Liste[ModuleEntree] = Liste.nouvelle()
+    pour m dans mods {
+        out.pousser(entree_module(m.cloner()))
+    }
+    out
+}
+
+@sans_évasion
+fonc modules_defaut() : Liste[Chaîne] {
+    var m: Liste[Chaîne] = Liste.nouvelle()
+    m.pousser("os")
+    m.pousser("host")
+    m.pousser("kernel")
+    m.pousser("uptime")
+    m.pousser("packages")
+    m.pousser("shell")
+    m.pousser("dewm")
+    m.pousser("term")
+    m.pousser("display")
+    m.pousser("cpu")
+    m.pousser("gpu")
+    m.pousser("memory")
+    m.pousser("swap")
+    m.pousser("disk")
+    m.pousser("local-ip")
+    m.pousser("battery")
+    m.pousser("locale")
+    m.pousser("colors")
+    m
+}
+
+@sans_évasion
+fonc modules_mini() : Liste[Chaîne] {
+    var m: Liste[Chaîne] = Liste.nouvelle()
+    m.pousser("os")
+    m.pousser("kernel")
+    m.pousser("uptime")
+    m.pousser("packages")
+    m.pousser("shell")
+    m.pousser("cpu")
+    m.pousser("gpu")
+    m.pousser("memory")
+    m.pousser("disk")
+    m
+}
+
+@sans_évasion
+fonc config_spin_defaut() : ConfigSpin {
+    ConfigSpin(
+        actif: ❌,
+        axe: "xy",
+        lumiere: "top-left",
+        ombrage: "auto",
+        vitesse: 1.0,
+        taille: 1.0,
+        profondeur: 0.0,
+        hauteur: 0,
+        frames: 0,
+        fps: 30,
+        rampe: ".,-~:;=!*#$@"
+    )
+}
+
+@sans_évasion
+fonc config_git_defaut() : ConfigGit {
+    ConfigGit(
+        max_commits: 5000,
+        max_auteurs: 3,
+        max_langages: 5,
+        max_deps: 10,
+        largeur_barre: 30,
+        detail_loc: ✅
+    )
+}
+
+@sans_évasion
+fonc config_defaut() : ConfigFetch {
+    fixe mods = modules_defaut()
+    ConfigFetch(
+        modele: "default",
+        afficher_logo: ✅,
+        afficher_entete: ✅,
+        afficher_perf: ❌,
+        couleurs: Aucun,
+        logo: "auto",
+        logo_perso: Aucun,
+        dossier_ascii: "/usr/local/share/shitfetch/ascii",
+        separateur: ": ",
+        couleur_cle: "logo",
+        couleur_val: "default",
+        couleur_entete: "logo",
+        couleur_logo: "",
+        modules: mods.cloner(),
+        entrees: entrees_depuis_modules(mods),
+        disque_tous: ❌,
+        disque_afficher_fs: ❌,
+        uwu: ❌,
+        feu: ❌,
+        image_chemin: Aucun,
+        image_proto: "auto",
+        save_chemin: Aucun,
+        git: config_git_defaut(),
+        spin: config_spin_defaut()
+    )
+}
+
+@sans_évasion
+fonc donnees_sys_vides() : DonneesSys {
+    DonneesSys(
+        os_joli: "",
+        os_id: "",
+        hote: "",
+        noyau: "",
+        init: "",
+        uptime: "",
+        paquets: "",
+        shell: "",
+        dewm: "",
+        term: "",
+        display_id: "",
+        affichage: "",
+        cpu: "",
+        gpu: "",
+        gpus: Liste.nouvelle(),
+        memoire: "",
+        swap: "",
+        disque: "",
+        disques_montages: Liste.nouvelle(),
+        disques_valeurs: Liste.nouvelle(),
+        local_ip: "",
+        batterie: "",
+        media: "",
+        locale: "",
+        temps_ms: table_nouvelle()
+    )
+}

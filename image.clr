@@ -1,0 +1,489 @@
+((( Décodeur/encodeur PNG pur Clair, Base64, protocoles Kitty/iTerm2/halfblock et export --save. )))
+
+importer "logo.clr"
+importer "font_5x7.clr"
+importer "std/maths.clr"
+importer "std/fichier.clr"
+importer "std/zlib.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/environnement.clr"
+
+forme ImageRgba {
+    w: n64
+    h: n64
+    pixels: Liste[n8]
+}
+
+copie forme ImgRgb {
+    r: n8
+    g: n8
+    b: n8
+}
+
+@sans_évasion
+fonc img_be32(buf: Liste[n8], off: n64) : n64 {
+    si off + 4 > buf.longueur() { rendre 0 }
+    ((buf[off] comme n64) << 24) |
+    ((buf[off + 1] comme n64) << 16) |
+    ((buf[off + 2] comme n64) << 8) |
+    (buf[off + 3] comme n64)
+}
+
+@sans_évasion
+fonc img_pousser_be32(mut buf: Liste[n8], v: n64) {
+    buf.pousser(((v >> 24) & 255) comme n8)
+    buf.pousser(((v >> 16) & 255) comme n8)
+    buf.pousser(((v >> 8) & 255) comme n8)
+    buf.pousser((v & 255) comme n8)
+}
+
+@sans_évasion
+fonc img_paeth(a: e64, b: e64, c: e64) : n8 {
+    fixe p = a + b - c
+    fixe pa = si p > a { p - a } sinon { a - p }
+    fixe pb = si p > b { p - b } sinon { b - p }
+    fixe pc = si p > c { p - c } sinon { c - p }
+    si pa <= pb et pa <= pc { rendre a comme n8 }
+    si pb <= pc { rendre b comme n8 }
+    c comme n8
+}
+
+@sans_évasion
+fonc img_decoder_png(chemin: Chaîne) : ~ImageRgba {
+    fixe data = lire_octets(chemin) attraper _ { rendre Aucun }
+    si data.longueur() < 33 { rendre Aucun }
+    si data[0] != 137 ou data[1] != 80 ou data[2] != 78 ou data[3] != 71 ou data[4] != 13 ou data[5] != 10 ou data[6] != 26 ou data[7] != 10 {
+        rendre Aucun
+    }
+    var w: n64 = 0
+    var h: n64 = 0
+    var depth: n8 = 0
+    var ctype: n8 = 0
+    var plte: Liste[n8] = Liste.nouvelle()
+    var idat: Liste[n8] = Liste.nouvelle()
+
+    var pos: n64 = 8
+    tant pos + 12 <= data.longueur() {
+        fixe clen = img_be32(data, pos)
+        fixe c0 = data[pos + 4]; fixe c1 = data[pos + 5]; fixe c2 = data[pos + 6]; fixe c3 = data[pos + 7]
+        fixe body_off = pos + 8
+        si body_off + clen + 4 > data.longueur() { rompre }
+        si c0 == 73 et c1 == 72 et c2 == 68 et c3 == 82 {
+            ((( IHDR )))
+            si clen < 13 { rendre Aucun }
+            w = img_be32(data, body_off)
+            h = img_be32(data, body_off + 4)
+            depth = data[body_off + 8]
+            ctype = data[body_off + 9]
+        } sinon si c0 == 80 et c1 == 76 et c2 == 84 et c3 == 69 {
+            ((( PLTE )))
+            pour i dans 0..clen { plte.pousser(data[body_off + i]) }
+        } sinon si c0 == 73 et c1 == 68 et c2 == 65 et c3 == 84 {
+            ((( IDAT )))
+            pour i dans 0..clen { idat.pousser(data[body_off + i]) }
+        } sinon si c0 == 73 et c1 == 69 et c2 == 78 et c3 == 68 {
+            rompre
+        }
+        pos = body_off + clen + 4
+    }
+
+    si w == 0 ou h == 0 ou w > 4096 ou h > 4096 ou depth != 8 { rendre Aucun }
+    fixe bpp: n64 = si ctype == 0 { 1 } sinon si ctype == 2 { 3 } sinon si ctype == 3 { 1 } sinon si ctype == 4 { 2 } sinon si ctype == 6 { 4 } sinon { rendre Aucun }
+    fixe raw = décompresser_zlib(idat) attraper _ { rendre Aucun }
+    fixe stride = w * bpp
+    si raw.longueur() < h * (stride + 1) { rendre Aucun }
+
+    var recon: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..(h * stride) { recon.pousser(0) }
+    pour y dans 0..h {
+        fixe filt = raw[y * (stride + 1)]
+        fixe src_row = y * (stride + 1) + 1
+        fixe dst_row = y * stride
+        pour x dans 0..stride {
+            fixe rx = raw[src_row + x] comme n64
+            fixe a: n64 = si x >= bpp { recon[dst_row + x - bpp] comme n64 } sinon { 0 }
+            fixe b: n64 = si y > 0 { recon[dst_row - stride + x] comme n64 } sinon { 0 }
+            fixe c: n64 = si y > 0 et x >= bpp { recon[dst_row - stride + x - bpp] comme n64 } sinon { 0 }
+            var val: n64 = rx
+            si filt == 1 { val = (rx + a) & 255 }
+            sinon si filt == 2 { val = (rx + b) & 255 }
+            sinon si filt == 3 { val = (rx + ((a + b) / 2)) & 255 }
+            sinon si filt == 4 { val = (rx + (img_paeth(a comme e64, b comme e64, c comme e64) comme n64)) & 255 }
+            recon[dst_row + x] = val comme n8
+        }
+    }
+
+    var px: Liste[n8] = Liste.nouvelle()
+    pour y dans 0..h {
+        pour x dans 0..w {
+            fixe s = y * stride + x * bpp
+            si ctype == 6 {
+                px.pousser(recon[s]); px.pousser(recon[s + 1]); px.pousser(recon[s + 2]); px.pousser(recon[s + 3])
+            } sinon si ctype == 2 {
+                px.pousser(recon[s]); px.pousser(recon[s + 1]); px.pousser(recon[s + 2]); px.pousser(255)
+            } sinon si ctype == 0 {
+                fixe g = recon[s]
+                px.pousser(g); px.pousser(g); px.pousser(g); px.pousser(255)
+            } sinon si ctype == 4 {
+                fixe g = recon[s]; fixe al = recon[s + 1]
+                px.pousser(g); px.pousser(g); px.pousser(g); px.pousser(al)
+            } sinon {
+                fixe pi = (recon[s] comme n64) * 3
+                si pi + 2 < plte.longueur() {
+                    px.pousser(plte[pi]); px.pousser(plte[pi + 1]); px.pousser(plte[pi + 2]); px.pousser(255)
+                } sinon {
+                    px.pousser(0); px.pousser(0); px.pousser(0); px.pousser(255)
+                }
+            }
+        }
+    }
+    Présent(ImageRgba(w: w, h: h, pixels: px))
+}
+
+@sans_évasion
+fonc img_pousser_chunk(mut png: Liste[n8], tag: Chaîne, payload: Liste[n8]) {
+    img_pousser_be32(mut png, payload.longueur())
+    var crc_buf: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..4 {
+        fixe tb = tag.octet(i)
+        png.pousser(tb)
+        crc_buf.pousser(tb)
+    }
+    pour b dans payload {
+        png.pousser(b)
+        crc_buf.pousser(b)
+    }
+    img_pousser_be32(mut png, crc32(crc_buf) comme n64)
+}
+
+@sans_évasion
+fonc img_encoder_png(img: ImageRgba, chemin: Chaîne) : bool {
+    var raw: Liste[n8] = Liste.nouvelle()
+    fixe stride = img.w * 4
+    pour y dans 0..img.h {
+        raw.pousser(0)
+        fixe roff = y * stride
+        pour x dans 0..stride { raw.pousser(img.pixels[roff + x]) }
+    }
+    fixe idat = compresser_zlib(raw) attraper _ { rendre ❌ }
+    var png: Liste[n8] = Liste.nouvelle()
+    png.pousser(137); png.pousser(80); png.pousser(78); png.pousser(71)
+    png.pousser(13); png.pousser(10); png.pousser(26); png.pousser(10)
+
+    var ihdr: Liste[n8] = Liste.nouvelle()
+    img_pousser_be32(mut ihdr, img.w)
+    img_pousser_be32(mut ihdr, img.h)
+    ihdr.pousser(8); ihdr.pousser(6); ihdr.pousser(0); ihdr.pousser(0); ihdr.pousser(0)
+    img_pousser_chunk(mut png, "IHDR", ihdr)
+    img_pousser_chunk(mut png, "IDAT", idat)
+    img_pousser_chunk(mut png, "IEND", Liste.nouvelle())
+    écrire_octets(chemin, png) attraper _ { rendre ❌ }
+    ✅
+}
+
+@sans_évasion
+fonc img_base64(octets: Liste[n8]) : Chaîne {
+    fixe alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    var out = Chaîne.nouvelle()
+    fixe n = octets.longueur()
+    var i: n64 = 0
+    tant i < n {
+        fixe b0 = octets[i] comme n64
+        fixe has1 = i + 1 < n
+        fixe has2 = i + 2 < n
+        fixe b1: n64 = si has1 { octets[i + 1] comme n64 } sinon { 0 }
+        fixe b2: n64 = si has2 { octets[i + 2] comme n64 } sinon { 0 }
+        fixe tri = (b0 << 16) | (b1 << 8) | b2
+        out.pousser_octet(alphabet.octet((tri >> 18) & 63))
+        out.pousser_octet(alphabet.octet((tri >> 12) & 63))
+        si has1 { out.pousser_octet(alphabet.octet((tri >> 6) & 63)) } sinon { out.pousser_octet(61) }
+        si has2 { out.pousser_octet(alphabet.octet(tri & 63)) } sinon { out.pousser_octet(61) }
+        i += 3
+    }
+    out
+}
+
+@sans_évasion
+fonc img_detecter_proto(pref: Chaîne) : Chaîne {
+    fixe p = minuscules_ascii(rogner(pref))
+    si p == "kitty" ou p == "iterm2" ou p == "halfblock" { rendre p }
+    si p == "iterm" { rendre "iterm2" }
+    si p == "halfblocks" ou p == "blocks" { rendre "halfblock" }
+    fixe term = minuscules_ascii(environnement("TERM", ""))
+    fixe tp = minuscules_ascii(environnement("TERM_PROGRAM", ""))
+    si contient(term, "kitty") ou non environnement("KITTY_WINDOW_ID", "").est_vide() ou tp == "ghostty" {
+        rendre "kitty"
+    }
+    si tp == "iterm.app" ou tp == "wezterm" { rendre "iterm2" }
+    "halfblock"
+}
+
+fonc img_vers_halfblock(img: ImageRgba, max_w: n64, max_rows: n64, couleurs: bool) : LogoResolu {
+    var tw = max_w
+    var th_px = (img.h * tw) / max_n64(1, img.w)
+    si th_px > max_rows * 2 {
+        th_px = max_rows * 2
+        tw = (img.w * th_px) / max_n64(1, img.h)
+    }
+    si tw < 4 { tw = 4 }
+    si th_px < 4 { th_px = 4 }
+    si (th_px % 2) != 0 { th_px += 1 }
+
+    var out = Chaîne.nouvelle()
+    var ry: n64 = 0
+    tant ry < th_px {
+        si ry > 0 { out.pousser_octet(10) }
+        fixe sy0 = (ry * img.h) / th_px
+        fixe sy1 = min_n64(img.h - 1, ((ry + 1) * img.h) / th_px)
+        pour x dans 0..tw {
+            fixe sx = min_n64(img.w - 1, (x * img.w) / tw)
+            fixe i0 = (sy0 * img.w + sx) * 4
+            fixe i1 = (sy1 * img.w + sx) * 4
+            fixe r0 = img.pixels[i0]; fixe g0 = img.pixels[i0 + 1]; fixe b0 = img.pixels[i0 + 2]
+            fixe r1 = img.pixels[i1]; fixe g1 = img.pixels[i1 + 1]; fixe b1 = img.pixels[i1 + 2]
+            si couleurs {
+                out.pousser("\x1b[38;2;"); out.pousser(décimal(r0 comme n64)); out.pousser(";"); out.pousser(décimal(g0 comme n64)); out.pousser(";"); out.pousser(décimal(b0 comme n64))
+                out.pousser(";48;2;"); out.pousser(décimal(r1 comme n64)); out.pousser(";"); out.pousser(décimal(g1 comme n64)); out.pousser(";"); out.pousser(décimal(b1 comme n64)); out.pousser("m")
+                out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(128)
+            } sinon {
+                fixe lum = ((r0 comme n64) + (g0 comme n64) + (b0 comme n64)) / 3
+                fixe ramp = " .:-=+*#%@"
+                out.pousser_octet(ramp.octet((lum * 9) / 255))
+            }
+        }
+        si couleurs { out.pousser("\x1b[0m") }
+        ry += 2
+    }
+    fixe pal: [Chaîne; 9] = ["39", "39", "39", "39", "39", "39", "39", "39", "39"]
+    LogoResolu(texte: out, palette: pal)
+}
+
+@sans_évasion
+fonc img_charger_logo(chemin: Chaîne, proto_pref: Chaîne, couleurs: bool) : ~LogoResolu {
+    fixe proto = img_detecter_proto(proto_pref)
+    si proto == "kitty" {
+        fixe raw = lire_octets(chemin) attraper _ { rendre Aucun }
+        fixe b64 = img_base64(raw)
+        var out = Chaîne.nouvelle()
+        fixe chunk_sz: n64 = 4096
+        var pos: n64 = 0
+        var first = ✅
+        tant pos < b64.longueur() {
+            fixe fin = min_n64(b64.longueur(), pos + chunk_sz)
+            fixe more: n64 = si fin < b64.longueur() { 1 } sinon { 0 }
+            si first {
+                out.pousser("\x1b_Ga=T,f=100,m=")
+                out.pousser(décimal(more))
+                out.pousser(";")
+                first = ❌
+            } sinon {
+                out.pousser("\x1b_Gm=")
+                out.pousser(décimal(more))
+                out.pousser(";")
+            }
+            out.pousser(b64.tranche(pos, fin))
+            out.pousser("\x1b\\")
+            pos = fin
+        }
+        fixe pal: [Chaîne; 9] = ["39", "39", "39", "39", "39", "39", "39", "39", "39"]
+        rendre Présent(LogoResolu(texte: out, palette: pal))
+    }
+    si proto == "iterm2" {
+        fixe raw = lire_octets(chemin) attraper _ { rendre Aucun }
+        fixe b64 = img_base64(raw)
+        var out = "\x1b]1337;File=inline=1;width=36:"
+        out.pousser(b64)
+        out.pousser("\x07")
+        fixe pal: [Chaîne; 9] = ["39", "39", "39", "39", "39", "39", "39", "39", "39"]
+        rendre Présent(LogoResolu(texte: out, palette: pal))
+    }
+    fixe img = selon img_decoder_png(chemin) { Présent(i) -> i.cloner(), _ -> { rendre Aucun } }
+    Présent(img_vers_halfblock(img, 36, 18, couleurs))
+}
+
+@sans_évasion
+fonc img_ansi16_rgb(code: n64) : ImgRgb {
+    si code == 30 ou code == 40 { rendre ImgRgb(r: 24, g: 26, b: 32) }
+    si code == 31 ou code == 41 { rendre ImgRgb(r: 224, g: 108, b: 117) }
+    si code == 32 ou code == 42 { rendre ImgRgb(r: 152, g: 195, b: 121) }
+    si code == 33 ou code == 43 { rendre ImgRgb(r: 229, g: 192, b: 123) }
+    si code == 34 ou code == 44 { rendre ImgRgb(r: 97, g: 175, b: 239) }
+    si code == 35 ou code == 45 { rendre ImgRgb(r: 198, g: 120, b: 221) }
+    si code == 36 ou code == 46 { rendre ImgRgb(r: 56, g: 189, b: 248) }
+    si code == 37 ou code == 47 { rendre ImgRgb(r: 220, g: 223, b: 228) }
+    si code == 90 ou code == 100 { rendre ImgRgb(r: 102, g: 110, b: 124) }
+    si code == 91 ou code == 101 { rendre ImgRgb(r: 240, g: 113, b: 120) }
+    si code == 92 ou code == 102 { rendre ImgRgb(r: 172, g: 220, b: 140) }
+    si code == 93 ou code == 103 { rendre ImgRgb(r: 255, g: 213, b: 128) }
+    si code == 94 ou code == 104 { rendre ImgRgb(r: 130, g: 170, b: 255) }
+    si code == 95 ou code == 105 { rendre ImgRgb(r: 210, g: 140, b: 240) }
+    si code == 96 ou code == 106 { rendre ImgRgb(r: 100, g: 215, b: 255) }
+    ImgRgb(r: 245, g: 247, b: 250)
+}
+
+@sans_évasion
+fonc img_ansi256_rgb(n: n64) : ImgRgb {
+    si n < 16 {
+        si n < 8 { rendre img_ansi16_rgb(30 + n) }
+        rendre img_ansi16_rgb(90 + n - 8)
+    }
+    si n < 232 {
+        fixe idx = n - 16
+        fixe r = (idx / 36) * 51
+        fixe g = ((idx / 6) % 6) * 51
+        fixe b = (idx % 6) * 51
+        rendre ImgRgb(r: r comme n8, g: g comme n8, b: b comme n8)
+    }
+    fixe gray = (8 + (n - 232) * 10) comme n8
+    ImgRgb(r: gray, g: gray, b: gray)
+}
+
+@sans_évasion
+fonc img_dessiner_rect(mut px: Liste[n8], img_w: n64, x0: n64, y0: n64, rw: n64, rh: n64, col: ImgRgb) {
+    pour y dans y0..(y0 + rh) {
+        pour x dans x0..(x0 + rw) {
+            fixe o = (y * img_w + x) * 4
+            px[o] = col.r; px[o + 1] = col.g; px[o + 2] = col.b; px[o + 3] = 255
+        }
+    }
+}
+
+@sans_évasion
+fonc img_largeur_visible(s: Chaîne) : n64 {
+    var w: n64 = 0
+    var i: n64 = 0
+    tant i < s.longueur() {
+        fixe b = s.octet(i)
+        si b == 27 et i + 1 < s.longueur() et s.octet(i + 1) == 91 {
+            i += 2
+            tant i < s.longueur() {
+                fixe c = s.octet(i); i += 1
+                si c >= 64 et c <= 126 { rompre }
+            }
+            continuer
+        }
+        fixe clen: n64 = si b >= 240 { 4 } sinon si b >= 224 { 3 } sinon si b >= 192 { 2 } sinon { 1 }
+        w += 1; i += clen
+    }
+    w
+}
+
+@sans_évasion
+fonc img_decoder_utf8(s: Chaîne, i: n64) : n64 {
+    fixe b = s.octet(i) comme n64
+    si b < 128 { rendre b }
+    si b >= 192 et b < 224 et i + 1 < s.longueur() {
+        rendre ((b & 0x1F) << 6) | ((s.octet(i + 1) comme n64) & 0x3F)
+    }
+    si b >= 224 et b < 240 et i + 2 < s.longueur() {
+        rendre ((b & 0x0F) << 12) | (((s.octet(i + 1) comme n64) & 0x3F) << 6) | ((s.octet(i + 2) comme n64) & 0x3F)
+    }
+    32
+}
+
+fonc img_exporter_carte_png(lignes_in: Liste[Chaîne], chemin: Chaîne) : bool {
+    var max_cols: n64 = 40
+    pour l dans lignes_in {
+        fixe w = img_largeur_visible(l.cloner())
+        si w > max_cols { max_cols = w }
+    }
+    fixe cw: n64 = 12
+    fixe ch: n64 = 18
+    fixe pad_x: n64 = 24
+    fixe pad_y: n64 = 20
+    fixe bar_h: n64 = 34
+    fixe img_w = pad_x * 2 + max_cols * cw
+    fixe img_h = bar_h + pad_y * 2 + max_n64(1, lignes_in.longueur()) * ch
+
+    var px: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..(img_w * img_h * 4) { px.pousser(0) }
+    fixe bg = ImgRgb(r: 17, g: 19, b: 24)
+    fixe bar_bg = ImgRgb(r: 30, g: 34, b: 43)
+    fixe border = ImgRgb(r: 50, g: 56, b: 70)
+    img_dessiner_rect(mut px, img_w, 0, 0, img_w, img_h, bg)
+    img_dessiner_rect(mut px, img_w, 0, 0, img_w, bar_h, bar_bg)
+    img_dessiner_rect(mut px, img_w, 0, 0, img_w, 1, border)
+    img_dessiner_rect(mut px, img_w, 0, img_h - 1, img_w, 1, border)
+    img_dessiner_rect(mut px, img_w, 0, 0, 1, img_h, border)
+    img_dessiner_rect(mut px, img_w, img_w - 1, 0, 1, img_h, border)
+    ((( Boutons fenêtre style macOS )))
+    img_dessiner_rect(mut px, img_w, 16, 11, 12, 12, ImgRgb(r: 255, g: 95, b: 86))
+    img_dessiner_rect(mut px, img_w, 36, 11, 12, 12, ImgRgb(r: 255, g: 189, b: 46))
+    img_dessiner_rect(mut px, img_w, 56, 11, 12, 12, ImgRgb(r: 39, g: 201, b: 63))
+
+    fixe def_fg = ImgRgb(r: 220, g: 223, b: 228)
+    pour r_i dans 0..lignes_in.longueur() {
+        fixe line = lignes_in[r_i].cloner()
+        var fg = def_fg
+        var bg_c = bg
+        var col_i: n64 = 0
+        var i: n64 = 0
+        tant i < line.longueur() {
+            fixe b = line.octet(i)
+            si b == 27 et i + 1 < line.longueur() et line.octet(i + 1) == 91 {
+                fixe start = i + 2
+                i += 2
+                tant i < line.longueur() {
+                    fixe c = line.octet(i); i += 1
+                    si c >= 64 et c <= 126 {
+                        si c == 109 {
+                            fixe sgr = line.tranche(start, i - 1)
+                            si sgr.est_vide() ou sgr == "0" { fg = def_fg; bg_c = bg }
+                            sinon {
+                                fixe ps = découper(sgr, 59)
+                                var pi: n64 = 0
+                                tant pi < ps.longueur() {
+                                    fixe code = selon naturel(ps[pi].cloner()) { Présent(v) -> v, _ -> 0 }
+                                    si code == 0 { fg = def_fg; bg_c = bg }
+                                    sinon si code == 39 { fg = def_fg }
+                                    sinon si code == 49 { bg_c = bg }
+                                    sinon si (code >= 30 et code <= 37) ou (code >= 90 et code <= 97) { fg = img_ansi16_rgb(code) }
+                                    sinon si (code >= 40 et code <= 47) ou (code >= 100 et code <= 107) { bg_c = img_ansi16_rgb(code) }
+                                    sinon si code == 38 et pi + 2 < ps.longueur() et ps[pi + 1].cloner() == "5" {
+                                        fixe n256 = selon naturel(ps[pi + 2].cloner()) { Présent(v) -> v, _ -> 7 }
+                                        fg = img_ansi256_rgb(n256); pi += 2
+                                    } sinon si code == 48 et pi + 2 < ps.longueur() et ps[pi + 1].cloner() == "5" {
+                                        fixe n256 = selon naturel(ps[pi + 2].cloner()) { Présent(v) -> v, _ -> 0 }
+                                        bg_c = img_ansi256_rgb(n256); pi += 2
+                                    } sinon si code == 38 et pi + 4 < ps.longueur() et ps[pi + 1].cloner() == "2" {
+                                        fixe cr = selon naturel(ps[pi + 2].cloner()) { Présent(v) -> v, _ -> 255 }
+                                        fixe cg = selon naturel(ps[pi + 3].cloner()) { Présent(v) -> v, _ -> 255 }
+                                        fixe cb = selon naturel(ps[pi + 4].cloner()) { Présent(v) -> v, _ -> 255 }
+                                        fg = ImgRgb(r: cr comme n8, g: cg comme n8, b: cb comme n8); pi += 4
+                                    } sinon si code == 48 et pi + 4 < ps.longueur() et ps[pi + 1].cloner() == "2" {
+                                        fixe cr = selon naturel(ps[pi + 2].cloner()) { Présent(v) -> v, _ -> 0 }
+                                        fixe cg = selon naturel(ps[pi + 3].cloner()) { Présent(v) -> v, _ -> 0 }
+                                        fixe cb = selon naturel(ps[pi + 4].cloner()) { Présent(v) -> v, _ -> 0 }
+                                        bg_c = ImgRgb(r: cr comme n8, g: cg comme n8, b: cb comme n8); pi += 4
+                                    }
+                                    pi += 1
+                                }
+                            }
+                        }
+                        rompre
+                    }
+                }
+                continuer
+            }
+            fixe cp = img_decoder_utf8(line, i)
+            fixe clen: n64 = si b >= 240 { 4 } sinon si b >= 224 { 3 } sinon si b >= 192 { 2 } sinon { 1 }
+            fixe px0 = pad_x + col_i * cw
+            fixe py0 = bar_h + pad_y + r_i * ch
+            si bg_c.r != bg.r ou bg_c.g != bg.g ou bg_c.b != bg.b {
+                img_dessiner_rect(mut px, img_w, px0, py0, cw, ch, bg_c)
+            }
+            pour gr dans 0..7 {
+                fixe bits = img_glyphe_ligne(cp, gr) comme n64
+                pour gc dans 0..5 {
+                    si ((bits >> (4 - gc)) & 1) != 0 {
+                        img_dessiner_rect(mut px, img_w, px0 + gc * 2, py0 + 2 + gr * 2, 2, 2, fg)
+                    }
+                }
+            }
+            col_i += 1
+            i += clen
+        }
+    }
+    img_encoder_png(ImageRgba(w: img_w, h: img_h, pixels: px), chemin)
+}

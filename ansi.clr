@@ -1,0 +1,172 @@
+((( Formatage ANSI, comptage visible UTF-8, pourcentages %{N}, durées et capacités. )))
+
+importer "std/nombres.clr"
+
+forme LigneLogo {
+    texte: Chaîne
+    visibles: n64
+}
+
+@sans_évasion
+fonc ansi_pousser_sgr(mut sortie: Chaîne, code: Chaîne) {
+    sortie.pousser("\x1b[")
+    sortie.pousser(code)
+    sortie.pousser("m")
+}
+
+fonc logo_ligne(src: Chaîne, palette: [Chaîne; 9], couleurs: bool) : LigneLogo {
+    var sortie = Chaîne.nouvelle()
+    si couleurs { ansi_pousser_sgr(mut sortie, palette[0]) }
+    var visibles: n64 = 0
+    var i: n64 = 0
+    fixe n = src.longueur()
+    tant i < n {
+        fixe debut = i
+        fixe b = src.octet(i)
+        i += 1
+        si b == 10 ou b == 13 { continuer }
+        si b == 27 {
+            si i < n et src.octet(i) == 91 {
+                i += 1
+                tant i < n et src.octet(i) != 10 {
+                    fixe fin = src.octet(i)
+                    i += 1
+                    si fin >= 64 et fin <= 126 { rompre }
+                }
+                si couleurs { sortie.pousser(src.tranche(debut, i)) }
+            }
+            continuer
+        }
+        si b == 36 et i < n {
+            fixe suivant = src.octet(i)
+            ((( $1..$9 )))
+            si suivant >= 49 et suivant <= 57 {
+                si couleurs { ansi_pousser_sgr(mut sortie, palette[(suivant comme n64) - 49]) }
+                i += 1
+                continuer
+            }
+            ((( ${1}..${9} )))
+            si suivant == 123 et i + 2 < n et src.octet(i + 2) == 125 {
+                fixe ch = src.octet(i + 1)
+                si ch >= 49 et ch <= 57 {
+                    si couleurs { ansi_pousser_sgr(mut sortie, palette[(ch comme n64) - 49]) }
+                    i += 3
+                    continuer
+                }
+            }
+            ((( $$ -> $ )))
+            si suivant == 36 { i += 1 }
+        }
+        sortie.pousser_octet(b)
+        var taille: n64 = 1
+        si b >= 192 et b < 224 { taille = 2 }
+        sinon si b >= 224 et b < 240 { taille = 3 }
+        sinon si b >= 240 et b < 248 { taille = 4 }
+        tant i < n et i - debut < taille {
+            fixe suite = src.octet(i)
+            si suite < 128 ou suite >= 192 { rompre }
+            sortie.pousser_octet(suite)
+            i += 1
+        }
+        visibles += 1
+    }
+    si couleurs { sortie.pousser("\x1b[0m") }
+    LigneLogo(texte: sortie, visibles: visibles)
+}
+
+@sans_évasion
+fonc formater_pct(valeur: Chaîne, couleurs: bool, col_val: Chaîne) : Chaîne {
+    var out = Chaîne.nouvelle()
+    fixe n = valeur.longueur()
+    var i: n64 = 0
+    tant i < n {
+        si valeur.octet(i) == 37 et i + 1 < n et valeur.octet(i + 1) == 123 {
+            var j = i + 2
+            var pct: n64 = 0
+            var ok = ❌
+            tant j < n {
+                fixe c = valeur.octet(j)
+                si c >= 48 et c <= 57 {
+                    ok = ✅
+                    si pct < 1000000 { pct = pct * 10 + ((c comme n64) - 48) }
+                    j += 1
+                } sinon {
+                    rompre
+                }
+            }
+            si ok et j < n et valeur.octet(j) == 125 {
+                si couleurs {
+                    fixe col = si pct >= 80 { "31" } sinon si pct >= 50 { "33" } sinon { "32" }
+                    ansi_pousser_sgr(mut out, col)
+                    out.pousser(décimal(pct))
+                    out.pousser("%")
+                    ansi_pousser_sgr(mut out, col_val)
+                } sinon {
+                    out.pousser(décimal(pct))
+                    out.pousser("%")
+                }
+                i = j + 1
+                continuer
+            }
+        }
+        out.pousser_octet(valeur.octet(i))
+        i += 1
+    }
+    out
+}
+
+@sans_évasion
+fonc formater_duree(sec: n64) : Chaîne {
+    fixe jours = sec / 86400
+    fixe heures = (sec % 86400) / 3600
+    fixe minutes = (sec % 3600) / 60
+    var s = Chaîne.nouvelle()
+    si jours > 0 {
+        s.pousser(jours.décimal())
+        s.pousser("d ")
+    }
+    si jours > 0 ou heures > 0 {
+        s.pousser(heures.décimal())
+        s.pousser("h ")
+    }
+    s.pousser(minutes.décimal())
+    s.pousser("m")
+    s
+}
+
+@sans_évasion
+fonc formater_capacite(octets: n64) : Chaîne {
+    fixe mio = octets / 1048576
+    si mio < 1024 {
+        var petit = mio.décimal()
+        petit.pousser(" MiB")
+        rendre petit
+    }
+    fixe dixiemes = (mio * 10 + 512) / 1024
+    var s = décimal(dixiemes / 10)
+    si dixiemes % 10 != 0 {
+        s.pousser(".")
+        s.pousser(décimal(dixiemes % 10))
+    }
+    s.pousser(" GiB")
+    s
+}
+
+@sans_évasion
+fonc formater_octets_court(octets: n64) : Chaîne {
+    si octets >= 1073741824 { rendre formater_capacite(octets) }
+    si octets >= 1048576 {
+        fixe m = octets / 1048576
+        var s = décimal(m)
+        s.pousser(" MiB")
+        rendre s
+    }
+    si octets >= 1024 {
+        var s = décimal(octets / 1024)
+        s.pousser(" KiB")
+        rendre s
+    }
+    var s = décimal(octets)
+    s.pousser(" B")
+    s
+}

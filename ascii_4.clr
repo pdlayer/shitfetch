@@ -1,0 +1,2241 @@
+((( Logos ASCII complets — partie 4/4 (généré depuis ascii.zig). )))
+
+@sans_évasion
+fonc asc4_trouver(nom: Chaîne) : ~Chaîne {
+    si nom == "aeros" { rendre Présent("""                 ooo OOO OOO ooo
+             oOO                 OOo
+         oOO                         OOo
+      oOO                               OOo
+    oOO                                   OOo
+  oOO                                       OOo
+ oOO                                         OOo
+                                              OOo
+                                               OOo
+                                               OOo
+                                               OOo
+                                               OOo
+                                               OOo
+oOO                                           OOo
+ oOO                                         OOo
+  oOO                                       OOo
+    oOO                                   OOo
+      oO                                OOo
+         oOO                         OOo
+             oOO                 OOo
+                 ooo OOO OOO ooo""") }
+    si nom == "aix" { rendre Présent("""           `:+ssssossossss+-`
+        .oys///oyhddddhyo///sy+.
+      /yo:+hNNNNNNNNNNNNNNNNh+:oy/
+    :h/:yNNNNNNNNNNNNNNNNNNNNNNy-+h:
+  `ys.yNNNNNNNNNNNNNNNNNNNNNNNNNNy.ys
+ `h+-mNNNNNNNNNNNNNNNNNNNNNNNNNNNNm-oh
+ h+-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN.oy
+/d`mNNNNNNN/::mNNNd::m+:/dNNNo::dNNNd`m:
+h//NNNNNNN: . .NNNh  mNo  od. -dNNNNN:+y
+N.sNNNNNN+ -N/ -NNh  mNNd.   sNNNNNNNo-m
+N.sNNNNNs  +oo  /Nh  mNNs` ` /mNNNNNNo-m
+h//NNNNh  ossss` +h  md- .hm/ `sNNNNN:+y
+:d`mNNN+/yNNNNNd//y//h//oNNNNy//sNNNd`m-
+ yo-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNm.ss
+ `h+-mNNNNNNNNNNNNNNNNNNNNNNNNNNNNm-oy
+   sy.yNNNNNNNNNNNNNNNNNNNNNNNNNNs.yo
+    :h+-yNNNNNNNNNNNNNNNNNNNNNNs-oh-
+      :ys:/yNNNNNNNNNNNNNNNmy/:sy:
+        .+ys///osyhhhhys+///sy+.
+            -/osssossossso/-""") }
+    si nom == "alpine2_small" { rendre Présent("""$1   /\ /\
+  /$2/ $1\  \
+ /$2//  $1\  \
+/$2//    $1\  \
+$2//      $1\  \
+         \""") }
+    si nom == "alter" { rendre Présent("""                      %,
+                    ^WWWw
+                   'wwwwww
+                  !wwwwwwww
+                 #`wwwwwwwww
+                @wwwwwwwwwwww
+               wwwwwwwwwwwwwww
+              wwwwwwwwwwwwwwwww
+             wwwwwwwwwwwwwwwwwww
+            wwwwwwwwwwwwwwwwwwww,
+           w~1i.wwwwwwwwwwwwwwwww,
+         3~:~1lli.wwwwwwwwwwwwwwww.
+        :~~:~?ttttzwwwwwwwwwwwwwwww
+       #<~:~~~~?llllltO-.wwwwwwwwwww
+      #~:~~:~:~~?ltlltlttO-.wwwwwwwww
+     @~:~~:~:~:~~(zttlltltlOda.wwwwwww
+    @~:~~: ~:~~:~:(zltlltlO    a,wwwwww
+   8~~:~~:~~~~:~~~~_1ltltu          ,www
+  5~~:~~:~~:~~:~~:~~~_1ltq             N,,
+ g~:~~:~~~:~~:~~:~:~~~~1q                N,""") }
+    si nom == "amiga" { rendre Présent("""                        ----.---
+                      :-==.-==-
+$2                     -=== ===:
+                    ===-:===.
+$3                  -+++:=++=
+                 =+++ +++.
+$6               .+++-=++=
+$4.::. :::     $6 :**+ +**-
+$4 :--:.---. $6 .+**=-***.
+$5  :--- ---::$6***:***+
+$5   .---::-$6=##*.*##-
+$7     ----+$6##=:##*.
+$7      :-$6###-*##+
+""") }
+    si nom == "android_small" { rendre Présent("""  ;,           ,;
+   ';,.-----.,;'
+  ,'           ',
+ /    O     O    \
+|                 |
+'-----------------'""") }
+    si nom == "antix" { rendre Présent("""                    \
+         , - ~ ^ ~ - \        /
+     , '              \ ' ,  /
+   ,                   \   '/
+  ,                     \  / ,
+ ,___,                   \/   ,
+ /   |   _  _  _|_ o     /\   ,
+|,   |  / |/ |  |  |    /  \  ,
+ \,_/\_/  |  |_/|_/|_/_/    \,
+   ,                  /     ,\
+     ,               /  , '   \
+      ' - , _ _ _ ,  '""") }
+    si nom == "aoscosretro" { rendre Présent("""$2          .........
+     ...................
+   .....................$1################$2
+ ..............     ....$1################$2
+..............       ...$1################$2
+.............         ..$1****************$2
+............     .     .$1****************$2
+...........     ...     $1................$2
+..........     .....     $1...............$2
+.........     .......     ...
+ .$3......                   $2.
+  $3.....      .....$2....    $4...........
+  $3....      ......$2.       $4...........
+  $3...      .......        $4...........
+  $3................        $4***********
+  $3................        $4###########
+  $3****************
+  $3################""") }
+    si nom == "apple_small" { rendre Présent("""        .:'
+    __ :'__
+$2 .'`__`-'__``.
+$3:__________.-'
+$4:_________:
+$4 :_________`-;
+$5  `.__.-.__.'""") }
+    si nom == "arch3" { rendre Présent("""                  .
+                 / \
+                /   \
+               /     \
+              /       \
+             />,       \
+            /  `*.      \
+           /      `      \
+          /               \
+         /                 \
+$2        /      ,.-+-..      \
+       /      ,/'   `\.      \
+      /      .|'     `|.   _  \
+     /       :|.     ,|;    `+.\
+    /        .\:     ;/,      "<\
+   /     __,--+"     "+--.__     \
+  /  _,+'"                 "'+._  \
+ /,-'                           `-.\
+'                                   '""") }
+    si nom == "archcraft" { rendre Présent("""$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⢰⡆$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$2⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⢠⣿⣿⡄$2⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$3⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⢀⣾⣿⣿⣿⡀$3⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$4⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣼⣿⣿⣿⣿⣷⡀$4⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$5⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣼⣿⣿⣿⣿⣿⣿⣷$5⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$6⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⢼⣿⣿⣿⣿⣿⣿⣿⣿⣧$6⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣰⣤⣈⠻⢿⣿⣿⣿⣿⣿⣿⣧$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$2⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣰⣿⣿⣿⣿⣮⣿⣿⣿⣿⣿⣿⣿⣧$2⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$3⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧$3⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$4⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧$4⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$5⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧$5⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄
+$6⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⣼⣿⣿⣿⣿⣿⡿⣿⣿⡟$6⠄⠄$1⠸⣿⣿⡿⣿⣿⣿⣿⣿⣷⡀$6⠄⠄⠄⠄⠄⠄⠄⠄
+$1⠄⠄⠄⠄⠄⠄⠄⠄$1⣼⣿⣿⣿⣿⣿⡏$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⠈⣿⣿⣿⣿⣿⣷⡀$1⠄⠄⠄⠄⠄⠄⠄
+$2⠄⠄⠄⠄⠄⠄$1⢀⣼⣿⣿⣿⣿⣿⣿⡗$2⠄⠄⠄$1⢀⣠⣤⣀⠄⠄⠄$1⠸⣿⣿⣿⣿⣿⣿⣷⡀$2⠄⠄⠄⠄⠄⠄
+$3⠄⠄⠄⠄⠄$1⢀⣾⣿⣿⣿⣿⣿⡏⠁$3⠄⠄⠄$1⢠⣿⣿⣿⣿⡇$3⠄⠄⠄⠄$1⢙⣿⣿⣻⠿⣿⣷⡀$3⠄⠄⠄⠄⠄
+$4⠄⠄⠄⠄$1⢀⣾⣿⣿⣿⣿⣿⣿⣷⣤⡀$4⠄⠄⠄$1⠻⣿⣿⡿⠃$4⠄⠄⠄$1⢀⣼⣿⣿⣿⣿⣦⣌⠙⠄$4⠄⠄⠄⠄
+$5⠄⠄⠄$1⢠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⠏$5⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⢿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀$5⠄⠄⠄
+$6⠄⠄$1⢠⣿⣿⣿⣿⣿⣿⣿⡿⠟⠋⠁$6⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⠙⠻⣿⣿⣿⣿⣿⣿⣿⣿⡄$6⠄⠄
+$1⠄$1⣠⣿⣿⣿⣿⠿⠛⠋⠁$1⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⠉⠙⠻⢿⣿⣿⣿⣿⣆$1⠄
+$1⡰⠟⠛⠉⠁$2⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄$1⠉⠙⠛⠿⢆""") }
+    si nom == "arco" { rendre Présent("""                   /-
+                  ooo:
+                 yoooo/
+                yooooooo
+               yooooooooo
+              yooooooooooo
+            .yooooooooooooo
+           .oooooooooooooooo
+          .oooooooarcoooooooo
+         .ooooooooo-oooooooooo
+        .ooooooooo-  oooooooooo
+       :ooooooooo.    :ooooooooo
+      :ooooooooo.      :ooooooooo
+     :oooarcooo         .oooarcooo
+    :ooooooooy           .ooooooooo
+   $1:ooooooooo   $2/ooooooooooooooooooo
+  $1:ooooooooo      $2.-ooooooooooooooooo.
+  $1ooooooooo-            $2-ooooooooooooo.
+ $1ooooooooo-                $2.-oooooooooo.
+$1ooooooooo.                    $2-ooooooooo""") }
+    si nom == "armbian" { rendre Présent("                ..\n            `:]x**j-,'\n       .,+t***********z\\<\"\n       ?******************;\n      '*n` .'`^,;;,^`'. ,cc.\n      -<.                .[l\n     //     ^^      ^^    \\\\\n     !^         $2^^$1         \":\n    'tt}`     $2!~]rj_$1     \")t/.\n    Itttt?'   $2~~]rr]$1   `{tttt,\n    \\tttttt!\"\"I$2_]r($1\"\"\"~tttttt1\n  '_tttttttttttt$2)f$1tttttttttttti.\n \\*ztttttttttttttttttttttttttf**[\nl**c)tttttttttttttttttttttttt(z**,\n.z*x.`tttttttttttttttttttttttt.`u*n\n>`   (tttttttttttttttttttttt]   \"I\n     ,tttttttttttttttttttttt`\n     ./ttttt$2f$1tttttttt$2f$1ttttt(\n      'I)$2))(\\()($1tt$2))|\\()($1{;'\n        $2.~~~~~~~|)~~~~~~~<$1\n        '$2[)))))1$1|($2)))))))$1?\n          $2\",,,\"    \",,,^") }
+    si nom == "artix2" { rendre Présent("""                   .:                   
+                  .==:                  
+                 .====:                 
+                .======:                
+               .========:               
+              .==========:              
+             .============:             
+              .-===========:            
+                 .:-========:           
+          .-:.       .:======:          
+         .======:..      :-===.         
+        .============:..    .:=.        
+       .==================:..           
+      .=======================:         
+     .====================::.    .      
+     ================::.      :-===     
+    ============-:.       .:========    
+   ========-:.           :-==========   
+  =====:.                    ..:-=====  
+ =::.                              ..:: 
+""") }
+    si nom == "arya" { rendre Présent("""$1                `oyyy/$2-yyyyyy+
+$1               -syyyy/$2-yyyyyy+
+$1              .syyyyy/$2-yyyyyy+
+$1              :yyyyyy/$2-yyyyyy+
+$1           `/ :yyyyyy/$2-yyyyyy+
+$1          .+s :yyyyyy/$2-yyyyyy+
+$1         .oys :yyyyyy/$2-yyyyyy+
+$1        -oyys :yyyyyy/$2-yyyyyy+
+$1       :syyys :yyyyyy/$2-yyyyyy+
+$1      /syyyys :yyyyyy/$2-yyyyyy+
+$1     +yyyyyys :yyyyyy/$2-yyyyyy+
+$1   .oyyyyyyo. :yyyyyy/$2-yyyyyy+ ---------
+$1  .syyyyyy+`  :yyyyyy/$2-yyyyy+-+syyyyyyyy
+$1 -syyyyyy/    :yyyyyy/$2-yyys:.syyyyyyyyyy
+$1:syyyyyy/     :yyyyyy/$2-yyo.:syyyyyyyyyyy""") }
+    si nom == "asteroidos" { rendre Présent("""$1                    ***
+$1                   *****
+$1                **********
+$1              ***************
+$1           *///****////****////.
+$2         (/////// /////// ///////(
+$2      /(((((//*     //,     //((((((.
+$2    (((((((((((     (((        ((((((((
+$2 *(((((((((((((((((((((((        ((((((((
+$3    (((((#(((((((#(((((        ((#(((((
+$3     (#(#(#####(#(#,       ####(#(#
+$3         #########        ########
+$3           /########   ########
+$4              #######%#######
+$4                (#%%%%%%%#
+$4                   %%%%%
+$4                    %%%""") }
+    si nom == "ataraxia" { rendre Présent("""               'l:
+        loooooo
+          loooo coooool
+ looooooooooooooooooool
+  looooooooooooooooo
+         lool   cooo
+        coooooooloooooooo
+     clooooo  ;lood  cloooo
+  :loooocooo cloo      loooo
+ loooo  :ooooool       loooo
+looo    cooooo        cooooo
+looooooooooooo      ;loooooo $2looooooc
+looooooooo loo   cloooooool    $2looooc
+ cooo       cooooooooooo       $2looolooooool
+            cooo:     $2coooooooooooooooooool
+$2                       loooooooooooolc:   loooc;
+$2                             cooo:    loooooooooooc
+$2                            ;oool         looooooo:
+$2                           coool          olc,
+$2                          looooc   ,,
+$2                        coooooc    loc
+$2                       :oooool,    coool:, looool:,
+$2                       looool:      ooooooooooooooo:
+$2                       cooolc        .ooooooooooool""") }
+    si nom == "axos" { rendre Présent("""               ▂🬭𜴧⎻𜷗𜴗𜴦𜵎⎻𜴧🬭▂
+        ▁▂𜴧━𜵼𜵶𜶮▂🬭🬭𜴐🭗  🬁𜴜🬭🬭▂𜶮▁𜵁━𜴧▂▁
+     𜷓𜵐🬂🬂🮂𜶮𜴸𜴪━𜴆🮂▔        ▔🮂𜴆━𜴩𜵳𜴸🮂🬂🬂𜶚🬿
+    🭄🬨▍ 🬜🮂▔      ▁▂▂🬭🬭▂▂▁      ▔🮂🬪 🮈🬕𜶿
+   🭄🭙▐▎𜵫       🭃██████████🭎      🭢𜶡🮇▌🭤𜶿
+  🭄🭙 ▐🭄🭙      🭋█████🭜𜴦█████🭀      🭤🭏▌ 🭤🭏
+ 𜵫🭗  🮉🭛       🭃███🭝🭙  🭥🭒███🭎       🭦▋  🭢𜶡
+▟🬮𜴧━🭷🭘       🭋████▄▂  ▂▄████🭀       🭣𜴇━𜴧🬯🭏
+🭕𜴸𜴆╾🭺🬽       🭃██🭡        🭖██🭐       🭈𜵡╼𜴆🬡🭠
+ 𜴤🬼  🮉🭀     🭋███΄        🭤███🭀     🭋▊  🭇𜵐
+  𜴠🬾 ▐𜴢🬾▁▁  🭃██𜴍          𜶘██🭐  ▁▁🭉🭫▌ 🭉🭠
+   𜴠🬾🮈▎𜶚 ▔🮂🬂▀🬎🬎            🮅🬎▀🬂🮂▔ 𜵐🮇▌🭉𜴏
+    𜴢🭿▍ 𜴬▂▁                    ▁▂🬜΄🮈🬲𜴏
+     🭥𜶡🬭🬭▂𜶭▁𜵁━𜴧▂▁        ▁▂𜴧━𜶷𜶭𜶮▂🬭🬭𜵫🭚
+        ▔⎺𜴆━𜴩▔𜶮🮂🬂🬂𜴜🬼  🭇𜴐🬂🬂🮂𜶮▔𜴨━𜴆⎺▔
+              ⠈🮂🭷𜴆╾𜶦𜷞🭄𜴬╼𜴆🬂🮂΄""") }
+    si nom == "bazzite" { rendre Présent("""              $1.,::;;;;;;;;::,.
+          .:;;;;;;;;;;;;;;;;;;;;:.
+        .;;;;;;;;;;;;;;;;;;;;;;;;;;.
+      .;;;;;;;;;;$2,;;;;;;;;;;,$1;;;;;;;;.
+     .;;;;;;;;;$2;OOOOOOOOOOOOOO;$1;;;;;;;
+    .;;;;;;;;;$2;OO;$1;;;;;;;;;;$2;OO;$1;;;;;;;
+    ;;;;;;;;;$2;OO;$1;;;;;$3,;;,$1;;;;$2;OO;$1;;;;;;
+   .;;;;;;;;;$2;OO;$1;;;;$3;OOOO;$1;;;$2;OO;$1;;;;;;.
+   ;;;;;;;;;;$2;OO;$1;;;$3;OO;;OO;$1;;$2;OO;$1;;;;;;;
+   ;;;;;;;;;;$2;OO;$1;;;$3;OO;;OO;$1;;$2;OO;$1;;;;;;;
+   .;;;;;;;;;$2;OO;$1;;;;$3;OOOO;$1;;;$2;OO;$1;;;;;;.
+    ;;;;;;;;;$2;OO;$1;;;;;$3';;'$1;;;;$2;OO;$1;;;;;;
+    ';;;;;;;;;$2;OO;$1;;;;;;;;;;$2;OO;$1;;;;;;;'
+     ';;;;;;;;;$2;OOOOOOOOOOOOOO;$1;;;;;;;'
+      ';;;;;;;;;;$2'::::::::::'$1;;;;;;;;'
+        ';;;;;;;;;;;;;;;;;;;;;;;;;;'
+          ':;;;;;;;;;;;;;;;;;;;;:'
+              ':::;;;;;;;;:::'""") }
+    si nom == "biglinux" { rendre Présent("""                                 ...
+                              :OWMMMNd.
+                            :NMMMMMMMMWc
+                  okkl.    kMMMMMW0xdOWMl
+  :             xMMMMMW.  kMMMMNc      lW.
+ :x             NMMMMMO  ,MMMM0.        'l
+ Xx              "lkk"   kMMMX      .okx,
+$2.MX      .cc;.    .xXKx. KMMM:    .OMMMMMl
+:MM'   'KMMMMWK:  0MMMMk xMMM.   lWMMMMMMM'
+cMMN:;xMMMMk::MMO oMMMMX .XMM. .KMMMWOOMMMd
+'MMMMMMMMN,   NMMx OMMMMl .kM0OMMMMk.  ;MMd
+ xMMMMMMd    .MMMW  :NMMMd  .ckKKx'     KMc
+  dWMNd.     oMMMN    lkNMX,            oM.
+ ;.         ;MMMMx      "MM:.           cO
+$3 .X.       oMMMMW.                      l.
+  dMk:..;xWMMMMW,
+   kMMMMMMMMMMX.
+    :XMMMMMMK:
+      ':MM:"      Made in Brazil""") }
+    si nom == "blackpanther" { rendre Présent("""$3                         ........
+                  .,»╔╗╗╬▄▄╫█▀▓▄▄╬╗╗g≈,.
+               ,j╗╬╣▓▓███████▌;»╙▀▀▀▀█▄▄╗j,
+            .≈╗╬▓██▀▀▀▀▀╠╙░░»»;:`$2``>$1▄ $3▐ ▓╫╗⌂,
+          .j╬▓█▀▒░░░░░░░░░»»»;:````      ╙▀█▌╬░,
+         ;╗▓█▄▄███████▀░░»»»»;```` ╓▄▄█▄▄φ  ██▌Ñ>.
+       .j╣█████▀▀░░░░░░░░»»╓▄▄¿``▄███████/▄████▓╬U.
+      .j╣▓██▀ÜÑ╦╦░░░░░░▐█@▄████⌐▐███████████████▓╬H.
+      «╫▓█▀░ÑÑ╩╦░░░░░░░░▀██████M"▀███████████████▓╫░
+     :]╣█▌ÑÑÑÑ▄▄██▀░░░░»»██████████████████████████Ñ~
+     »╫▓█╫ÑÑ▄███▀░░░░░»»▐██████████████████████████▌░
+    `j╣█▌Ñ╬████░░░░░░░»»▐████████████████████████▌▐█U`
+    `/╫█▌▄███▌░░░░░░░»»»;▀██████████████▀████████w▐█░`
+     ;╟█▌███▌░░░░░░░▄▄»»;:`▀▀████████▀Ü▄████████▌ ▐▌>`
+     `]▓████░░░░░░░░██⌂;:````╓▄▄µp╓▄▄██████████▀ ,█M`
+      "╠╣██▌░░░░░░░»██▌;````  ╙▀██████████████M  █▀"
+       "╟╣█░░░░░░░░»███⌂```      ▐▀████████▀░   █▌░`
+        "╩█▄░░░░░░»»▀███ ``           └└`     ,█▀"`
+         `░▀█▄░░░»»»»████@                  .▄█Ü`
+           `╙▀█▄@»»»;`▀███▌¿              ,▄▀Ñ"`
+             `"╨▀█▄▄▄░`▐█████▄,       ,▄▄▀▀░`
+                `"╙╩▀▀▀▀████████▓▌▌▌▀▀▀╨"``
+                    ``""░╚╨╝╝╝╝╨╨░""``""") }
+    si nom == "bluelight" { rendre Présent("""              oMMNMMMMMMMMMMMMMMMMMMMMMM
+              oMMMMMMMMMMMMMMMMMMMMMMMMM
+              oMMMMMMMMMMMMMMMMMMMMMMMMM
+              oMMMMMMMMMMMMMMMMMMMMMMMMM
+              -+++++++++++++++++++++++mM$2
+             ```````````````````````..$1dM$2
+           ```````````````````````....$1dM$2
+         ```````````````````````......$1dM$2
+       ```````````````````````........$1dM$2
+     ```````````````````````..........$1dM$2
+   ```````````````````````............$1dM$2
+.::::::::::::::::::::::-..............$1dM$2
+ `-+yyyyyyyyyyyyyyyyyyyo............$1+mMM$2
+     -+yyyyyyyyyyyyyyyyo..........$1+mMMMM$2
+        ./syyyyyyyyyyyyo........$1+mMMMMMM$2
+           ./oyyyyyyyyyo......$1+mMMMMMMMM$2
+              omdyyyyyyo....$1+mMMMMMMMMMM$2
+              $1oMMM$2mdhyyo..$1+mMMMMMMMMMMMM
+              oNNNNNNm$2dso$1mMMMMMMMMMMMMMM""") }
+    si nom == "bsd" { rendre Présent("""$1             ,        ,
+            /(        )`
+            \ \___   / |
+            /- _  `-/  '
+           ($2/\/ \ $1\   /\
+           $2/ /   | `    $1\
+           $3O O   $2) $1/    |
+           $2`-^--'$1`<     '
+          (_.)  _  )   /
+           `.___/`    /
+             `-----' /
+$4<----.     __ / __   \
+$4<----|====$1O)))$4==$1) \) /$4====|
+<----'    $1`--' `.__,' \
+             |        |
+              \       /       /\
+         $5______$1( (_  / \______/
+       $5,'  ,-----'   |
+       `--{__________)""") }
+    si nom == "cachyos_small" { rendre Présent("""     ...........
+    $2/,,,,$1...../
+   $2/,,,$1..$2,,$1../   $2()
+  $2/,,,,$1../
+ $2/,,,$1.../     $1/'\
+$2/,$1...../      $2\,/
+$2\,,,,,,\\             $1_
+ $2\,,$1....\\           $1/ \
+  $1\...$2,$1..\\          $2\_/
+   $1\..$2,,,,,,,,,,,,/
+    $1\$2,,$1........$2,,/""") }
+    si nom == "carbs" { rendre Présent("""             ..........
+          ..,;:ccccccc:;'..
+       ..,clllc:;;;;;:cllc,.
+      .,cllc,...     ..';;'.
+     .;lol;..           ..
+    .,lol;.
+    .coo:.
+   .'lol,.
+   .,lol,.
+   .,lol,.
+    'col;.
+    .:ooc'.
+    .'col:.
+     .'cllc'..          .''.
+      ..:lolc,'.......',cll,.
+        ..;cllllccccclllc;'.
+          ...',;;;;;;,,...
+                .....""") }
+    si nom == "centos" { rendre Présent("""                 ..
+               .PLTJ.
+              <><><><>
+     $2KKSSV' 4KKK $1LJ$4 KKKL.'VSSKK
+     $2KKV' 4KKKKK $1LJ$4 KKKKAL 'VKK
+     $2V' ' 'VKKKK $1LJ$4 KKKKV' ' 'V
+     $2.4MA.' 'VKK $1LJ$4 KKV' '.4Mb.
+   $4. $2KKKKKA.' 'V $1LJ$4 V' '.4KKKKK $3.
+ $4.4D $2KKKKKKKA.'' $1LJ$4 ''.4KKKKKKK $3FA.
+$4<QDD ++++++++++++  $3++++++++++++ GFD>
+ '$4VD $3KKKKKKKK'.. $2LJ $1..'KKKKKKKK $3FV
+   $4' $3VKKKKK'. .4 $2LJ $1K. .'KKKKKV $3'
+      $3'VK'. .4KK $2LJ $1KKA. .'KV'
+     $3A. . .4KKKK $2LJ $1KKKKA. . .4
+     $3KKA. 'KKKKK $2LJ $1KKKKK' .4KK
+     $3KKSSA. VKKK $2LJ $1KKKV .4SSKK
+              $2<><><><>
+               $2'MKKM'
+                 $2''""") }
+    si nom == "chaletos" { rendre Présent("""             `.//+osso+/:``
+         `/sdNNmhyssssydmNNdo:`
+       :hNmy+-`          .-+hNNs-
+     /mMh/`       `+:`       `+dMd:
+   .hMd-        -sNNMNo.  /yyy  /mMs`
+  -NM+       `/dMd/--omNh::dMM   `yMd`
+ .NN+      .sNNs:/dMNy:/hNmo/s     yMd`
+ hMs    `/hNd+-smMMMMMMd+:omNy-    `dMo
+:NM.  .omMy:/hNMMMMMMMMMMNy:/hMd+`  :Md`
+/Md` `sm+.omMMMMMMMMMMMMMMMMd/-sm+  .MN:
+/Md`      MMMMMMMMMMMMMMMMMMMN      .MN:
+:NN.      MMMMMMm....--NMMMMMN      -Mm.
+`dMo      MMMMMMd      mMMMMMN      hMs
+ -MN:     MMMMMMd      mMMMMMN     oMm`
+  :NM:    MMMMMMd      mMMMMMN    +Mm-
+   -mMy.  mmmmmmh      dmmmmmh  -hMh.
+     oNNs-                    :yMm/
+      .+mMdo:`            `:smMd/`
+         -ohNNmhsoo++osshmNNh+.
+            `./+syyhhyys+:``""") }
+    si nom == "chimera_linux" { rendre Présent("""$3ddddddddddddddc  $1,cc:
+$3ddddddddddddddc  $1,cc:
+$3ddddddddddddddd  $1,cc:
+$3ddddddddddddl:'  $1,cc:
+$3dddddddddl'    $1..;cc:
+$3dddddddo.   $1,:cccccc:
+$3ddddddl   $1,ccc:'''''
+$3dddddo.  $1;ccc.          ............
+        .ccc.           cccccccccccc
+$2......  $1.ccc.          .ccc'''''''''
+$2OOOOOk.  $1;ccc.        .ccc;   ......
+$2OOOOOOd   $1'ccc:,....,:ccc'   $4coooooo
+$2OOOOOOOx.   $1':cccccccc:'   $4.looooooo
+$2OOOOOOOOOd,     $1`'''`     $4.coooooooo
+$2OOOOOOOOOOOOdc,.    $4..,coooooooooooo
+$2OOOOOOOOOOOOOOOO'  $4.oooooooooooooooo
+$2OOOOOOOOOOOOOOOO'  $4.oooooooooooooooo
+$2OOOOOOOOOOOOOOOO'  $4.oooooooooooooooo""") }
+    si nom == "chonkysealos" { rendre Présent("""                  .-/-.
+            .:-=++****++=-:.
+        .:=+*##%%%%%%%%%%##*+=:.
+      :=*#%%%%%%%%%%%%%%%%%%%%#*=:
+    :=*#%%%%%%%%%%%%%%%%%%%%%%%%#*=.
+   -+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%#+-
+  =+#%%%%@@@@@@@%%%%%%%@@@@@@@%%%%%#+=
+ =+#@%%%%*+=-==*%%%%%%%#+====*%%%%%@#+=
+:+*%%%%@*       +@%%%@#       -@%%%%%*+:
+=+#%%%%%%#+====*###%%##*=--=+*%%%%%%%#+=
++*%%%%%%%@@##%%%%*=::=#%%%##%@%%%%%%%%*+
++*%%%%%%%@**@%%%%%@==@%%%%%@+#%%%%%%%%*+
+=+#%%%%%%@#*@%%%%%%**%%%%%@%+%%%%%%%%#+=
+:+*%%%%%%%@#*####**###*####*%@%%%%%%%*+:
+ =+#@%%%%%%@%%%%%%%@@%%%%%%%%%%%%%%@#+=
+  =+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#+=
+   -+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%*+-
+    .=*#%%%%%%%%%%%%%%%%%%%%%%%%#*=.
+      :=*##%%%%%%%%%%%%%%%%%%##*=:
+        .:=+*##%%%%%%%%%%##*+=:.
+            .:-=++****++=-:.""") }
+    si nom == "cleanjaro_small" { rendre Présent("""█████ ██████████
+█████ ██████████
+█████
+█████
+█████
+████████████████
+████████████████""") }
+    si nom == "cobalt" { rendre Présent("""$1                          ///
+$1                  ,//////////////
+$1    ///////////////////////////////
+$1    ///////////////$5***********$1//////
+    ////$5***********************$1/////
+    /////$5***********************$1////
+   //////$5,,,,,,,,,,,,,,,,,,,,,,$1///
+ //////$5,,,,,,,,,,,,,,,,,,,,,,,,,$1/////
+ /////$5,,,,,,,,,,,,,,,,,,,,,,,,,,,,$1/////
+$4 *****$3,,,,,,,,,,,,,,,,,,,,,,,,,,,,,$4*****
+ ******$3,,,,,,,,,,,,,,,,,,,,,,,,,,,,$4*****
+  *******$3,,,,,,,,,,,,,,,,,,,,,,,,,$4******
+    *******$3......................$4*******
+      ******$3....$4***********************
+        ****************************
+         *****""") }
+    si nom == "condres" { rendre Présent("""$1syyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy+$3.+.
+$1`oyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy+$3:++.
+$2/o$1+oyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/$3oo++.
+$2/y+$1syyyyyyyyyyyyyyyyyyyyyyyyyyyyy$3+ooo++.
+$2/hy+$1oyyyhhhhhhhhhhhhhhyyyyyyyyy$3+oo+++++.
+$2/hhh+$1shhhhhdddddhhhhhhhyyyyyyy$3+oo++++++.
+$2/hhdd+$1oddddddddddddhhhhhyyyys$3+oo+++++++.
+$2/hhddd+$1odmmmdddddddhhhhyyyy$3+ooo++++++++.
+$2/hhdddmo$1odmmmdddddhhhhhyyy$3+oooo++++++++.
+$2/hdddmmms$1/dmdddddhhhhyyys$3+oooo+++++++++.
+$2/hddddmmmy$1/hdddhhhhyyyyo$3+oooo++++++++++:
+$2/hhdddmmmmy$1:yhhhhyyyyy+$3+oooo+++++++++++:
+$2/hhddddddddy$1-syyyyyys+$3ooooo++++++++++++:
+$2/hhhddddddddy$1-+yyyy+$3/ooooo+++++++++++++:
+$2/hhhhhdddddhhy$1./yo:$3+oooooo+++++++++++++/
+$2/hhhhhhhhhhhhhy$1:-.$3+sooooo+++++++++++///:
+$2:sssssssssssso++$1$3`:/:--------.````````""") }
+    si nom == "crux" { rendre Présent("""         $1odddd
+      oddxkkkxxdoo
+     ddcoddxxxdoool
+     xdclodod  olol
+     xoc  xdd  olol
+     xdc  $2k00$1Okdlol
+     xxd$2kOKKKOkd$1ldd
+     xdco$2xOkdlo$1dldd
+     ddc:cl$2lll$1oooodo
+   odxxdd$3xkO000kx$1ooxdo
+  oxddx$30NMMMMMMWW0o$1dkkxo
+ oooxd$30WMMMMMMMMMW0o$1dxkx
+docldkXW$3MMMMMMMWWN$1Odolco
+xx$2dx$1kxxOKN$3WMMWN$10xdoxo::c
+$2xOkkO$10oo$3odOW$2WW$1XkdodOxc:l
+$2dkkkxkkk$3OKX$2NNNX0Oxx$1xc:cd
+ $2odxxdx$3xllo$2dddooxx$1dc:ldo
+   $2lodd$1dolccc$2ccox$1xoloo""") }
+    si nom == "cuerdos" { rendre Présent(""" ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀
+⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⣶⣾⣿⣿⣿⣶⣦⣄⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⣶⣿⣿⣿⡇
+⠀⠀⡄⢀⣤⣤⣤⣤⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣤⣤⣤⣤⣤⣤⣄⠀⣿⣿⣿⣿⣿⡇
+⠀⠀⡇⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣿⣿⣿⣿⣿⠁
+⠀⠀⣧⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃
+⠀⠀⡿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟⠁
+⠀⠀⡇⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠟⠋⠁
+⠀⠀⠇⠘⠿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⠿⠿⠛⠛⠋⠉
+⠀⠀⠀⠀⠀⠀⠀⠀⣿⣿⡇
+⠀⠀⠀⠀⠀⠀⠀⠀⠈⠉
+____________________________________
+| Optimizado hasta el último pixel |
+************************************""") }
+    si nom == "cycledream" { rendre Présent("""                .:ox00000kdc,              
+      ;;    'cdO.            dxl,.         
+      00 'oO'                    0x;       
+      00ko                         ,Oc     
+      x00Okxx                        lO'   
+                    .x,               .0c  
+              ;c   .O00'   ::          '0: 
+ .                 O0000.               o0.
+.0c        ,,;;:clO00000Olc:;;,,        .0l
+x0          ;00000000000000000c          00
+00             0000000000000.            0O
+x0.        ...  00000000000. ...        '0:
+.0c            ,00000000000o            .o 
+ o0.           O000;   '0000               
+  0k          .0     O     O'              
+   lO.                        ''.....      
+    .0o                          d000      
+       Oo'                     ,dO O0      
+         ;Oo;.             .;oO,   00      
+              xkdocc:ccodko                
+                  ;k0k,                    """) }
+    si nom == "debian" { rendre Présent("        $2_,met$$$$$$$$$$gg.\n     ,g$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$P.\n   ,g$$$$P\"\"       \"\"\"Y$$$$.\".\n  ,$$$$P'              `$$$$$$.\n',$$$$P       ,ggs.     `$$$$b:\n`d$$$$'     ,$P\"'   $1.$2    $$$$$$\n $$$$P      d$'     $1,$2    $$$$P\n $$$$:      $$$.   $1-$2    ,d$$$$'\n $$$$;      Y$b._   _,d$P'\n Y$$$$.    $1`.$2`\"Y$$$$$$$$P\"'\n `$$$$b      $1\"-.__\n  $2`Y$$$$b\n   `Y$$$$.\n     `$$$$b.\n       `Y$$$$b.\n         `\"Y$$b._\n             `\"\"\"\"") }
+    si nom == "devuan" { rendre Présent("""   ..,,;;;::;,..
+           `':ddd;:,.
+                 `'dPPd:,.
+                     `:b$$$$b`.
+                        'P$$$$$d`
+                         .$$$$$$$$$`
+                         ;$$$$$$$$$P
+                      .:P$$$$$$$$$$$$`
+                  .,:b$$$$$$$$$$$$$;'
+             .,:dP$$$$$$$$$$$$$$$$b:'
+      .,:;db$$$$$$$$$$$$$$$$$$$$Pd'`
+ ,db$$$$$$$$$$$$$$$$$$$$$$$$$$$$b:'`
+:$$$$$$$$$$$$$$$$$$$$$$$$b:'`
+ `$$$$$$$$$bd:''`
+   `'''`""") }
+    si nom == "dracos" { rendre Présent("""       `-:/-
+          -os:
+            -os/`
+              :sy+-`
+               `/yyyy+.
+                 `+yyyyo-
+                   `/yyyys:
+`:osssoooo++-        +yyyyyy/`
+   ./yyyyyyo         yo`:syyyy+.
+      -oyyy+         +-   :yyyyyo-
+        `:sy:        `.    `/yyyyys:
+           ./o/.`           .oyyso+oo:`
+              :+oo+//::::///:-.`     `.`""") }
+    si nom == "drauger" { rendre Présent("""                  -``-
+                `:+``+:`
+               `/++``++/.
+              .++/.  ./++.
+             :++/`    `/++:
+           `/++:        :++/`
+          ./+/-          -/+/.
+         -++/.            ./++-
+        :++:`              `:++:
+      `/++-                  -++/`
+     ./++.                    ./+/.
+    -++/`                      `/++-
+   :++:`                        `:++:
+ `/++-                            -++/`
+.:-.`..............................`.-:.
+`.-/++++++++++++++++++++++++++++++++/-.`""") }
+    si nom == "elementary_small" { rendre Présent("""  _______
+ / ____  \
+/  |  /  /\
+|__\ /  / |
+\   /__/  /
+ \_______/""") }
+    si nom == "encryptos" { rendre Présent("""     *******
+   ***       **.
+   **         **
+   **         **
+
+ *****************
+,,,,,,,,,,,,,,,,***
+,,,,,,,     ,,,,,,,
+,,,,,,,     ,,,,,,,
+,,,,,,,     ,,,,,,,
+,,,,,,,     ,,,,,,,
+,,,,,,,,,,,,,,,,,,,
+    ,,,,,,,,,,,,.""") }
+    si nom == "enos" { rendre Présent(""" ______ _   _         ____   _____
+|  ____| \ | |       / __ \ / ____|
+| |__  |  \| |______| |  | | (___
+|  __| | . ` |______| |  | |\___ \
+| |____| |\  |      | |__| |____) |
+|______|_| \_|       \____/|_____/""") }
+    si nom == "evolutionos" { rendre Présent("""               $2.':ldxxxxdo:,.
+           .lXMMMMMMMMMMMMMMMMNo'
+         dWMMMMMMMMMMMMMMMMMMMMMMWk
+      .OMMMMWWWWWWWWWWWWWWWWWWWMMMMM0;
+     kMMMMM$1XxxxxkkkkkkkkkkkkkkkK$2WMMMMMK.
+   .kMMMMMM$1Xddd0KKKKKKKKKKKKKKKN$2MMMMMMMN.
+   KMMMMMMM$1XdddX$2MMMMMMMMMMMMMMMMMMMMMMMMX.
+  cMMMMMMMM$1XdddX$2MMMMMMMMMMMMMMMMMMMMMMMMMo
+  KMMMMMMMM$1XdddX$2MMMMMMMMMMMMMMMMMMMMMMMMMN
+  XMMMMMMMM$1XdddX$2WO$1kkkkkkkK$2WK$1OOOX$2MMMMMMMMMW
+  XMMMMMMMM$1XdddX$2WO$1kkkkkkkK$2WK$1OOOX$2MMMMMMMMMW
+  0MMMMMMMM$1XdddX$2MWWWWWWWWWMWWWWWMMMMMMMMMN
+  cMMMMMMMM$1XdddX$2MMMMMMMMMMMMMMMMMMMMMMMMMd
+  .kMMMMMMM$1XdddX$2MMMMMMMMMMMMMMMMMMMMMMMM0.
+   .kMMMMMM$1XxxxN$2W0$1OOOOOOOOOOOOOK$2MMMMMMMK.
+     oMMMMM$1XxxxN$2W0$1OOOOOOOOOOOOOK$2WMMMMMk.
+      '0MMMWNNNWMWWWWWWWWWWWWWWWMMMMX;
+         cWMMMMMMMMMMMMMMMMMMMMMMWd
+            :KWMMMMMMMMMMMMMMWXo.
+                .cdO0KK00xl'
+                     ..""") }
+    si nom == "exherbo" { rendre Présent("""$2 ,
+OXo.
+NXdX0:    .cok0KXNNXXK0ko:.
+KX  '0XdKMMK;.xMMMk, .0MMMMMXx;  ...
+'NO..xWkMMx   kMMM    cMMMMMX,NMWOxOXd.
+  cNMk  NK    .oXM.   OMMMMO. 0MMNo  kW.
+  lMc   o:       .,   .oKNk;   ;NMMWlxW'
+ ;Mc    ..   .,,'    .0M$1g;$2WMN'dWMMMMMMO
+ XX        ,WMMMMW.  cM$1cfli$2WMKlo.   .kMk
+.Mo        .WM$1GD$2MW.   XM$1WO0$2MMk        oMl
+,M:         ,XMMWx::,''oOK0x;          NM.
+'Ml      ,kNKOxxxxxkkO0XXKOd:.         oMk
+ NK    .0Nxc$3:::::::::::::::$2fkKNk,      .MW
+ ,Mo  .NXc$3::$2qXWXb$3::::::::::$2oo$3::$2lNK.    .MW
+  ;Wo oMd$3:::$2oNMNP$3::::::::$2oWMMMx$3:$2c0M;   lMO
+   'NO;W0c$3:::::::::::::::$2dMMMMO$3::$2lMk  .WM'
+     xWONXdc$3::::::::::::::$2oOOo$3::$2lXN. ,WMd
+      'KWWNXXK0Okxxo,$3:::::::$2,lkKNo  xMMO
+        :XMNxl,';:lodxkOO000Oxc. .oWMMo
+          'dXMMXkl;,.        .,o0MMNo'
+             ':d0XWMMMMWNNNNMMMNOl'
+                   ':okKXWNKkl'""") }
+    si nom == "fedora" { rendre Présent("""             .',;::::;,'.
+         .';:cccccccccccc:;,.
+      .;cccccccccccccccccccccc;.
+    .:cccccccccccccccccccccccccc:.
+  .;ccccccccccccc;$2.:dddl:.$1;ccccccc;.
+ .:ccccccccccccc;$2OWMKOOXMWd$1;ccccccc:.
+.:ccccccccccccc;$2KMMc$1;cc;$2xMMc$1;ccccccc:.
+,cccccccccccccc;$2MMM.$1;cc;$2;WW:$1;cccccccc,
+:cccccccccccccc;$2MMM.$1;cccccccccccccccc:
+:ccccccc;$2oxOOOo$1;$2MMM000k.$1;cccccccccccc:
+cccccc;$20MMKxdd:$1;$2MMMkddc.$1;cccccccccccc;
+ccccc;$2XMO'$1;cccc;$2MMM.$1;cccccccccccccccc'
+ccccc;$2MMo$1;ccccc;$2MMW.$1;ccccccccccccccc;
+ccccc;$20MNc.$1ccc$2.xMMd$1;ccccccccccccccc;
+cccccc;$2dNMWXXXWM0:$1;cccccccccccccc:,
+cccccccc;$2.:odl:.$1;cccccccccccccc:,.
+ccccccccccccccccccccccccccccc:'.
+:ccccccccccccccccccccccc:;,..
+ ':cccccccccccccccc::;,.""") }
+    si nom == "fedora_kinoite" { rendre Présent(""" ,clll:.$2          .,::::::::::::'
+$1:ooooooo$2        .;::::::::::::::
+$1looooooo$2       ,:::::::::::::::'
+$1looooooo$2      .::::::::::::::::
+$1looooooo$2      ;:::::::::::::::.
+$1looooooo$2     .::::::::::::::::
+$1looooool$2;;;;,::::::::::::::::
+$1looool$2::,   .::::::::::::::
+$1looooc$2::     ;::
+$1looooc$2::;.  .::;
+$1loooool$2:::::::::::.
+$1looooooo$2.    .::::::'
+$1looooooo$2       .::::::,;,..
+$1looooooo$2          :::;' ';:;.
+$1looooooo$2          :::     :::
+$1cooooooo$2          .::'   '::.
+$1 .ooooc $2            ::, ,::
+                      ''''""") }
+    si nom == "fedora_small" { rendre Présent("""        ,'''''.
+       |   ,.  |
+       |  |  '_'
+  ,....|  |..
+.'  ,_;|   ..'
+|  |   |  |
+|  ',_,'  |
+ '.     ,'
+   '''''""") }
+    si nom == "finnix" { rendre Présent("""            ,,:;;;;:,,
+        ,;*%S########S%*;,
+      ;?#################S?:
+    :%######################?:
+   +##########################;
+  +############################;
+ :#############.**,#############,
+ *###########+      +###########+
+ ?##########  $3Finnix$1  ##########*
+ *###########,      ,###########+
+ :#############%..%#############,
+  *############################+
+   *##########################+
+    ;S######################%:
+     ,+%##################%;
+        :+?S##########S?+:
+            ,:;++++;:,""") }
+    si nom == "freebsd_small" { rendre Présent("""$1/\,-'''''-,/\
+\_)       (_/
+|           |
+|           |
+ ;         ;
+  '-_____-'""") }
+    si nom == "funtoo" { rendre Présent("""   .dKXXd                         .
+  :XXl;:.                      .OXo
+.'OXO''  .''''''''''''''''''''':XNd..'oco.lco,
+xXXXXXX, cXXXNNNXXXXNNXXXXXXXXNNNNKOOK; d0O .k
+  kXX  xXo  KNNN0  KNN.       'xXNo   :c; 'cc.
+  kXX  xNo  KNNN0  KNN. :xxxx. 'NNo
+  kXX  xNo  loooc  KNN. oNNNN. 'NNo
+  kXX  xN0:.       KNN' oNNNX' ,XNk
+  kXX  xNNXNNNNNNNNXNNNNNNNNXNNOxXNX0Xl
+  ...  ......................... .;cc;.""") }
+    si nom == "garuda_dragon" { rendre Présent("""                .:--=========--:..
+           .:-=+++++===-----=======-:.
+         :=++++-:..            ..:-===-:.
+       .+++=:.                      .-=---.
+     . :-:                            :---:
+      :=           .                     :---:
+       .=-:        :-.                    .---:
+         :-===--::. .::::.                  ---:
+      .::--====-===+=-----=-:                ---:
+ ::  :-++++====--=-:=====--=--:              .---
++**=:+++===++++++==- -===== -==-.             ---:
+*****+==++==--::::::======== . ===-.          :---
+****==++-::.:::::-.::--======-.-===           .---
+***+=+-::::--:.     -==:-==--=======-::. .    :---
+=**++-::::==       -+===-==: :::.:-=-==---    :--:
+.*+*-:::-+=        ...::====  .::  .=-:--.     ..
+ -*++:::=+-:             .:=-   -- .:  .  ...
+  =*++:.++-+:   .:.         =-.: :-:    ::   :.
+   -*++-=+=-+=-=++===-.     .====: .::::.
+    :++++++-:::--.-:===       --.
+     .=+++++- .=  +.=:=                .::
+       :=+++++:. .: : .              :----
+         .-++++=-:..            .:--===-.
+            .-=+++++===-----=======-:.""") }
+    si nom == "gentoo_small" { rendre Présent(""" _-----_
+(       \
+\    0   \
+ $2\        )
+ /      _/
+(     _-
+\____-""") }
+    si nom == "gnewsense" { rendre Présent("""                     ..,,,,..
+               .oocchhhhhhhhhhccoo.
+        .ochhlllllllc hhhhhh ollllllhhco.
+    ochlllllllllll hhhllllllhhh lllllllllllhco
+ .cllllllllllllll hlllllo  +hllh llllllllllllllc.
+ollllllllllhco''  hlllllo  +hllh  ``ochllllllllllo
+hllllllllc'       hllllllllllllh       `cllllllllh
+ollllllh          +llllllllllll+          hllllllo
+ `cllllh.           ohllllllho           .hllllc'
+    ochllc.            ++++            .cllhco
+       `+occooo+.                .+ooocco+'
+              `+oo++++      ++++oo+'""") }
+    si nom == "gobolinux" { rendre Présent("""  _____       _
+ / ____|     | |
+| |  __  ___ | |__   ___
+| | |_ |/ _ \| '_ \ / _ \
+| |__| | (_) | |_) | (_) |
+ \_____|\___/|_.__/ \___/""") }
+    si nom == "guix" { rendre Présent(""" ..                             `.
+ `--..```..`           `..```..--`
+   .-:///-:::.       `-:::///:-.
+      ````.:::`     `:::.````
+           -//:`    -::-
+            ://:   -::-
+            `///- .:::`
+             -+++-:::.
+              :+/:::-
+              `-....`""") }
+    si nom == "haiku2" { rendre Présent("""$2          :dc'
+       'l:;'$1,$2'ck.    .;dc:.
+       co    $1..$2k.  .;;   ':o.
+       co    $1..$2k. ol      $1.$20.
+       co    $1..$2k. oc     $1..$20.
+       co    $1..$2k. oc     $1..$20.
+.Ol,.  co $1...''$2Oc;kkodxOdddOoc,.
+ ';lxxlxOdxkxk0kd$1oooll$2dl$1ccc:$2clxd;
+     ..$1oOolllllccccccc:::::$2od;
+       cx:ooc$1:::::::;$2cooolcX.
+       cd$1.$2''cloxdoollc' $1...$20.
+       cd$1......$2k;$1.$2xl$1....  .$20.
+       .::c$1;..$2cx;$1.$2xo$1..... .$20.
+          '::c'$1...$2do$1..... .$2K,
+                  cd,.$1....:$2O,$1
+                    ':clod:'$1
+                        $1
+""") }
+    si nom == "hardenedbsd" { rendre Présent("""```                        $2`
+  ` `.....---...$2....--.```   -/
+  +o   .--`         $2/y:`      +.
+   yo`:.            $2:o      `+-
+    y/               $2-/`   -o/
+   .-                  $2::/sy+:.
+   /                     $2`--  /
+  `:                          $2:`
+  `:                          $2:`
+   /                          $2/
+   .-                        $2-.
+    --                      $2-.
+     `:`                  $2`:`
+$2       .--             `--.
+$2          .---.....----.""") }
+    si nom == "heliumos" { rendre Présent("""               ,,╥╥╥╦╦╦╥╥,,
+          ,╓╦Ñ╨^`_,,,,,,. `"╨╩Nw
+       ,╥Ñ^`,╥╦╫╫╫╫╫╫╫╫╫╫╫╫ÑN≥,`╙Ñ╦_
+     ,j╩_,╦Ñ╙╙╩╫╫╫╫╫╫╫╫╫╫╫╫╫Ñ╨╨╩N,`╨N,
+    j╩_╓╫╫Ñ ]N ]╫╫╫╫╫╫╫╫╫╫╫╫_]N ]╫Ñw_╩N
+  ,╫^ ]╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫N_╙╫
+ _╫`,╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫ `╫
+ ÑH ╫╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫╫_]Ñ
+j╫ ]╫╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫╫H ╫H
+j╫ ╟╫╫╫╫╫╫Ñ ╫╫,,,,,,,,,,,,,,,╫╫ ]╫╫╫╫╫╫╫ ╠N
+j╫ ]╫╫╫╫╫╫Ñ ╫╫```````````````╫╫ ]╫╫╫╫╫╫╫ 1╡
+ ╫_j╫╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫╫N ╫H
+ ╟H_╫╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫╫ jÑ
+ _╫╕ ╫╫╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫╫╫ ,╫
+   ╫╥ ╩╫╫╫Ñ ╫╫ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╫╫ ]╫╫╫Ñ ╓Ñ
+   _╚N_`╫╫Ñ ╩╩ ]╫╫╫╫╫╫╫╫╫╫╫╫ ╩╩ 1╫Ñ`,jÑ_
+     `╩N,`╨N╦╦Ñ╫╫╫╫╫╫╫╫╫╫╫╫╫N╦╥]╩`,╦╩`
+       _╙Ñ╦,`"╩Ñ╫╫╫╫╫╫╫╫╫╫╫Ñ╩^`,╥Ñ^_
+          _"╨N╦w,_ `````_ ,╓╦N╩^
+              __`"^╙╙╨╙╙^^`__""") }
+    si nom == "hybrid" { rendre Présent("""$1   /                          $2#
+$1////&                      $2#####
+$1/////                      $2######
+$1/////      //////////      $2######
+$1///// //////////////////// $2######
+$1////////////////////////// $2######
+$1/////////              /// $2######
+$1///////                  / $2######
+$1//////                     $2######
+$1/////                      $2######
+$1/////                      $2######
+$1/////                      $2######
+$1/////                      $2######
+$1/////                      $2######
+$1/////                      $2#########
+$1////&                       $2########""") }
+    si nom == "hypros" { rendre Présent("""           ___
+     ,adZZEEEE#&$2>=x.
+   $1,zAP*~'$4_,-$2'~*VM$2N&x.
+  $1,%&P^`$4<$3,.$4<<$2,-===--.N>x
+ $1.%M7$4//$3,%^$2,x<3#$13EEbo$2<&>&b
+ $1&#/$4/$3.<^$4/$2x<>^$4-.`$1`+&WW$2<&N&;
+$1/#/$4//$34$4//$2/W/    $4^+.`$1`###$2NM\
+$1##'$4|$3.l$4|$2,&/      $4`.',$1I#I$2HI#
+$1#I$4||$3`I$4|$2(#(       $3)`'$1)##$2H~^
+$1@\$4|||$3\$4\$2`X\      $3///$1,##%V$3'/
+$4\\\\\\$3Y,$2*@b, $3.-+//$1/&#%#/$3,'
+$4`\\\\$2,.$4\$3<$2`*$3^`x<$1,z<#&#x"$3,'
+ $3`x<<$2`Xx,$3`<_`$1+{##&@P^$4'>$3'
+  $3`<_<<$2^<\-.$3`*`>$1<^'$4,-'
+    $3`<_=-$2^\Xx$1XX\.$3+<.
+      $3`^<_-$2^<Xx$1#X\x$3+'-.
+          $3`"^^$2+*$1*``` $3```""") }
+    si nom == "irix" { rendre Présent("""           ./ohmNd/  +dNmho/-
+     `:+ydNMMMMMMMM.-MMMMMMMMMdyo:.
+   `hMMMMMMNhs/sMMM-:MMM+/shNMMMMMMh`
+   -NMMMMMmo-` /MMM-/MMM- `-omMMMMMN.
+ `.`-+hNMMMMMNhyMMM-/MMMshmMMMMMmy+...`
++mMNds:-:sdNMMMMMMMyyMMMMMMMNdo:.:sdMMm+
+dMMMMMMmy+.-/ymNMMMMMMMMNmy/-.+hmMMMMMMd
+oMMMMmMMMMNds:.+MMMmmMMN/.-odNMMMMmMMMM+
+.MMMM-/ymMMMMMmNMMy..hMMNmMMMMMmy/-MMMM.
+ hMMM/ `/dMMMMMMMN////NMMMMMMMd/. /MMMh
+ /MMMdhmMMMmyyMMMMMMMMMMMMhymMMMmhdMMM:
+ `mMMMMNho//sdMMMMM//NMMMMms//ohNMMMMd
+  `/so/:+ymMMMNMMMM` mMMMMMMMmh+::+o/`
+     `yNMMNho-yMMMM` NMMMm.+hNMMNh`
+     -MMMMd:  oMMMM. NMMMh  :hMMMM-
+      -yNMMMmooMMMM- NMMMyomMMMNy-
+        .omMMMMMMMM-`NMMMMMMMmo.
+          `:hMMMMMM. NMMMMMh/`
+             .odNm+  /dNms.""") }
+    si nom == "kaisen" { rendre Présent("""                  `:+oyyho.
+             `+:`sdddddd/
+        `+` :ho oyo++ohds-`
+       .ho :dd.  .: `sddddddhhyso+/-
+       ody.ddd-:yd- +hysssyhddddddddho`
+       yddddddhddd` ` `--`   -+hddddddh.
+       hddy-+dddddy+ohh/..+sddddy/:::+ys
+      :ddd/sdddddddddd- oddddddd       `
+     `yddddddddddddddd/ /ddddddd/
+:.  :ydddddddddddddddddo..sddddddy/`
+odhdddddddo- `ddddh+-``....-+hdddddds.
+-ddddddhd:   /dddo  -ydddddddhdddddddd-
+ /hdy:o - `:sddds   .`./hdddddddddddddo
+  `/-  `+hddyosy+       :dddddddy-.-od/
+      :sydds           -hddddddd`    /
+       .+shd-      `:ohddddddddd`
+                `:+ooooooooooooo:""") }
+    si nom == "kaos" { rendre Présent("""                     ..
+  .....         ..OSSAAAAAAA..
+ .KKKKSS.     .SSAAAAAAAAAAA.
+.KKKKKSO.    .SAAAAAAAAAA...
+KKKKKKS.   .OAAAAAAAA.
+KKKKKKS.  .OAAAAAA.
+KKKKKKS. .SSAA..
+.KKKKKS..OAAAAAAAAAAAA........
+ DKKKKO.=AA=========A===AASSSO..
+  AKKKS.==========AASSSSAAAAAASS.
+  .=KKO..========ASS.....SSSSASSSS.
+    .KK.       .ASS..O.. =SSSSAOSS:
+     .OK.      .ASSSSSSSO...=A.SSA.
+       .K      ..SSSASSSS.. ..SSA.
+                 .SSS.AAKAKSSKA.
+                    .SSS....S..""") }
+    si nom == "kernelos" { rendre Présent("""              .''''....''''.
+         .''...            ...''.
+       ''..                    ..''
+     '..                         ..''
+   .'.      .,,'..       .',,,'    ..'.
+  .'.       .,,,,'    .,,,,,'        .'.
+ .'.        .,,,,'  .,,,,,.           .'.
+ '..        .,,,,'',,,,;.             .''
+.'.         .,,,,,,,;;.               ..'
+.'.         .,,,,;;;;;$2,               $1..'.
+ '..        .,;;;,$2';;;;;,             $1..'
+ .'.        .;;$2;;'  .;;::::           $1.,.
+  '..       $2.;;;;'    .::::::.       $1.,'
+   '..      $2.;;;;'      .::::::.    $1.,$2'$1
+    .'..                          $2.',.
+      $1',..                      $2.','
+         $1.,,...              $2..',,.
+           ..,,''........',,,.
+                  ......""") }
+    si nom == "kiss2" { rendre Présent("""        ██████    ██████
+      ██$2██████$1████$2██████$1██
+    ██$3████$2████████████████$1██
+  ██$2██$3████$2██████████████████$1██
+██$2██$3██$2████$3████████████$2████████$1██
+██$2██████$3████████████████$2██████$1██
+██$2████████████████████████████$1██
+  ██$2████████████████████████$1██
+    ██$2██████$3████████$2██████$1██
+      ████$2████████████$1████
+          ████████████""") }
+    si nom == "krassos" { rendre Présent("""                  $2**@@@@@@@@@@@*
+             $2,@@@@%$1((((((((((((($2%@@@@,
+          $2#@@&$1((((((((((((((((((((((($2&@@%
+        $2@@&$1((((((((((((((((((((((((((((($2@@@
+      $2@@&$1((((((((((((((((((((((((((((((((($2&@@
+    $2.@@$1((((((((((((((((((((((((((((((((((((($2@@.
+    $2@@$1((((((((((((((((((((((((((((((((((((((($2@@
+   $2@@#$1((((((((((((((((((((((((((((($2%@@@@@@@#$1(#$2@@
+  $2.@@$1(((((((((((((((($2#%@@@@@@@@@&%#$1(((($2%@&$1(((($2@@.
+  $2.@@$1(((((((/($2&@@@@@@%$1(/(((((((((((((($2@@/$1((((($2@@.
+  $2.@@$1(///////////////////////////////$2@$1(///////$2@@
+   $2%@#$1/////////////////////////////($2#$1////////$2%@%
+   $2 @@$1(///////////////////////////$2%$1/////////($2@@
+     $2@@#$1***********************************$2%@@
+      $2*@@$1********************************$2/@@/
+        $2,@@#$1***************************$2%@@*
+           $2@@@&$1********************$2/@@@@
+               $2&@@@@&$1(//***//($2&@@@@&
+                  $2**@@@@@@@@@@@*""") }
+    si nom == "lainos" { rendre Présent("""$2                    /==\
+                    \==/
+$1               · · · · · · ·
+            · · · · · · · · · ·
+           · · · $2.-======-.$1· · · ·
+$2        .::.$1 ·$2.-============-.$1· $2.::.
+     .:==:$1· $2.:===:'$1. ·· .$2':===:.$1 ·$2:==:.
+  .:===:$1 · $2:===.$1 ·  $3.--.$1  · $2.===:$1 · $2:===:.
+ :===:$1· · $2:===.$1 · $3.:====:.$1 · $2.===:$1 · ·$2:===:
+(===:$1· · $2:===-$1 ·  $3:======:$1  · $2-===:$1 · ·$2:===)
+ :===:$1· · $2:===.$1 · $3':====:'$1 · $2.===:$1 · ·$2:===:
+  ':===:$1 · $2:===.$1 ·  $3'--'$1  · $2.===:$1 · $2:===:'
+     ':==:$1· $2':===:.$1' ·· '$2.:===:'$1 ·$2:==:'
+        '::'$1 · $2'===-.  .-==='$1 · $2'::'
+  $2/==\$1     · · · $2:===  ===:$1 · · ·     $2/==\
+  \==/$1      · · ·$2:===$1 ·$2===:$1· · ·      $2\==/$2
+         .-.   $1· $2:===$1· $2===:$1 ·$2   $2.-.
+         .===.   .===  ===.   .===.
+           .========    ========.
+             '''''        '''''""") }
+    si nom == "lfs" { rendre Présent("""$2            :@@@@@@@:
+$2            @@@@@@@@@-
+$2    .:%.    @@@@@@@@@+.       @%
+$2   *@@@%+:  :@@@@@@@%=: .=%@@@@@@=
+$2  :@@@@@@##@@@@@@@@@%*+%@%+@@@@@@@+
+$2  @@#$1####$2+@@@@@@@%:$1######$2=@@@@@@@@@-
+$2 *@%$1######$2.@@@@@#$1#########$2-@@@@@@@@#.
+$2 %@-$1#$2.@$1=$2:$1##$2+@@@@-$1###$2%@$1:$2=$1###$2*@#*+=-+#:
+$2 @@.$1#$2@@*$1=$2:$1#$2-%%**-$1##$2%@@%$1*$2*$1###$2#=-
+$2 @@-$1#$2@@@@+.-$3...$2:=.$1#$2%@@@@%$1###$2#-
+$2 %@%$1##$2*#:$3.o.....o...$2-%@+$1###$2#@+    -:
+$2 +@@*$1#$3....................$2+@@@@@@@@+
+$2  @%:$3....................._:$2@@@@@@@=.
+$2  .=:$3...............__*-=`.$2=@@@@@@#=.
+$2   :+:$3....:==*__*-=`:..==-:$2#@@@@@%+:
+$2     .--=-:  $3+..::.....-:    $2=%@*=:
+$2              :........-
+$2                .:...--.""") }
+    si nom == "lineageos" { rendre Présent("""              $1.--------.
+             /  .----.  \
+            |  |      |  |
+             \  '----'  /
+              '---||---'
+                  ||
+          .-------++-------.
+         /                  \
+    .---'---.            .---'---.
+   /  .---.  \          /  .---.  \
+  |  |     |  |        |  |     |  |
+   \  '---'  /          \  '---'  /
+    '-------'            '-------'""") }
+    si nom == "linux_small" { rendre Présent("""    $1___
+   ($2.. $1\
+   ($3<> $1|
+  /$2/  \ $1\
+ ( $2|  | $1/|
+$3_$1/\ $2__)$1/$3_$1)
+$3\/$1-____$3\/""") }
+    si nom == "linuxmint2" { rendre Présent("""             $2...-:::::-...
+          .-MMMMMMMMMMMMMMM-.
+      .-MMMM$1`..-:::::::-..`$2MMMM-.
+    .:MMMM$1.:MMMMMMMMMMMMMMM:.$2MMMM:.
+   -MMM$1-M---MMMMMMMMMMMMMMMMMMM.$2MMM-
+  :MMM$1:MM`  :MMMM:....::-...-MMMM:$2MMM:
+ :MMM$1:MMM`  :MM:`  ``    ``  `:MMM:$2MMM:
+.MMM$1.MMMM`  :MM.  -MM.  .MM-  `MMMM.$2MMM.
+:MMM$1:MMMM`  :MM.  -MM-  .MM:  `MMMM-$2MMM:
+:MMM$1:MMMM`  :MM.  -MM-  .MM:  `MMMM:$2MMM:
+:MMM$1:MMMM`  :MM.  -MM-  .MM:  `MMMM-$2MMM:
+.MMM$1.MMMM`  :MM:--:MM:--:MM:  `MMMM.$2MMM.
+ :MMM$1:MMM-  `-MMMMMMMMMMMM-`  -MMM-$2MMM:
+  :MMM$1:MMM:`                `:MMM:$2MMM:
+   .MMM$1.MMMM:--------------:MMMM.$2MMM.
+     '-MMMM$1.-MMMMMMMMMMMMMMM-.$2MMMM-'
+       '.-MMMM$1``--:::::--``$2MMMM-.'
+            '-MMMMMMMMMMMMM-'
+               ``-:::::-``""") }
+    si nom == "live_raizo" { rendre Présent("""             `......`
+        -+shmNMMMMMMNmhs/.
+     :smMMMMMmmhyyhmmMMMMMmo-
+   -hMMMMd+:. `----` .:odMMMMh-
+ `hMMMN+. .odNMMMMMMNdo. .yMMMMs`
+ hMMMd. -dMMMMmdhhdNMMMNh` .mMMMh
+oMMMm` :MMMNs.:sddy:-sMMMN- `NMMM+
+mMMMs  dMMMo sMMMMMMd yMMMd  sMMMm
+----`  .---` oNMMMMMh `---.  .----
+              .sMMy:
+               /MM/
+              +dMMms.
+             hMMMMMMN
+            `dMMMMMMm:
+      .+ss+sMNysMMoomMd+ss+.
+     +MMMMMMN` +MM/  hMMMMMNs
+     sMMMMMMm-hNMMMd-hMMMMMMd
+      :yddh+`hMMMMMMN :yddy/`
+             .hMMMMd:
+               `..`""") }
+    si nom == "lubuntu" { rendre Présent("""           `.:/ossyyyysso/:.
+        `.:yyyyyyyyyyyyyyyyyy:.`
+      .:yyyyyyyyyyyyyyyyyyyyyyyy:.
+    .:yyyyyyyyyyyyyyyyyyyyyyyyyyyy:.
+   -yyyyyyyyyyyyyy$2+hNMMMNh+$1yyyyyyyyy-
+  :yy$2mNy+$1yyyyyyyy$2+Nmso++smMdhyysoo+$1yy:
+ -yy$2+MMMmmy$1yyyyyy$2hh$1yyyyyyyyyyyyyyyyyyy-
+.yyyy$2NMN$1yy$2shhs$1yyy$2+o$1yyyyyyyyyyyyyyyyyyyy.
+:yyyy$2oNM+$1yyyy$2+sso$1yyyyyyy$2ss$1yyyyyyyyyyyyy:
+:yyyyy$2+dNs$1yyyyyyy$2++$1yyyyy$2oN+$1yyyyyyyyyyyy:
+:yyyyy$2oMMmhysso$1yyyyyyyyyy$2mN+$1yyyyyyyyyyy:
+:yyyyyy$2hMm$1yyyyy$2+++$1yyyyyyy$2+MN$1yyyyyyyyyyy:
+.yyyyyyy$2ohmy+$1yyyyyyyyyyyyy$2NMh$1yyyyyyyyyy.
+ -yyyyyyyyyy$2++$1yyyyyyyyyyyy$2MMh$1yyyyyyyyy-
+  :yyyyyyyyyyyyyyyyyyyyy$2+mMN+$1yyyyyyyy:
+   -yyyyyyyyyyyyyyyyy$2+sdMMd+$1yyyyyyyy-
+    .:yyyyyyyyy$2hmdmmNMNdy+$1yyyyyyyy:.
+      .:yyyyyyy$2my$1yyyyyyyyyyyyyyy:.
+        `.:yyyy$2s$1yyyyyyyyyyyyy:.`
+           `.:/oosyyyysso/:.`
+""") }
+    si nom == "macos" { rendre Présent("                     ..'\n                 ,xNMM.\n               .OMMMMo\n               lMM\"\n     .;loddo:.  .olloddol;.\n   cKMMMMMMMMMMNWMMMMMMMMMM0:\n $2.KMMMMMMMMMMMMMMMMMMMMMMMWd.\n XMMMMMMMMMMMMMMMMMMMMMMMX.\n$3;MMMMMMMMMMMMMMMMMMMMMMMM:\n:MMMMMMMMMMMMMMMMMMMMMMMM:\n$4.MMMMMMMMMMMMMMMMMMMMMMMMX.\n kMMMMMMMMMMMMMMMMMMMMMMMMWd.\n $5'XMMMMMMMMMMMMMMMMMMMMMMMMMMk\n  'XMMMMMMMMMMMMMMMMMMMMMMMMK.\n    $6kMMMMMMMMMMMMMMMMMMMMMMd\n     ;KMMMMMMMWXXWMMMMMMMk.\n       \"cooc*\"    \"*coo'\"") }
+    si nom == "macos_old" { rendre Présent("""                       $3@@
+                      $3@@
+$2((((((((((((((((((((($3@@$1******************
+$2(((((((((((((((((((($3@@$1*******************
+$2(((((((((($3%%$2((((((($3@@$1********$3@@$1**********
+$2(((((((((($3%%$2(((((($3@@$1*********$3@@$1**********
+$2((((((((((((((((($3@@$1**********************
+$2(((((((((((((((($3@@$1***********************
+$2((((((((((((((($3@@$1************************
+$2(((((((((((((($3@@@@@@@@$1*******************
+$2(((((((((((((((((((($3@@$1*******************
+$2(((((((($3%%%%%%%%%%%@@@@@@@@@@@@@@$1********
+$2(((((((((((((((((((($3@@$1*******************
+$2((((((((((((((((((((($3@@$1******************
+                      $3@@
+$3                       @@
+$3                        @@""") }
+    si nom == "magix" { rendre Présent("""                $2@
+           @@--=====@@
+      @@--==@@     @@====+@
+     @-@@               @==@
+    @=@
+   @=@$1   @=@  @-====  @=@$2
+  @=@$1    @-===@==++@===+@$2
+ @=@$1     @--====@@=====+@$2
+-=@$1      @--==========++@$2
+==$1       @--==========++@$2     @=@
+@==$1      @--=======@==++@$2    @=+@
+ @==$1      @-==========++$2    @=@
+  @==$1      @-=======@=%$2    @=@
+   @==$1        @@@@@@$2      @=@
+    @====@@@         @@===+%
+        @@=====@@==++++@@
+              =#@=@
+             @==@++@
+               @@@
+""") }
+    si nom == "mandriva" { rendre Présent("""$2                        ``
+                       `-.
+$1      `               $2.---
+$1    -/               $2-::--`
+$1  `++    $2`----...```-:::::.
+$1 `os.      $2.::::::::::::::-```     `  `
+$1 +s+         $2.::::::::::::::::---...--`
+$1-ss:          $2`-::::::::::::::::-.``.``
+$1/ss-           $2.::::::::::::-.``   `
+$1+ss:          $2.::::::::::::-
+$1/sso         $2.::::::-::::::-
+$1.sss/       $2-:::-.`   .:::::
+$1 /sss+.    $2..`$1  `--`    $2.:::
+$1  -ossso+/:://+/-`        $2.:`
+$1    -/+ooo+/-.              $2`""") }
+    si nom == "matuusos" { rendre Présent("""░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░▒▓▓████▓▒▒░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░▒▓████████████▓░░░░░░░░░░░░░░
+░░░░░░░░░░░░▓████████████████▒░░░░░░░░░░░░
+░░░░░░░░░░░▓██████████████████▒░░░░░░░░░░░
+░░░░░░░░░░▓████▒▓███████▓▓█████░░░░░░░░░░░
+░░░░░░░░░░██████▓░▓████▒░██████▓░░░░░░░░░░
+░░░░░░░░░▒███████▓░▒▓▒░░████████░░░░░░░░░░
+░░░░░░░░░▒█████████▒░░░█████████░░░░░░░░░░
+░░░░░░░░░░██████████▓▒██████████░░░░░░░░░░
+░░░░░░░░░░▓████████████████████▒░░░░░░░░░░
+░░░░░░░░░░░███████████████████▓░░░░░░░░░░░
+░░░░░░░░░░░░█████████████████▓░░░░░░░░░░░░
+░░░░░░░░░░░░░▓██████████████▒░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░▒▓████████▓░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░""") }
+    si nom == "mer" { rendre Présent("""                         dMs
+                         .-`
+                       `y`-o+`
+                        ``NMMy
+                      .--`:++.
+                    .hNNNNs
+                    /MMMMMN
+                    `ommmd/ +/
+                      ````  +/
+                     `:+sssso/-`
+  .-::. `-::-`     `smNMNmdmNMNd/      .://-`
+.ymNMNNdmNMMNm+`  -dMMh:.....+dMMs   `sNNMMNo
+dMN+::NMMy::hMM+  mMMo `ohhy/ `dMM+  yMMy::-
+MMm   yMM-  :MMs  NMN` `:::::--sMMh  dMM`
+MMm   yMM-  -MMs  mMM+ `ymmdsymMMMs  dMM`
+NNd   sNN-  -NNs  -mMNs-.--..:dMMh`  dNN
+---   .--`  `--.   .smMMmdddmMNdo`   .--
+                     ./ohddds+:`
+                     +h- `.:-.
+                     ./`.dMMMN+
+                        +MMMMMd
+                        `+dmmy-
+                      ``` .+`
+                     .dMNo-y.
+                     `hmm/
+                         .:`
+                         dMs""") }
+    si nom == "minimal" { rendre Présent("""         #####
+       #####
+     #####
+   ######
+ ######
+#####
+#####     #####
+ ######     #####
+   ######     #####
+     ######    ######
+       #####     ######
+         #####     #####
+                   #####
+                 ######
+               ######
+             ######
+            #####
+          #####
+""") }
+    si nom == "miraclelinux" { rendre Présent("""            ,A
+          .###
+     .#' .####   .#.
+   r##:  :####   ####.
+  +###;  :####  ######C
+  :####:  #### ,######".#.
+.# :####. :### #####'.#####.
+##: `####. ### ###'.########+.
+#### `####::## ##'.#######+'
+ ####+.`###i## #',####:'
+ `+###MI`##### 'l###:'
+   `+####+`### ;#E'
+      `+###:## #'
+         `:### '
+           '##
+            ';""") }
+    si nom == "mx2" { rendre Présent("""@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@@@%*+--:------=+*%@@@@@@@@@@@@
+@@@@@@@@@#=. .-+#%@@@@@%#*+--=#@@@@@@@@@
+@@@@@@@+. .=%@@@@@@@@@@@@@@@@*-:+@@@@@@@
+@@@@@*.  *@@@@@@@@@@@@@@@@@@@@@%-.*@@@@@
+@@@@-  -@@@@@@@@@@@@@@@@@@@@@@@#:  -@@@@
+@@@:  -@@@@@@@=.*@@@@@@@@@@@@%-   = :@@@
+@@=  .@@@@@@@@%- :%@@@@@@@@@+   -%@# =@@
+@%   +@@@@@@@@@@#. =@@@@@@*.  .*@@@@. %@
+@+   *@@@@@@*..*@@+  *@@%-   =@@@@@@- +@
+@=   *@@@@%-    -%@@- :=   -%@@@@@@@: +@
+@+   :@@@=        +@@=   .#@@@@@@@@%  *@
+@%    +*.          .:     *@@#: +@@:  @@
+@@+                   :%@- :-    ::  +@@
+@@@-                  .=@@=         -@@@
+@@+.                     .           +@@
+%=..:.................::...........:..-%
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@""") }
+    si nom == "nekos" { rendre Présent("""                        @@@@@
+                     @@@@@@@@@.
+                  @@@@@@@@    @@@
+               @@@@@@@@@@@     @@.
+              @@@@@@@@@@@@@      .
+             @@@@@@@@@@@@@@@@@   ,
+           @@@@@@@@@@@@@@@@@@@
+          @@@@@$2///$1@@@@@@@$2///$1@@@
+          @@@@$2/***$1@@@@@@@$2**//$1@@@@
+       @@@@@@@@@@@@@@@@@@@@@@@@@@@@
+          @@@@@@@@@@@@@@@@@@@@@@@
+         @@@/   /@@@@@@@@@/   /@@@
+      @@@@@@     @@@$3██$1@@@@     @@@@@@
+      @@@@@@/   /@$2██$3██$2██$1@@/   /@@@@@@
+       @@@@@@@@@@@@@@@@@@@@@@@@@@@@
+                 ##########%%%%
+                 ##########%%  %%
+         @     @@@#######@@%%%
+      @@@      @@@@####@@@@   %
+   @@@        @@@@@@@#@@@@@@@
+   @@@        @@@@@@@@@@@@@@@
+   @@@@      @@@@@@@@@@@@@@@@@
+      @@@@@@@@@@@@@@@@@@@@@@@@""") }
+    si nom == "netbsd_small" { rendre Présent("""$2 \\$1`-______,----__
+$2  \\       $1 __,---`_
+$2   \\      $1 `.____
+$2    \\$1-______,----`-
+$2     \\
+$2      \\
+$2       \\
+$2        \\""") }
+    si nom == "nitrux" { rendre Présent("""`:/.
+`/yo
+`/yo
+`/yo      .+:.
+`/yo      .sys+:.`
+`/yo       `-/sys+:.`
+`/yo           ./sss+:.`
+`/yo              .:oss+:-`
+`/yo                 ./o///:-`
+`/yo              `.-:///////:`
+`/yo           `.://///++//-``
+`/yo       `.-:////++++/-`
+`/yo    `-://///++o+/-`
+`/yo `-/+o+++ooo+/-`
+`/s+:+oooossso/.`
+`//+sssssso:.
+`+syyyy+:`
+:+s+-""") }
+    si nom == "nixos_old_small" { rendre Présent("""$1  \\  $2\\ //
+$1 ==\\__$2\\/ $1//
+$2   //   $2\\$1//
+$2==//     $1//==
+$2 //$1\\$2___$1//
+$2// $1/\\  $2\\==
+  $1// \\  $2\\""") }
+    si nom == "nura" { rendre Présent("""                 /\
+                /  \
+               /    \
+              /      \
+             /        \
+            /          \
+            \           \
+          /\ \____       \
+         /  \____ \       \
+        /       /  \       \
+       /       /    \    ___\
+      /       /      \  / ____
+     /       /        \/ /    \
+    /       / __________/      \
+   /        \ \                 \
+  /          \ \                 \
+ /           / /                  \
+/___________/ /____________________\""") }
+    si nom == "nurunner" { rendre Présent("""                  ,xc
+                ;00cxXl
+              ;K0,   .xNo.
+            :KO'       .lXx.
+          cXk.    ;xl     cXk.
+        cXk.    ;k:.,xo.    cXk.
+     .lXx.    :x::0MNl,dd.    :KO,
+   .xNx.    cx;:KMMMMMNo'dx.    ;KK;
+ .dNl.    cd,cXMMMMMMMMMWd,ox'    'OK:
+;WK.    'K,.KMMMMMMMMMMMMMWc.Kx     lMO
+ 'OK:    'dl'xWMMMMMMMMMM0::x:    'OK:
+   .kNo    .xo'xWMMMMMM0;:O:    ;KK;
+     .dXd.   .do,oNMMO;ck:    ;00,
+        oNd.   .dx,;'cO;    ;K0,
+          oNx.    okk;    ;K0,
+            lXx.        :KO'
+              cKk'    cXk.
+                ;00:lXx.
+                  ,kd.""") }
+    si nom == "obrevenge" { rendre Présent("""        __   __
+     _@@@@   @@@g_
+   _@@@@@@   @@@@@@
+  _@@@@@@M   W@@@@@@_
+ j@@@@P        ^W@@@@
+ @@@@L____  _____Q@@@@
+Q@@@@@@@@@@j@@@@@@@@@@
+@@@@@    T@j@    T@@@@@
+@@@@@ ___Q@J@    _@@@@@
+@@@@@fMMM@@j@jggg@@@@@@
+@@@@@    j@j@^MW@P @@@@
+Q@@@@@ggg@@f@   @@@@@@L
+^@@@@WWMMP  ^    Q@@@@
+ @@@@@_         _@@@@l
+  W@@@@@g_____g@@@@@P
+   @@@@@@@@@@@@@@@@l
+    ^W@@@@@@@@@@@P
+       ^TMMMMTll""") }
+    si nom == "omnios" { rendre Présent("""  ____   __  __  _   _  _
+ / __ \ |  \/  || \ | || |
+| |  | ||      ||  \| || |
+| |__| || |\/| || , `$2_$1||$2_$1|  $2____$1
+ \____/ |_|  |_||_|\$2/ __ \ / ___|
+                   | |  | ||(__
+       $3community$2   | |__| | ___)|
+            $3edition$2 \____/ |____/""") }
+    si nom == "openindiana" { rendre Présent("""$2                         .sy/
+                         .yh+
+
+           $1-+syyyo+-     $2 /+.
+         $1+ddo/---/sdh/   $2 ym-
+       $1`hm+        `sms$2   ym-```````.-.
+       $1sm+           sm/ $2 ym-         +s
+       $1hm.           /mo $2 ym-         /h
+       $1omo           ym: $2 ym-       `os`
+        $1smo`       .ym+ $2  ym-     .os-
+     ``  $1:ymy+///oyms- $2   ym-  .+s+.
+   ..`     $1`:+oo+/-`  $2    -//oyo-
+ -:`                   .:oys/.
++-               `./oyys/.
+h+`      `.-:+oyyyo/-`
+`/ossssysso+/-.`""") }
+    si nom == "openruyi" { rendre Présent("""          ⣠⣴⣶⣾⣿⣿⣷⣶⣦⣄
+        ⣠⣾⣿⡿⠟⠛⠉⠉⠛⠻⢿⣿⣷⣄
+       ⣼⣿⡿⠋        ⠙⢿⣿⣧
+     ⣀⣠⣿⣿⠁          ⠈⣿⣿⣄⣀
+  ⢀⣴⣾⣿⣿⡿⠟$2   ⢀⣀⣀⣄⣀⣀   $1⠻⢿⣿⣿⣷⣦⡀
+$1 ⣰⣿⣿⠟⠉   $2 ⣠⣾⣿⡿⠿⠿⠿⢿⣿⣦⡀ $1  ⠉⠻⣿⣿⣆
+$1⢰⣿⡿⠁     $2⢰⣿⡿⠁$3⢀⣠⣄⡀$2 ⠙⣿⣷$1     ⠘⣿⣿⡆
+$1⣿⣿⡇      $2⠙⣿⠁$3⣴⣿⡿⠿⠟$2 ⢀⣿⣿$1      ⢸⣿⣿
+$1⣿⣿⡇      $3   ⣿⡟$2⢀⣀⣀⣴⣾⣿⠋ $1     ⢸⣿⣿
+$1⠸⣿⣷⡀     $3   ⣿⡇$2⠘⢿⣿⣿⡋   $1    ⢠⣾⣿⠇
+$1 ⠙⣿⣿⣶⣤⣀⣀⣀$3⣀⣀⣰⣿⡇$2  ⠙⢿⣿⣦⣀⣀$1⣀⣀⣤⣶⣿⣿⠋
+$1   ⠙⠿⢿⣿⣿⣿$3⣿⣿⣿⠟ $2    ⠉⠻⣿⣿$1⣿⣿⡿⠟⠋""") }
+    si nom == "opensuse_leap_micro" { rendre Présent("""                   +=+
+                 +=====+
+               +==== ====+
+             +====     ====+
+           +====         ====+
+         +====   =======   ====+
+       +====   +===+++===+   ====+
+==========     ===     ===     ==========
++++++++====    ===+   +===    ====+++++++
+        +====   +=======+   ====+
+      ==  +====    +++    ====+  ==
+      ====  +====       ====+  ====
+        ====  +====   ====+  ====
+          ====  +=======+  ====
+            ====  +===+  ====
+              ====     ====
+                ====+====
+                  =====
+                    =""") }
+    si nom == "opensuse_small" { rendre Présent("""  _______
+__|   __ \
+     / .\ \
+     \__/ |
+   _______|
+   \_______
+__________/""") }
+    si nom == "opensuse_tumbleweed_small" { rendre Présent(""" .oooo.
+o   o  o
+ooooo  oo
+o      oo
+ 'oooooooooooo.
+       oo      o
+       oo  ooooo
+        o  o   o
+         'oooo'""") }
+    si nom == "opnsense" { rendre Présent("""    .'''''''''''''''''''''''''''''''''''
+  oocc:::::::::::::::::::::::::::::::cox
+ ;00;                                o0O
+ .,:'  .;;;;;;;;;;;;;;;;;;;;;;;;;;   ;:,
+  .',;;cxOOOOOOOOOOOOOOOOOOOOOOOkd:;;,..
+     .,cll:'                 ':llc,.
+    ,;;:okxdxd:           :dxdxko:;;,
+   .xxxx0XNNK0O.         .O0KNNX0xxxx.
+       ,$2cc:$1,.               .,$2:cc$1,
+ ........;$2ccc:$1;.         .;$2:ccc$1;........
+ $2ccccccccccccccc         ccccccccccccccc$1
+ ........;$2ccc:$1;.         .;$2:ccc$1;........
+       ,$2cc:$1,.               .,$2:cc$1,
+   .xxxx0XNNK0O.         .O0KNNX0xxxx.
+    ,;;:okxdxd:           :dxdxko:;;,
+     .,cll:'                 ':llc,.
+  .,,;,ckOOOOOOOOOOOOOOOOOOOOOOOOx;,;,'.
+ .:l'  ...........................   ;:;
+ lOk'                                cdd
+ ;lccccccccccccccccccccccccccccccccccc:.""") }
+    si nom == "oreon" { rendre Présent("""                    @@@@@@@@@@
+                @@@@@@@@@@@@@@@@@@
+            @@@@@@@@@@@@@@@@@@@@@@@@@@
+          @@@@@@@@@@         @@@@@@@@@@@
+         @@@@@@@@                @@@@@@@@@
+       @@@@@@@@                    @@@@@@@@
+      @@@@@@@                        @@@@@@@
+    @@@@@@@@                          @@@@@@@
+   @@@@@@@@                            @@@@@@
+ @@@@@@@@@                              @@@@@@
+@@@@@@@@@@                              @@@@@@
+@@@@@@@@@@                              @@@@@@
+ @@@@@@@@@                              @@@@@@
+   @@@@@@@@                            @@@@@@
+    @@@@@@@@                          @@@@@@@
+      @@@@@@@                        @@@@@@@
+       @@@@@@@@                    @@@@@@@@
+         @@@@@@@@                @@@@@@@@
+          @@@@@@@@@@         @@@@@@@@@@@
+             @@@@@@@@@@@@@@@@@@@@@@@@
+                @@@@@@@@@@@@@@@@@@
+                    @@@@@@@@@@""") }
+    si nom == "os_elbrus" { rendre Présent("""▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀██
+██                       ██
+██   ███████   ███████   ██
+██   ██   ██   ██   ██   ██
+██   ██   ██   ██   ██   ██
+██   ██   ██   ██   ██   ██
+██   ██   ██   ██   ██   ██
+██   ██   ███████   ███████
+██   ██                  ██
+██   ██▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄██
+██   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀██
+██                       ██
+███████████████████████████""") }
+    si nom == "pacbsd" { rendre Présent("""      :+sMs.
+  `:ddNMd-                         -o--`
+ -sMMMMh:                          `+N+``
+ yMMMMMs`     .....-/-...           `mNh/
+ yMMMMMmh+-`:sdmmmmmmMmmmmddy+-``./ddNMMm
+ yNMMNMMMMNdyyNNMMMMMMMMMMMMMMMhyshNmMMMm
+ :yMMMMMMMMMNdooNMMMMMMMMMMMMMMMMNmy:mMMd
+  +MMMMMMMMMmy:sNMMMMMMMMMMMMMMMMMMMmshs-
+  :hNMMMMMMN+-+MMMMMMMMMMMMMMMMMMMMMMMs.
+ .omysmNNhy/+yNMMMMMMMMMMNMMMMMMMMMNdNNy-
+ /hMM:::::/hNMMMMMMMMMMMm/-yNMMMMMMN.mMNh`
+.hMMMMdhdMMMMMMMMMMMMMMmo  `sMMMMMMN mMMm-
+:dMMMMMMMMMMMMMMMMMMMMMdo+  oMMMMMMN`smMNo`
+/dMMMMMMMMMMMMMMMMMMMMMNd/` :yMMMMMN:-hMMM.
+:dMMMMMMMMMMMMMMMMMMMMMNh`  oMMMMMMNo/dMNN`
+:hMMMMMMMMMMMMMMMMMMMMMMNs--sMMMMMMMNNmy++`
+ sNMMMMMMMMMMMMMMMMMMMMMMMmmNMMMMMMNho::o.
+ :yMMMMMMMMMMMMMNho+sydNNNNNNNmysso/` -//
+  /dMMMMMMMMMMMMMs-  ````````..``
+   .oMMMMMMMMMMMMNs`               ./y:`
+     +dNMMNMMMMMMMmy`          ``./ys.
+      `/hMMMMMMMMMMMNo-``    `.+yy+-`
+        `-/hmNMNMMMMMMmmddddhhy/-`
+            `-+oooyMMMdsoo+/:.""") }
+    si nom == "parabola_small" { rendre Présent("""  __ __ __  _
+.`_//_//_/ / `.
+          /  .`
+         / .`
+        /.`
+       /`""") }
+    si nom == "parsix" { rendre Présent("""                 $2-/+/:.
+               $2.syssssys.
+       $1.--.    $2ssssssssso$1   ..--.
+     :++++++:  $2+ssssssss+$1 ./++/+++:
+    /+++++++++.$2.yssooooy`$1-+///////o-
+    /++++++++++.$2+soooos:$1:+////////+-
+     :+++++////o-$2oooooo-$1+/////////-
+      `-/++//++-$4.-----.-$1:+/////:-
+  $3-://::--$1-:/:$4.--.````.--.$1:::-$3--::::::.
+$3-/:::::::://:$4.:-`      `-:$3`:/:::::::--/-
+$3/::::::::::/-$4--.        .-.$3-/://///::::/
+$3-/:::::::::/:$4`:-.      .-:$3`:///////////-
+ `$3-::::--$1.-://.$4---....---$1`:+/:-$3--::::-`
+       $1-/+///+o/-$4.----.$1.:oo+++o+.
+     $1-+/////+++o:$2syyyyy.$1o+++++++++:
+    $1.+////+++++-$2+sssssy+$1.++++++++++\
+    $1.+:/++++++.$2.yssssssy-$1`+++++++++:
+     $1:/+++++-  $2+sssssssss  $1-++++++-
+       $1`--`    $2+sssssssso    $1`--`
+                $2+sssssy+`
+                 $2`.::-`""") }
+    si nom == "pengwin" { rendre Présent("""$3              ...`
+$3              `-///:-`
+$3                .+$2ssys$3/
+$3                 +$2yyyyy$3o    $2
+$2                 -yyyyyy:
+$2    `.:/+ooo+/:` -yyyyyy+
+$2  `:oyyyyyys+:-.`syyyyyy:
+$2 .syyyyyyo-`   .oyyyyyyo
+$2`syyyyyy   `-+yyyyyyy/`
+$2/yyyyyy+ -/osyyyyyyo/.
+$2+yyyyyy-  `.-:::-.`
+$2.yyyyyy-
+$3 :$2yyyyy$3o
+$3  .+$2ooo$3+
+$3    `.::/:.""") }
+    si nom == "pfsense" { rendre Présent("""       $1.======================.
+      //                      \\
+     //   $2######  #########$1    \\
+    //    $2##   ## ##$1            \\
+   //     $2##   ## ##$1             \\
+  ||      $2######  #######$1         ||
+  ||      $2##      ##$1              ||
+   \\     $2##      ##$1             //
+    \\    $2##      ##$1            //
+     \\                        //
+      '========================'""") }
+    si nom == "pisilinux" { rendre Présent("""   \Fv/!-                      `:?lzC
+   Q!::=zFx!  $2`;v6WBCicl;`  $1,vCC\!::#.
+  ,%:::,'` $2+#%@@FQ@@.   ,cF%i$1``-',::a?
+  +m:,'```$2}3,/@@Q\@@       "af-$1 `-'"7f
+  =o'.` $2/m'   :Q@:Qg         ,kl$1  `.|o
+  :k` '$2$$+      'Narm           >d,$1  ii
+   #`$2!p.        `C ,            'd+$1 %'
+$2   !0m                           `6Kv
+$2   =a                              m+
+$2  !A     !\L|:            :|L\!     $$:
+$2 .8`     Q''%Q#'        '#Q%''Q     `0-
+$2 :6      E|.6QQu        uQQ6.|E      p:
+$2  i{      \jts9?        ?9stj\      u\
+$2   |a`            -''.            `e>
+$2    ,m+     $1'^ !`$2s@@@@a$1'"`+`$2     >e'
+$2      !3|$1`|=>>r-  $2'U%:$1  '>>>=:`\3!
+       'xopE|      $2`'$1     `ledoz-
+    `;=>>+`$2`^llci/|==|/iclc;`$1'>>>>:
+   `^`+~          $2````$1          !!-^""") }
+    si nom == "pop" { rendre Présent("""             /////////////
+         /////////////////////
+      ///////$2*767$1////////////////
+    //////$27676767676*$1//////////////
+   /////$276767$1//$27676767$1//////////////
+  /////$2767676$1///$2*76767$1///////////////
+ ///////$2767676$1///$276767$1.///$27676*$1///////
+/////////$2767676$1//$276767$1///$2767676$1////////
+//////////$276767676767$1////$276767$1/////////
+///////////$276767676$1//////$27676$1//////////
+////////////,$27676$1,///////$2767$1///////////
+/////////////*$27676$1///////$276$1////////////
+///////////////$27676$1////////////////////
+ ///////////////$27676$1///$2767$1////////////
+  //////////////////////$2'$1////////////
+   //////$2.7676767676767676767,$1//////
+    /////$2767676767676767676767$1/////
+      ///////////////////////////
+         /////////////////////
+             /////////////""") }
+    si nom == "postmarketos2" { rendre Présent("""                db
+               d88b
+              d8888b
+             d888888b
+            j88888888b
+            !888888888b
+          j| J8^"888888b
+         d8[;__, '888888b
+        d88888P'  '888888b
+       d88888P     '888888b
+      d88888P       '888888b
+     d88888P         '1^`,.__
+    d88888P           " ,A888b
+   d888888, =ooooooooooo888888b
+  d88888888, "J8888888888888888b
+ d888888888" ,d88888888888888888b
+d88888888P' ,d8888888888888888888b""") }
+    si nom == "proxmox" { rendre Présent("""$1         .://:`              `://:.
+       `hMMMMMMd/          /dMMMMMMh`
+        `sMMMMMMMd:      :mMMMMMMMs`
+$2`-/+oo+/:$1`.yMMMMMMMh-  -hMMMMMMMy.`$2:/+oo+/-`
+`:oooooooo/$1`-hMMMMMMMyyMMMMMMMh-`$2/oooooooo:`
+  `/oooooooo:$1`:mMMMMMMMMMMMMm:`$2:oooooooo/`
+    ./ooooooo+-$1 +NMMMMMMMMN+ $2-+ooooooo/.
+      .+ooooooo+-$1`oNMMMMNo`$2-+ooooooo+.
+        -+ooooooo/.$1`sMMs`$2./ooooooo+-
+          :oooooooo/$1`..`$2/oooooooo:
+          :oooooooo/`$1..$2`/oooooooo:
+        -+ooooooo/.`$1sMMs$2`./ooooooo+-
+      .+ooooooo+-`$1oNMMMMNo$2`-+ooooooo+.
+    ./ooooooo+-$1 +NMMMMMMMMN+ $2-+ooooooo/.
+  `/oooooooo:`$1:mMMMMMMMMMMMMm:$2`:oooooooo/`
+`:oooooooo/`$1-hMMMMMMMyyMMMMMMMh-$2`/oooooooo:`
+`-/+oo+/:`$1.yMMMMMMMh-  -hMMMMMMMy.$2`:/+oo+/-`
+$1        `sMMMMMMMm:      :dMMMMMMMs`
+       `hMMMMMMd/          /dMMMMMMh`
+         `://:`              `://:`""") }
+    si nom == "pureos_small" { rendre Présent(""" _____________
+|  _________  |
+| |         | |
+| |         | |
+| |_________| |
+|_____________|""") }
+    si nom == "qubes" { rendre Présent("""               `..--..`
+            `.----------.`
+        `..----------------..`
+     `.------------------------.``
+ `..-------------....-------------..`
+.::----------..``    ``..----------:+:
+:////:----..`            `..---:/ossso
+:///////:`                  `/osssssso
+:///////:                    /ssssssso
+:///////:                    /ssssssso
+:///////:                    /ssssssso
+:///////:                    /ssssssso
+:///////:                    /ssssssso
+:////////-`                .:sssssssso
+:///////////-.`        `-/osssssssssso
+`//////////////:-```.:+ssssssssssssso-
+  .-://////////////sssssssssssssso/-`
+     `.:///////////sssssssssssssso:.
+         .-:///////ssssssssssssssssss/`
+            `.:////ssss+/+ssssssssssss.
+                `--//-    `-/osssso/.""") }
+    si nom == "quirinux" { rendre Présent("""$2          @=++++++++++=@
+$2       =++++++++++++++++++=
+$2     *++++++++++++++++++++++*
+$2   =++++++++++++++++++++++++++=
+$2  *++++++++$1-..........-$2++++++++*
+$2 =++++++++$1..............$2++++++++=
+$2@++++++++$1:.....$2:++$1:.....:$2++++++++@
+$2=++++++++$1:.....$2++++$1.....:$2++++++++=
+$2=++++++++$1:.....$2++++$1.....:$2++++++++=
+$2#++++++++$1:.....$2++++$1.....:$2++++++++#
+$2 +++++++++$1......$2--$1......$2+++++++++
+$2 @++++++++$1:............:$2++++++++@
+$2  @+++++++++++$1-....-$2+++++++++++@
+$2    *++++++++++$1::::$2++++++++++*
+$2      *++++++++++++++++++++*
+$2        @*++++++++++++++*@
+$2             @#====#@""") }
+    si nom == "ravynos" { rendre Présent("""                ..oooo..
+           .o$$$$$$$$$$$$$$$$$$$$$$$$$$$$o.
+        od$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$o
+      o$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$o
+    .$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$.
+   d$$$$$$$$$$$$$$$$$********$$$$$$$$$$$$$$$$$$$$$$$$$$$$$b
+  d$$$$$$$$$$$$$*            °****?$$$$$$$$$$$$$$$$b
+  $$$$$$$$$$$$*                     °$$$$$$$$$$$$$
+ d$$$$**                     .oo$$$$$$$$$$$$$$$$b
+ *°                     o$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+                      o$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+                    o$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$P
+                    *$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+                      ?$$$$$$$$$$$$$$$$$$$$$$$$$$$$P
+                       $$$$$$$$$$$$$$$$$$$$$$$$$P
+                       $$$$$$$$$$$$$$$$$$$$$$$$P
+                      ?$$$$$$$$$$$$$$$$$$$$*
+                       $$$$$$$$$$$$$*°
+                      d$$$$$$$$*°
+                       °""") }
+    si nom == "redcore" { rendre Présent("""                 RRRRRRRRR
+               RRRRRRRRRRRRR
+        RRRRRRRRRR      RRRRR
+   RRRRRRRRRRRRRRRRRRRRRRRRRRR
+ RRRRRRR  RRR         RRR RRRRRRRR
+RRRRR    RR                 RRRRRRRRR
+RRRR    RR     RRRRRRRR      RR RRRRRR
+RRRR   R    RRRRRRRRRRRRRR   RR   RRRRR
+RRRR   R  RRRRRRRRRRRRRRRRRR  R   RRRRR
+RRRR     RRRRRRRRRRRRRRRRRRR  R   RRRR
+ RRR     RRRRRRRRRRRRRRRRRRRR R   RRRR
+  RRR    RRRRRRRRRRRRRRRRRRRR    RRRR
+    RR   RRRRRRRRRRRRRRRRRRR    RRR
+     RR   RRRRRRRRRRRRRRRRR    RRR
+       RR   RRRRRRRRRRRRRR   RR
+         R       RRRR      RR""") }
+    si nom == "redrose" { rendre Présent("""  xxrjr  ftttt
+  xxxxxjjfffft
+  xxxxxxxjjjjj
+  xxxxxxxjjjjj
+  xxxxxxxxxnxx
+    xxxxxxxn
+       $2[[
+////   [[
+////   [[
+///////[[
+  /////]]
+       [[
+       [[
+       [[
+       [[
+       [[
+       []""") }
+    si nom == "regolith" { rendre Présent("""                 ``....```
+            `.:/++++++/::-.`
+          -/+++++++:.`
+        -++++++++:`
+      `/++++++++-
+     `/++++++++.                    -/+/
+     /++++++++/             ``   .:+++:.
+    -+++++++++/          ./++++:+++/-`
+    :+++++++++/         `+++++++/-`
+    :++++++++++`      .-/+++++++`
+   `:++++++++++/``.-/++++:-:::-`      `
+ `:+++++++++++++++++/:.`            ./`
+:++/-:+++++++++/:-..              -/+.
++++++++++/::-...:/+++/-..````..-/+++.
+`......``.::/+++++++++++++++++++++/.
+         -/+++++++++++++++++++++/.
+           .:/+++++++++++++++/-`
+              `.-:://////:-.""") }
+    si nom == "rhel_old" { rendre Présent("""             `.-..........`
+            `////////::.`-/.
+            -: ....-////////.
+            //:-::///////////`
+     `--::: `-://////////////:
+     //////-    ``.-:///////// .`
+     `://////:-.`    :///////::///:`
+       .-/////////:---/////////////:
+          .-://////////////////////.
+$2         yMN+`.-$1::///////////////-`
+$2      .-`:NMMNMs`  `..-------..`
+       MN+/mMMMMMhoooyysshsss
+MMM    MMMMMMMMMMMMMMyyddMMM+
+ MMMM   MMMMMMMMMMMMMNdyNMMh`     hyhMMM
+  MMMMMMMMMMMMMMMMyoNNNMMM+.   MMMMMMMM
+   MMNMMMNNMMMMMNM+ mhsMNyyyyMNMMMMsMM""") }
+    si nom == "rocky" { rendre Présent("""          __wgliliiligw_,
+       _williiiiiiliilililw,
+     _%iiiiiilililiiiiiiiiiii_
+   .Qliiiililiiiiiiililililiilm.
+  _iiiiiliiiiiililiiiiiiiiiiliil,
+ .lililiiilililiiiilililililiiiii,
+_liiiiiiliiiiiiiliiiiiF{iiiiiilili,
+jliililiiilililiiili@`  ~ililiiiiiL
+iiiliiiiliiiiiiili>`      ~liililii
+liliiiliiilililii`         -9liiiil
+iiiiiliiliiiiii~             "4lili
+4ililiiiiilil~|      -w,       )4lf
+-liiiiililiF'       _liig,       )'
+ )iiiliii@`       _QIililig,
+  )iiii>`       .Qliliiiililw
+   )<>~       .mliiiiiliiiiiil,
+            _gllilililiililii~
+           giliiiiiiiiiiiiT`
+          -^~$ililili@~~'""") }
+    si nom == "sabotage" { rendre Présent(""" .|'''.|      |     '||''|.    ..|''||
+ ||..  '     |||     ||   ||  .|'    ||
+  ''|||.    |  ||    ||'''|.  ||      ||
+.     '||  .''''|.   ||    || '|.     ||
+|'....|'  .|.  .||. .||...|'   ''|...|'
+
+|''||''|     |      ..|'''.|  '||''''|
+   ||       |||    .|'     '   ||  .
+   ||      |  ||   ||    ....  ||''|
+   ||     .''''|.  '|.    ||   ||
+  .||.   .|.  .||.  ''|...'|  .||.....|""") }
+    si nom == "salix" { rendre Présent("              __s_aaaaaaaaauuoXSSSSSSSS:\n          ._xSSSSSSSSSSSSSSSSSSSSSSSSSS:\n        _aSSSSSSSSSSSSSSSSSSSSSSSSSSSSS:\n      _xSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS:\n     <XSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS:\n    -\"^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^'\n  .ssssssssssssssssssssssssssssssssssss\n  {SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSl\n  oSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS;\n :XSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS;\n {SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\n -\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"'\n <assssssssssssssssssssssssssssssss>\n nSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS}\n nSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS}`\n XSSSSSSSSSSSSSSSSSSSSSSSSSSSS\"`\n SSSSSSSSSSSSSSSSSSSSSSSSS!\"`\n-\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"`") }
+    si nom == "secureblue" { rendre Présent("""              ==++++++++++
+         :========++++++++++++:
+       ===============+++++++++++
+     ====================++++++++++
+   :=============$3#%@@@%$1=====++++++++-
+  -============$3%@%$1====$3%@@$1========+++++
+ -============$3%@#$1======$3@@$1==========+++-
+.=============$3%@+$1======$3@@$1==============.
+$2--$1=========$3+@@@@@@@@@@@@@@@%+$1==========-
+$2------$1=====$3%@@@@@@@@@@@@@@@@*$1===========
+$2---------$1==$3%@@@@@@@%%@@@@@@@*$1===========
+$2:----------$3%@@@@@#$1===$3+%@@@@@*$1==========-
+ $2----------$3%@@@@@%$1===$3*@@@@@@*$1==========.
+ $2:---------$3%@@@@@@@@@@@@@@@@*$1=========-
+  $2:--------$3%@@@@@@@@@@@@@@@@*$1========-
+   $2:--------$3+##############+$1========:
+     $2-------------------------$1====-
+       $2--------------------------
+         .--------------------.
+              ------------
+""") }
+    si nom == "serenityos" { rendre Présent("""             $1.----------.
+          .-'            '-.
+        .'   $2.----------.$1   '.
+       /   $2.'   $3____$2     '.$1   \
+      ;   $2/    $3/    \$2       \$1  ;
+     |   $2|    $3|  ()  |$2       |$1  |
+     |   $2|     $3\____/$2   $3()$2   |$1  |
+     |   $2|   $3()$2              |$1  |
+      ;   $2\        $3()$2       /$1  ;
+       \   $2'.             .'$1   /
+        '.   $2'-----------'$1   .'
+          '-._           _.-'
+              '---------'""") }
+    si nom == "shebang" { rendre Présent("""                   '
+                  '#'
+                 '#!#'
+                '#!#!#'
+               '#!#!#!#'
+              '#!#!#!#!#'
+             '#!#!#!#!#!#'
+            '#!#!#!#!#!#!#'
+               #!#!#!#!#!#!'
+          '#!      #!#!#!#!#'
+         '#!#!#!#!     #!#!#!'
+        '#!#!#!#!#!#!#!   #!#!'
+       '#!#!#!#!#!#!#!#!#!#!  #'
+      '#!#!#!#!#!#!#!#!#!#!#!#!
+     '#!#!#!#!#!#!#!#!#!#!     #!'
+    '#!#!#!#!#!#!#!#!       #!#!#!'
+   '#!#!#!#!#!#!         #!#!#!#!#!'
+  '#!#!#!#!                #!#!#!#!#'
+ '#!#!                          #!#!#'
+'#                                  #!'
+""") }
+    si nom == "slackware" { rendre Présent("""                  :::::::::
+            :::::::::::::::::::
+         :::::::::::::::::::::::::
+       ::::::::$2cllcccccllllllll$1::::::
+    :::::::::$2lc               dc$1:::::::
+   ::::::::$2cl   clllccllll    oc$1:::::::::
+  :::::::::$2o   lc$1::::::::$2co   oc$1::::::::::
+ ::::::::::$2o    cccclc$1:::::$2clcc$1::::::::::::
+ :::::::::::$2lc        cclccclc$1:::::::::::::
+::::::::::::::$2lcclcc          lc$1::::::::::::
+::::::::::$2cclcc$1:::::$2lccclc     oc$1:::::::::::
+::::::::::$2o    l$1::::::::::$2l    lc$1:::::::::::
+ :::::$2cll$1:$2o     clcllcccll     o$1:::::::::::
+ :::::$2occ$1:$2o                  clc$1:::::::::::
+  ::::$2ocl$1:$2ccslclccclclccclclc$1:::::::::::::
+   :::$2oclcccccccccccccllllllllllllll$1:::::
+    ::$2lcc1lcccccccccccccccccccccccco$1::::
+      ::::::::::::::::::::::::::::::::
+        ::::::::::::::::::::::::::::
+           ::::::::::::::::::::::
+                ::::::::::::""") }
+    si nom == "slitaz" { rendre Présent("""        @    @(               @
+      @@   @@                  @    @/
+     @@   @@                   @@   @@
+    @@  %@@                     @@   @@
+   @@  %@@@       @@@@@.       @@@@  @@
+  @@@    @@@@    @@@@@@@    &@@@    @@@
+   @@@@@@@ %@@@@@@@@@@@@ &@@@% @@@@@@@/
+       ,@@@@@@@@@@@@@@@@@@@@@@@@@
+  .@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@/
+@@@@@@.  @@@@@@@@@@@@@@@@@@@@@  /@@@@@@
+@@    @@@@@  @@@@@@@@@@@@,  @@@@@   @@@
+@@ @@@@.    @@@@@@@@@@@@@%    #@@@@ @@.
+@@ ,@@      @@@@@@@@@@@@@      @@@  @@
+@   @@.     @@@@@@@@@@@@@     @@@  *@
+@    @@     @@@@@@@@@@@@      @@   @
+      @      @@@@@@@@@.     #@
+       @      ,@@@@@       @""") }
+    si nom == "solaris" { rendre Présent("""                 `-     `
+          `--    `+-    .:
+           .+:  `++:  -/+-     .
+    `.::`  -++/``:::`./+/  `.-/.
+      `++/-`.`          ` /++:`
+  ``   ./:`                .: `..`.-
+``./+/:-                     -+++:-
+    -/+`                      :.""") }
+    si nom == "sparky" { rendre Présent("""           .            `-:-`
+          .o`       .-///-`
+         `oo`    .:/++:.
+         os+`  -/+++:` ``.........```
+        /ys+`./+++/-.-::::::----......``
+       `syyo`++o+--::::-::/+++/-``
+       -yyy+.+o+`:/:-:sdmmmmmmmmdy+-`
+::-`   :yyy/-oo.-+/`ymho++++++oyhdmdy/`
+`/yy+-`.syyo`+o..o--h..osyhhddhs+//osyy/`
+  -ydhs+-oyy/.+o.-: ` `  :/::+ydhy+```-os-
+   .sdddy::syo--/:.     `.:dy+-ohhho    ./:
+     :yddds/:+oo+//:-`- /+ +hy+.shhy:     ``
+      `:ydmmdysooooooo-.ss`/yss--oyyo
+        `./ossyyyyo+:-/oo:.osso- .oys
+       ``..-------::////.-oooo/   :so
+    `...----::::::::--.`/oooo:    .o:
+           ```````     ++o+:`     `:`
+                     ./+/-`        `
+                   `-:-.
+                   ``""") }
+    si nom == "steamdeck_small" { rendre Présent(""" $2__
+   \
+$1##  $2\
+$1##  $2/
+ __/""") }
+    si nom == "sulin" { rendre Présent("""                         /\          /\
+                        ( \\        // )
+                         \ \\      // /
+                          \_\\||||//_/
+                           \/ _  _ \
+                          \/|(O)(O)|
+                         \/ |      |
+     ___________________\/  \      /
+    //                //     |____|
+   //                ||     /      \
+  //|                \|     \ 0  0 /
+ // \       )         V    / \____/
+//   \     /        (     /
+      \   /_________|  |_/
+      /  /\   /     |  ||
+     /  / /  /      \  ||
+     | |  | |        | ||
+     | |  | |        | ||
+     |_|  |_|        |_||
+     \_\  \_\        \_\""") }
+    si nom == "suse_small" { rendre Présent("""  _______
+__|   __ \
+     / .\ \
+     \__/ |
+   _______|
+   \_______
+__________/""") }
+    si nom == "tails" { rendre Présent("""      ``
+  ./yhNh
+syy/Nshh         `:o/
+N:dsNshh  █   `ohNMMd
+N-/+Nshh      `yMMMMd
+N-yhMshh       yMMMMd
+N-s:hshh  █    yMMMMd so//.
+N-oyNsyh       yMMMMd d  Mms.
+N:hohhhd:.     yMMMMd  syMMM+
+Nsyh+-..+y+-   yMMMMd   :mMM+
++hy-      -ss/`yMMMM     `+d+
+  :sy/.     ./yNMMMMm      ``
+    .+ys- `:+hNMMMMMMy/`
+      `hNmmMMMMMMMMMMMMdo.
+       dMMMMMMMMMMMMMMMMMNh:
+       +hMMMMMMMMMMMMMMMMMmy.
+         -oNMMMMMMMMMMmy+.`
+           `:yNMMMds/.`
+              .//`""") }
+    si nom == "termux" { rendre Présent("""  $1##########################
+  ##                      ##
+  ##   $2\\                 $1##
+  ##    $2\\                $1##
+  ##     $2\\               $1##
+  ##      $2\\              $1##
+  ##     $2//               $1##
+  ##    $2//                $1##
+  ##   $2//    $3_________    $1##
+  ##        $3|_________|   $1##
+  ##                      ##
+  ##########################""") }
+    si nom == "trisquel" { rendre Présent("                         ,o$$$$$$o.\n                      ,o$$$$Y\"\"\"Y$$$$b\n    ,o$$$$$$$$$$$$o.       ,$$$$'   ,   Y$$$$b\n ,o$$$$$$$$$$$$$$$$$$$$$$$$o.    :$$      b   Y$$$$.\n,$$$$\"'      \"Y$$$$$$$$o.   'b.   ,b  d$$$$$$\n$$$$'  .d$$$$$$$$b  '$$$$$$$$o   'Y$$$$$$Y  d$$$$$$'\n$$$$'  q'    'b  '$$$$$$$$$$o._   _.o$$$$$$$$'\n.$$$$,_    _,d$$  ,$$$$$$$$$$$$$$$$$$$$$$$$$2$$$$$$$$Y'\n$1 '$$$$$$$$aaa$$$$$$' .$$$$$$$$$$$$$2$$$$$$$$$$$$$$$$'\n$1     \"\"\"\"     $2d$$$$$$$$\"'\n             d$$$$$$'   .d$$$$b.\n             $$$$$$$$  .$$\"   'a$$.\n             $$$$$$$$  $$b      $$$$.\n             '$$$$$$. '$$b,,.  $$$$$$\n              '$$$$$$.       .$$$$'\n               'a$$$$$$o._.o$$$$a'\n                  'a$$$$$$$$a'") }
+    si nom == "tuxedo_os" { rendre Présent(""" #############################+
+.%#######################%@@@+
+            .           :#@%-
+           .#@%%%-     =@@#.
+             *@%@@=   +@@+
+              =@@%@+.#@%-
+               -@@%@@@#:
+                .#@%%@-
+                :#@@%@@=
+               =@@+=@@%@+
+             .#@@=  -@@%@#
+            -%@#:    :%@%@%:
+           *@@+       .#%%%%-
+         :%@%-              .
+        +@@@%#%%%%%%%%%%%%%%%%%%%%%%%.
+       +######################*******""") }
+    si nom == "ubuntu" { rendre Présent("""                             ....
+              $2.',:clooo:  $1.:looooo:.
+           $2.;looooooooc  $1.oooooooooo'
+        $2.;looooool:,''.  $1:ooooooooooc
+       $2;looool;.         $1'oooooooooo,
+      $2;clool'             $1.cooooooc.  $2,,
+         $2...                $1......  $2.:oo,
+  $1.;clol:,.                        $2.loooo'
+ $1:ooooooooo,                        $2'ooool
+$1'ooooooooooo.                        $2loooo.
+$1'ooooooooool                         $2coooo.
+ $1,loooooooc.                        $2.loooo.
+   $1.,;;;'.                          $2;ooooc
+       $2...                         $2,ooool.
+    $2.cooooc.              $1..',,'.  $2.cooo.
+      $2;ooooo:.           $1;oooooooc.  $2:l.
+       $2.coooooc,..      $1coooooooooo.
+         $2.:ooooooolc:. $1.ooooooooooo'
+           $2.':loooooo;  $1,oooooooooc
+               $2..';::c'  $1.;loooo:'""") }
+    si nom == "ubuntu_kylin" { rendre Présent("""$1            .__=liiiiiii=__,
+        ._=liiliii|i|i|iiilii=_.
+      _=iiiii|ii|i|ii|i|inwwwzii=,
+    .=liiii|ii|ii|wwww|i$23QWWWW$1ziii=,
+   =lii|i|ii|i|$2QQQWWWWWm]QWWQD$1||iiii=
+  =lii|iiivw$2Qm$1>3$2WWWWWQWQQwwQw$1cii|i|ii=
+ =lii|ii|n$2QWWWQ$1|)i$2|i$1%i|]$2TQWWWWm$1|ii|i|i=
+.li|i|i|m$2WWWQV$1|ii$2wmD$1|iiii|$2TWWWWm$1|i|iiii,
+=iii$2www|$WQWk$1|i$2aWWWD$1|i|i|ii]$2QQWQk$1|ii|i|=
+iii$2QWWWQz$WW$1|i$2jQQWQm$1w|ii$2wW$1k|$2TTTTY$1i|i|iii
+iiI$2QWQWWtyQQ$1|i|$2$WWWWWQWk$1||i|i|ii||i|ii|i
+<|i|$2TTT|mQQWz$1|i$23D$1]C|$2nD$W$1|ii$2vWWWWk$1||ii|i>
+-|ii|i|i$2WWWQw$1|$2Tt$1|i3$2T$1|$2T$1|i|$2nQWQWDk$1|ii|ii`
+ <|i|iii|$2VWQWWQ$1|i|i|||ii$2wmWWQWD$1||ii|ii+
+  <|ii|i|i]$2$W@$1tv$2QQQWQQQWWTTHT$11|iii|i|>
+   <|i|ii|ii||v$2QWWWQWWW@vmWWWm$1|i|i|i>
+    -<|i|ii|ii|i|$2TTTTTT$1|]$2QQWWWC$1|ii>`
+      -<|i|ii|i|ii|i|i|ii3$2TTT$1t|i>`
+         ~<|ii|ii|iiiii|i|||i>~
+            -~~<|ii|i||i>~~`""") }
+    si nom == "ubuntu_old2_small" { rendre Présent("""         _
+     ---(_)
+ _/  ---  \
+(_) |   |
+  \  --- _/
+     ---(_)""") }
+    si nom == "ubuntu_touch" { rendre Présent("""   ###############
+ ##               ##
+##  $2##$1         $2##$1  ##
+##  $2##$1  $2#$1   $2#$1  $2##$1  ##
+##       $2###$1       ##
+ ##               ##
+   ###############""") }
+    si nom == "unifi" { rendre Présent("""  ___ ___      .__________.__
+ |   |   |____ |__\_  ____/__|
+ |   |   /    \|  ||  __) |  |
+ |   |  |   |  \  ||  \   |  |
+ |______|___|  /__||__/   |__|
+            |_/""") }
+    si nom == "unraid" { rendre Présent("""                         $3█  ██ █
+                         $3██  █  ██
+         $2██           $3██ ██     ██ ██
+         $2██           $3██           ██
+         $2██ ██     █  ██           $3██
+         $2██ ██     ██ ██           $3██
+            $2██  █  ██
+                $2█""") }
+    si nom == "uzbek" { rendre Présent("""  *++++++++++++++*
+*=:-::-::-::-::-::=*
++============.  ===+
++===========.  ====+
++++++++++++   +++++*
+*+++  =+++   ++++++*
+*++++  .+   +++++++*
+*+++++     ++++++++*
+*++++++  =+++++++++*
+*++++++++++++++++++*
+  *++++++++++++++*""") }
+    si nom == "vanilla_small" { rendre Présent("""      ,x.
+     ;&?^$2.$1
+.-e~^+7'  $2)$1adbx,
+ \#\$2.  $1`,*~ ~*/
+  `~*+-'-<ay,$2^$1 
+  $2,/  $1,%$2\ $1`\&,
+  !&UP*  $2+.$1/%?""") }
+    si nom == "vnux" { rendre Présent("              `\n           ^[XOx~.\n        ^_nwdbbkp0ti'\n        <vJCZw0LQ0Uj>\n$2          _j>!vC1,,\n     $4,$2   ,CY$3O$2t$3O$21(l;\"\n`$4~-{r(1I$2 ^$1/zmwJuc:$2I^\n'$4?)|$1U$4/}-$2 ^$3f$1OCLLOw$3_$2,;\n ,$4i,``. $2\",$3k%ooW@$d\"$2I,'\n  '    ;^$3u$$$$$$$$$$$$$$$$^<$2:^\n   ` .>>$3($$$$$5$@@@@$$$$$3$nl$2[::\n    `!}?$3B$$$5%&WMMW&%$$$3$1}-$2}\":\n    ^?j$3Z$$$5WMMWWWWMMW$$$3ofc$2;;`\n    <~x&$3$$$5&MWWWWWWWWp$3-$5l>[<\n$1 'ljmwn$2~tk8$5MWWWWM8O$2X$1r$2+]nC$1[\n!JZqwwdX$2:^C8$5#MMMM@$2X$1Odpdpq0<\n<wwwwmmpO$21$30@%%%%8$2d$1nqmwmqqqJl\n?QOZmqqqpb$2t[run/?!$10pwqqQj-,\n ^:l<{nUUv>      ^x00J(\"\n                   ^\"") }
+    si nom == "void_small" { rendre Présent("""    ____
+  'pfPfp.%
+//  _._  \\
+UU |===| UU
+\\  ^~^  //
+ `0PpppP'
+   `````""") }
+    si nom == "windows" { rendre Présent("""$1        ,.=:!!t3Z3z.,
+       :tt:::tt333EE3
+$1       Et:::ztt33EEEL$2 @Ee.,      ..,
+$1      ;tt:::tt333EE7$2 ;EEEEEEttttt33#
+$1     :Et:::zt333EEQ.$2 $EEEEEttttt33QL
+$1     it::::tt333EEF$2 @EEEEEEttttt33F
+$1    ;3=*^```"*4EEV$2 :EEEEEEttttt33@.
+$3    ,.=::::!t=., $1`$2 @EEEEEEtttz33QF
+$3   ;::::::::zt33)$2   "4EEEtttji3P*
+$3  :t::::::::tt33.$4:Z3z..$2  ``$4 ,..g.
+$3  i::::::::zt33F$4 AEEEtttt::::ztF
+$3 ;:::::::::t33V$4 ;EEEttttt::::t3
+$3 E::::::::zt33L$4 @EEEtttt::::z3F
+$3{3=*^```"*4E3)$4 ;EEEtttt:::::tZ`
+$3             `$4 :EEEEtttt::::z7
+                 "VEzjt:;;z>*`""") }
+    si nom == "windows_2025" { rendre Présent("""$1      ##%%%%%%%%%  $2%%%%%%%%%##
+$1    ###%%%%%%%%%%  $2%%%%%%%%%%###
+$1  ####%%%%%%%%%%%  $2%%%%%%%%%%%####
+$1 ##%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%##
+$1#%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%#
+$1%%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%%
+$1%%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%%
+$1%%%%%%%%%%%%%%%%%  $2#%%%%%%%%%%%%%%%%
+
+$3%%%%%%%%%%%%%%%%%  $4#%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%#
+$3 ###%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%##
+$3  ####%%%%%%%%%%%  $4%%%%%%%%%%%#%####
+$3    ##%#%%%%%%%%%  $4%%%%%%%%%%%######
+$3      ##%%%%%%%%%  $4%%%%%%%%%########""") }
+    si nom == "windows_server_2025" { rendre Présent("""      ##%%%%%%%%%  $2%%%%%%%%%##
+    ###%%%%%%%%%%  $2%%%%%%%%%%###
+  ####%%%%%%%%%%%  $2%%%%%%%%%%%####
+ ##%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%##
+#%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%#
+%%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%  $2%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%  $2#%%%%%%%%%%%%%%%%
+
+$3%%%%%%%%%%%%%%%%%  $4#%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%%
+$3%%%%%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%%#
+$3 ###%%%%%%%%%%%%%  $4%%%%%%%%%%%%%%%##
+$3  ####%%%%%%%%%%%  $4%%%%%%%%%%%#%####
+$3    ##%#%%%%%%%%%  $4%%%%%%%%%%%######
+$3      ##%%%%%%%%%  $4%%%%%%%%%########""") }
+    si nom == "xenia" { rendre Présent("""                                      **
+                                 * ** */
+ $2@$1/////           / *** ***   **** ***/
+    //////////////**** ** * ** *** **/
+  ,, ,,//////////* ****** ** ** **  /
+   , , ,,, /////******* *********  /
+      , ,,,,,  ** **  ***********
+            ., ,,,**** ******* *** ///
+             ,, *********** ** ////
+               ,,,,, ******* //// //
+                    ,,,,,,. ///// //
+                      ,,,  , ///////
+                         ,,,, /////
+                            ,, / /
+                                /
+""") }
+    si nom == "ximper" { rendre Présent("""$1    ⡹⣶⣄⡀      $2      $3    $4    ⣠⣶⠏⡀
+$1    ⣷⡘⣿⣿⣶⣤⣀   $2      $3    $4⢀⣠⣶⣿⣿⢋⣼⠁
+$1    ⣿⣷⡌⢿⣿⣿⣿⣷⣦⣄$2      $3 ⣠⣴⣾$4⣿⣿⣿⡿⢃⣾⣿
+$1    ⣿⣿⣿⣎⢻⣿⣿⣿⣿⣿$2⣿⣶⡄ ⢠⣶$3⣿⣿⣿⣿$4⣿⣿⡟⢡⣿⣿⣿
+$1    ⢸⣿⣿⣿⣦⠻⣿⣿⣿⣿$2⠟⣩⣾⡇⣷⣍$3⠻⣿⣿⣿$4⣿⠟⣰⣿⣿⣿⡏
+$1    ⠸⠟⣛⣋⣭⣦⡙⣿⢟⣵$2⣿⣿⣿⠇⣿⣿$3⣷⣬⡛⢿$4⢏⣴⣬⣝⣛⡻⠇
+$1    ⣠⣍⠻⠟⠛⠉⠁ ⠻⣿$2⣿⣿⣿⠤⣿⣿$3⣿⣿⠟ $4⠈⠉⠛⠻⠟⣫⣤
+$1  ⢀⣼⡿⡋⣠⠠⡀    ⠈$2⢛⣫⡇⣤⠨⣝$3⡛⠁  $4  ⣀⡄⣤⠙⠿⣧⡀
+$1 ⢀⠞⣡⠞⣼⣿⣧⢹⣶⡄⣤⣶⣾$2⣿⠋⣼⣿⣧⠙$3⣿⣷⣶⣄$4⢠⣾⡟⣼⣿⣧⠳⣌⠳⡀
+$1⢀⣡⠾⢋⣾⣿⠿⣋⣤⢻⡇⢿⣿⡟$2⣱⠑⠟⠛⠻⠂$3⣎⢻⣿⣿$4⢸⡟⣠⣙⠿⣿⣷⡙⠷⣌
+$1  ⢠⡾⢟⣡⣾⣿⣿⣆⠇⢸⢋⣾$2⣿⣷⣄ ⣠⣴$3⣿⣷⡹⣿$4⠸⣰⣿⣿⣷⣌⡛⢷⡄
+$1 ⠐⣫⣴⣿⠿⠿⠿⠿⠛⠂⠰⢿⣿$2⣿⠟⠁ ⠈⠛$3⢿⣿⣿⠆$4⠐⠛⠻⠿⠿⠿⣿⣦⣍
+$1             ⠉$2      $3 ⠉  $4""") }
+    si nom == "xubuntu" { rendre Présent("""             __ygg@@@@@@@@@ggy__
+         _yg@@@@@@@@@@@@@@@@@@@@@gy_
+      _a@@@@@@@@@@@@@@@@@@@@@@@@@@@@@y_
+    _a@@@@@@@@@@@@@@@@@@@@@@@$2#$1@@@@@@@@@g_
+   a@@@@@@@@@@@@@$2###$1@@@@@@@@$2##$1@@@@$2##$1@@@@@k
+  g@@@@@@@$2###$1@@@$2#####$1@@@@@@@$2##$1@@$2###$1@@@@@@@k
+ a@@@@@@@@$2#####$1@$2#####$1@@@@@@$2##$1@@$2###$1@@@@@@@@@k
+j@@@@@@@@@$2############$1@@@@@$2##$1@$2###$1@@@@@@@@@@@k
+g@@@@@@@@@$2#####################$1@@@@@@@@@@@@@@
+@@@@@@@@@$2##########################$1@@@@@@@@@@
+0@@@@@@@@$2###########################$1@@@@@@@@@
+~@@@@@@@$2############################$1@@@@@@@@F
+ 9@@@@@@$2##########################$1@@@@@@@@@P
+  4@@@@@@$2######################$1@@@@@@@@@@@P
+   ~@@@@@@$2################$1@@@@@@@@@@@@@@@F
+    `4@@@@@@$2#######$1@@@@@@@@@@@@@@@@@@@@P`
+      `~@@@@@@@@@@@@@@@@@@@@@@@@@@@@@F`
+         ~~4@@@@@@@@@@@@@@@@@@@@@P~~
+             `~~=R@@@@@@@@@P=~~~""") }
+    si nom == "zos" { rendre Présent("""             //  OOOOOOO  SSSSSSS
+            //  OO    OO SS
+    zzzzzz //  OO    OO SS
+      zz  //  OO    OO   SSSS
+    zz   //  OO    OO       SS
+  zz    //  OO    OO       SS
+zzzzzz //   OOOOOOO  SSSSSSS""") }
+    Aucun
+}

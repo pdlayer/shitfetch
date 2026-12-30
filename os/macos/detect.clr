@@ -1,0 +1,663 @@
+((( Détection native macOS : sysctl, Mach, IOKit/CoreFoundation/CoreGraphics (dlopen), getmntinfo. )))
+
+importer "../../ansi.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/environnement.clr"
+
+const DET_CLOCK_MONO: e32 = 6
+const DET_AF_INET_OFF: n64 = 1
+
+externe "C" {
+    fonc mac_sysctlbyname(nom: Ptr[n8], oldp: Adresse, oldlenp: PtrMut[n64], newp: Ptr[n8], newlen: n64) : e32 comme "sysctlbyname"
+    fonc mac_mach_host_self() : n32 comme "mach_host_self"
+    fonc mac_host_statistics64(host_priv: n32, flavor: e32, out: PtrMut[n8], count: PtrMut[n32]) : e32 comme "host_statistics64"
+    fonc mac_getmntinfo(mntbufp: PtrMut[Adresse], flags: e32) : e32 comme "getmntinfo$INODE64"
+    fonc mac_dlopen(path: Ptr[n8], mode: e32) : Adresse comme "dlopen"
+    fonc mac_dlsym(handle: Adresse, sym: Ptr[n8]) : Adresse comme "dlsym"
+}
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+@sans_évasion
+fonc mac_le_n32_ptr(p: Adresse, off: n64) : n64 {
+    non_sûr {
+        fixe bp: Ptr[n8] = p.décaler_octets(off) comme Ptr[n8]
+        (bp.décaler(0).lire() comme n64) |
+        ((bp.décaler(1).lire() comme n64) << 8) |
+        ((bp.décaler(2).lire() comme n64) << 16) |
+        ((bp.décaler(3).lire() comme n64) << 24)
+    }
+}
+
+@sans_évasion
+fonc mac_le_n64_ptr(p: Adresse, off: n64) : n64 {
+    mac_le_n32_ptr(p, off) | (mac_le_n32_ptr(p, off + 4) << 32)
+}
+
+@sans_évasion
+fonc mac_le_n32(buf: [n8; 248], off: n64) : n64 {
+    (buf[off] comme n64) |
+    ((buf[off + 1] comme n64) << 8) |
+    ((buf[off + 2] comme n64) << 16) |
+    ((buf[off + 3] comme n64) << 24)
+}
+
+@sans_évasion
+fonc mac_le_n64_32(buf: [n8; 32], off: n64) : n64 {
+    (buf[off] comme n64) |
+    ((buf[off + 1] comme n64) << 8) |
+    ((buf[off + 2] comme n64) << 16) |
+    ((buf[off + 3] comme n64) << 24) |
+    ((buf[off + 4] comme n64) << 32) |
+    ((buf[off + 5] comme n64) << 40) |
+    ((buf[off + 6] comme n64) << 48) |
+    ((buf[off + 7] comme n64) << 56)
+}
+
+fonc mac_sysctl_str(cle: Chaîne) : ~Chaîne {
+    fixe nom = cle.vers_cstr()
+    var buf: [n8; 512] = [0; 512]
+    var taille: n64 = 511
+    fixe p_len: PtrMut[n64] = PtrMut.depuis(mut taille)
+    fixe rc = non_sûr { mac_sysctlbyname(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), p_len, Ptr.nul(), 0) }
+    si rc != 0 { rendre Aucun }
+    fixe txt = rogner(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) })
+    si txt.est_vide() { rendre Aucun }
+    Présent(txt)
+}
+
+@sans_évasion
+fonc mac_sysctl_u64(cle: Chaîne) : ~n64 {
+    fixe nom = cle.vers_cstr()
+    var buf: [n8; 32] = [0; 32]
+    var taille: n64 = 8
+    fixe p_len: PtrMut[n64] = PtrMut.depuis(mut taille)
+    fixe rc = non_sûr { mac_sysctlbyname(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), p_len, Ptr.nul(), 0) }
+    si rc != 0 { rendre Aucun }
+    si taille == 4 {
+        fixe v32 = (buf[0] comme n64) | ((buf[1] comme n64) << 8) | ((buf[2] comme n64) << 16) | ((buf[3] comme n64) << 24)
+        rendre Présent(v32)
+    }
+    si taille < 8 { rendre Aucun }
+    Présent(mac_le_n64_32(buf, 0))
+}
+
+@sans_évasion
+fonc mac_sym(h: Adresse, nom: Chaîne) : Adresse {
+    si h.est_nulle() { rendre Adresse.nulle() }
+    fixe c = nom.vers_cstr()
+    non_sûr { mac_dlsym(h, c.comme_ptr()) }
+}
+
+@sans_évasion
+fonc mac_dlopen_fw(chemin: Chaîne) : Adresse {
+    fixe c = chemin.vers_cstr()
+    non_sûr { mac_dlopen(c.comme_ptr(), 1) }
+}
+
+@sans_évasion
+fonc mac_nom_code(ver: Chaîne) : ~Chaîne {
+    si commence_par(ver, "10.") {
+        fixe parts = découper(ver.tranche(3, ver.longueur()), 46)
+        si parts.est_vide() { rendre Aucun }
+        selon naturel(parts[0]) {
+            Présent(m) -> {
+                si m == 15 { rendre Présent("Catalina") }
+                si m == 14 { rendre Présent("Mojave") }
+                si m == 13 { rendre Présent("High Sierra") }
+                si m == 12 { rendre Présent("Sierra") }
+                si m == 11 { rendre Présent("El Capitan") }
+                si m == 10 { rendre Présent("Yosemite") }
+                si m == 9 { rendre Présent("Mavericks") }
+            }
+            _ -> {}
+        }
+        rendre Aucun
+    }
+    fixe parts = découper(ver, 46)
+    si parts.est_vide() { rendre Aucun }
+    selon naturel(parts[0]) {
+        Présent(maj) -> {
+            si maj == 26 { rendre Présent("Tahoe") }
+            si maj == 15 { rendre Présent("Sequoia") }
+            si maj == 14 { rendre Présent("Sonoma") }
+            si maj == 13 { rendre Présent("Ventura") }
+            si maj == 12 { rendre Présent("Monterey") }
+            si maj == 11 { rendre Présent("Big Sur") }
+        }
+        _ -> {}
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc plat_os_id() : Chaîne { "macos" }
+
+@sans_évasion
+fonc plat_os_joli() : Chaîne {
+    selon mac_sysctl_str("kern.osproductversion") {
+        Présent(ver) -> {
+            var s = "macOS "
+            s.pousser(ver.cloner())
+            selon mac_nom_code(ver) {
+                Présent(cn) -> { s.pousser(" ("); s.pousser(cn.cloner()); s.pousser(")") }
+                _ -> {}
+            }
+            rendre s
+        }
+        _ -> {}
+    }
+    selon mac_sysctl_str("kern.osrelease") {
+        Présent(rel) -> {
+            var s = "macOS (Darwin "; s.pousser(rel.cloner()); s.pousser(")"); rendre s
+        }
+        _ -> {}
+    }
+    "macOS"
+}
+
+@sans_évasion
+fonc mac_modele_marketing(id: Chaîne) : ~Chaîne {
+    si id == "MacPro7,1" { rendre Présent("Mac Pro (2019)") }
+    si id == "MacPro6,1" { rendre Présent("Mac Pro (Late 2013)") }
+    si id == "iMacPro1,1" { rendre Présent("iMac Pro (2017)") }
+    si id == "MacBookPro18,1" ou id == "MacBookPro18,2" { rendre Présent("MacBook Pro (16-inch, 2021)") }
+    si id == "MacBookPro18,3" ou id == "MacBookPro18,4" { rendre Présent("MacBook Pro (14-inch, 2021)") }
+    si id == "MacBookPro17,1" { rendre Présent("MacBook Pro (13-inch, M1, 2020)") }
+    si id == "MacBookPro16,1" { rendre Présent("MacBook Pro (16-inch, 2019)") }
+    si id == "MacBookAir10,1" { rendre Présent("MacBook Air (M1, 2020)") }
+    si id == "Macmini9,1" { rendre Présent("Mac mini (M1, 2020)") }
+    si id == "Mac14,2" { rendre Présent("MacBook Air (M2, 2022)") }
+    si id == "Mac14,3" { rendre Présent("Mac mini (M2, 2023)") }
+    si id == "Mac14,5" ou id == "Mac14,9" { rendre Présent("MacBook Pro (14-inch, 2023)") }
+    si id == "Mac14,6" ou id == "Mac14,10" { rendre Présent("MacBook Pro (16-inch, 2023)") }
+    si id == "Mac14,7" { rendre Présent("MacBook Pro (13-inch, M2, 2022)") }
+    si id == "Mac14,8" { rendre Présent("Mac Pro (2023)") }
+    si id == "Mac15,3" { rendre Présent("MacBook Pro (14-inch, M3, 2023)") }
+    si id == "Mac15,12" { rendre Présent("MacBook Air (13-inch, M3, 2024)") }
+    si id == "Mac15,13" { rendre Présent("MacBook Air (15-inch, M3, 2024)") }
+    Aucun
+}
+
+@sans_évasion
+fonc plat_hote() : Chaîne {
+    selon mac_sysctl_str("hw.model") {
+        Présent(m) -> {
+            selon mac_modele_marketing(m) {
+                Présent(mk) -> { rendre mk.cloner() }
+                _ -> { rendre m.cloner() }
+            }
+        }
+        _ -> {}
+    }
+    imprimable(systeme().hote)
+}
+
+@sans_évasion
+fonc plat_init() : Chaîne { "launchd" }
+@sans_évasion
+fonc plat_dewm() : Chaîne { "Aqua" }
+
+@sans_évasion
+fonc plat_memoire() : Chaîne {
+    fixe total = selon mac_sysctl_u64("hw.memsize") { Présent(v) -> v, _ -> 0 }
+    fixe page_sz = selon mac_sysctl_u64("hw.pagesize") { Présent(v) -> v, _ -> 4096 }
+    si total == 0 ou page_sz == 0 { rendre "unknown" }
+    var vm_buf: [n8; 248] = [0; 248]
+    var count: n32 = 62
+    fixe p_cnt: PtrMut[n32] = PtrMut.depuis(mut count)
+    var used: n64 = 0
+    fixe rc = non_sûr { mac_host_statistics64(mac_mach_host_self(), 4, vm_buf.comme_ptr_mut(), p_cnt) }
+    si rc == 0 {
+        fixe active = mac_le_n32(vm_buf, 4)
+        fixe wire = mac_le_n32(vm_buf, 12)
+        fixe comp = mac_le_n32(vm_buf, 128)
+        var used_pages = active + wire + comp
+        fixe total_pages = total / page_sz
+        si used_pages > total_pages { used_pages = total_pages }
+        used = used_pages * page_sz
+    }
+    fixe mib: n64 = 1048576
+    fixe pct = (used * 100) / total
+    var out = décimal(used / mib)
+    out.pousser(" MiB / ")
+    out.pousser(décimal(total / mib))
+    out.pousser(" MiB (%{")
+    out.pousser(décimal(pct))
+    out.pousser("})")
+    out
+}
+
+@sans_évasion
+fonc plat_swap() : Chaîne {
+    fixe nom = "vm.swapusage".vers_cstr()
+    var buf: [n8; 32] = [0; 32]
+    var taille: n64 = 32
+    fixe p_len: PtrMut[n64] = PtrMut.depuis(mut taille)
+    var total: n64 = 0
+    var used: n64 = 0
+    fixe rc = non_sûr { mac_sysctlbyname(nom.comme_ptr(), buf.comme_ptr_mut().comme_adresse(), p_len, Ptr.nul(), 0) }
+    si rc == 0 et taille >= 24 {
+        total = mac_le_n64_32(buf, 0)
+        used = mac_le_n64_32(buf, 16)
+    }
+    si total == 0 { rendre "0 MiB / 0 MiB (%{0})" }
+    si used > total { used = total }
+    fixe mib: n64 = 1048576
+    fixe pct = (used * 100) / total
+    var out = décimal(used / mib)
+    out.pousser(" MiB / ")
+    out.pousser(décimal(total / mib))
+    out.pousser(" MiB (%{")
+    out.pousser(décimal(pct))
+    out.pousser("})")
+    out
+}
+
+@sans_évasion
+fonc mac_compter_dossier(chemin: Chaîne) : n64 {
+    si non est_dossier(chemin) { rendre 0 }
+    fixe entrees = lister_dossier(chemin) attraper _ { rendre 0 }
+    var n: n64 = 0
+    pour e dans entrees { si non commence_par(e, ".") { n += 1 } }
+    n
+}
+
+fonc plat_paquets() : Chaîne {
+    var parts: Liste[Chaîne] = Liste.nouvelle()
+    fixe cellar = mac_compter_dossier("/opt/homebrew/Cellar") + mac_compter_dossier("/usr/local/Cellar")
+    fixe casks = mac_compter_dossier("/opt/homebrew/Caskroom") + mac_compter_dossier("/usr/local/Caskroom")
+    si cellar + casks > 0 {
+        var s = décimal(cellar + casks)
+        s.pousser(" (brew)")
+        parts.pousser(s)
+    }
+    fixe ports = mac_compter_dossier("/opt/local/var/macports/software")
+    si ports > 0 {
+        var s = décimal(ports)
+        s.pousser(" (port)")
+        parts.pousser(s)
+    }
+    fixe nix = mac_compter_dossier("/nix/store")
+    si nix > 0 {
+        var s = décimal(nix)
+        s.pousser(" (nix)")
+        parts.pousser(s)
+    }
+    fixe home = environnement("HOME", "")
+    si non home.est_vide() {
+        fixe crates = joindre_chemin(home, ".cargo/.crates.toml")
+        si existe(crates) {
+            fixe txt = lire_fichier(crates) attraper _ { "" }
+            var nc: n64 = 0
+            pour l dans lignes(txt) {
+                si commence_par(l, "\"") { nc += 1 }
+            }
+            si nc > 0 {
+                var s = décimal(nc)
+                s.pousser(" (cargo)")
+                parts.pousser(s)
+            }
+        }
+    }
+    si parts.est_vide() { rendre "" }
+    joindre(parts, ", ")
+}
+
+@sans_évasion
+fonc mac_cf_str(cf: Adresse, s: Chaîne) : Adresse {
+    fixe sym = mac_sym(cf, "CFStringCreateWithCString")
+    si sym.est_nulle() { rendre Adresse.nulle() }
+    fixe f: externe "C" fonc(Adresse, Ptr[n8], n32) : Adresse = non_sûr { sym comme externe "C" fonc(Adresse, Ptr[n8], n32) : Adresse }
+    fixe c = s.vers_cstr()
+    non_sûr { f(Adresse.nulle(), c.comme_ptr(), 0x08000100 comme n32) }
+}
+
+@sans_évasion
+fonc mac_cf_release(cf: Adresse, obj: Adresse) {
+    si obj.est_nulle() { rendre }
+    fixe sym = mac_sym(cf, "CFRelease")
+    si sym.est_nulle() { rendre }
+    fixe f: externe "C" fonc(Adresse) = non_sûr { sym comme externe "C" fonc(Adresse) }
+    non_sûr { f(obj) }
+}
+
+@sans_évasion
+fonc mac_cf_extraire_texte(cf: Adresse, val: Adresse) : Chaîne {
+    si val.est_nulle() { rendre "" }
+    fixe s_tid = mac_sym(cf, "CFGetTypeID")
+    fixe s_stid = mac_sym(cf, "CFStringGetTypeID")
+    fixe s_dtid = mac_sym(cf, "CFDataGetTypeID")
+    si s_tid.est_nulle() ou s_stid.est_nulle() ou s_dtid.est_nulle() { rendre "" }
+    fixe f_tid: externe "C" fonc(Adresse) : n64 = non_sûr { s_tid comme externe "C" fonc(Adresse) : n64 }
+    fixe f_stid: externe "C" fonc() : n64 = non_sûr { s_stid comme externe "C" fonc() : n64 }
+    fixe f_dtid: externe "C" fonc() : n64 = non_sûr { s_dtid comme externe "C" fonc() : n64 }
+    fixe tid = non_sûr { f_tid(val) }
+    si tid == (non_sûr { f_dtid() }) {
+        fixe s_len = mac_sym(cf, "CFDataGetLength")
+        fixe s_ptr = mac_sym(cf, "CFDataGetBytePtr")
+        si s_len.est_nulle() ou s_ptr.est_nulle() { rendre "" }
+        fixe f_len: externe "C" fonc(Adresse) : e64 = non_sûr { s_len comme externe "C" fonc(Adresse) : e64 }
+        fixe f_ptr: externe "C" fonc(Adresse) : Ptr[n8] = non_sûr { s_ptr comme externe "C" fonc(Adresse) : Ptr[n8] }
+        fixe l = non_sûr { f_len(val) }
+        si l <= 0 { rendre "" }
+        fixe p = non_sûr { f_ptr(val) }
+        si p.est_nul() { rendre "" }
+        fixe lim: n64 = si l > 255 { 255 } sinon { l comme n64 }
+        var out = Chaîne.nouvelle()
+        pour i dans 0..lim {
+            fixe b = non_sûr { p.décaler(i).lire() }
+            si b == 0 { rompre }
+            si b >= 32 et b != 127 { out.pousser_octet(b) }
+        }
+        rendre rogner(out)
+    }
+    si tid == (non_sûr { f_stid() }) {
+        fixe s_cstr = mac_sym(cf, "CFStringGetCString")
+        si s_cstr.est_nulle() { rendre "" }
+        fixe f_cstr: externe "C" fonc(Adresse, PtrMut[n8], e64, n32) : n8 = non_sûr { s_cstr comme externe "C" fonc(Adresse, PtrMut[n8], e64, n32) : n8 }
+        var buf: [n8; 256] = [0; 256]
+        fixe ok = non_sûr { f_cstr(val, buf.comme_ptr_mut(), 255, 0x08000100 comme n32) }
+        si ok == 0 { rendre "" }
+        rendre rogner(non_sûr { Chaîne.depuis_cstr(buf.comme_ptr()) })
+    }
+    ""
+}
+
+@sans_évasion
+fonc mac_io_prop_str(iok: Adresse, cf: Adresse, obj: n32, cle: Chaîne) : Chaîne {
+    fixe k = mac_cf_str(cf, cle)
+    si k.est_nulle() { rendre "" }
+    fixe s_prop = mac_sym(iok, "IORegistryEntryCreateCFProperty")
+    si s_prop.est_nulle() { mac_cf_release(cf, k); rendre "" }
+    fixe f_prop: externe "C" fonc(n32, Adresse, Adresse, n32) : Adresse = non_sûr { s_prop comme externe "C" fonc(n32, Adresse, Adresse, n32) : Adresse }
+    fixe val = non_sûr { f_prop(obj, k, Adresse.nulle(), 0) }
+    mac_cf_release(cf, k)
+    si val.est_nulle() { rendre "" }
+    fixe res = mac_cf_extraire_texte(cf, val)
+    mac_cf_release(cf, val)
+    res
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe iok = mac_dlopen_fw("/System/Library/Frameworks/IOKit.framework/IOKit")
+    fixe cf = mac_dlopen_fw("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    si iok.est_nulle() ou cf.est_nulle() { rendre out }
+    fixe s_match = mac_sym(iok, "IOServiceMatching")
+    fixe s_get = mac_sym(iok, "IOServiceGetMatchingServices")
+    fixe s_next = mac_sym(iok, "IOIteratorNext")
+    fixe s_rel = mac_sym(iok, "IOObjectRelease")
+    fixe s_par = mac_sym(iok, "IORegistryEntryGetParentEntry")
+    fixe s_name = mac_sym(iok, "IORegistryEntryGetName")
+    si s_match.est_nulle() ou s_get.est_nulle() ou s_next.est_nulle() ou s_rel.est_nulle() { rendre out }
+    fixe f_match: externe "C" fonc(Ptr[n8]) : Adresse = non_sûr { s_match comme externe "C" fonc(Ptr[n8]) : Adresse }
+    fixe f_get: externe "C" fonc(n32, Adresse, PtrMut[n32]) : e32 = non_sûr { s_get comme externe "C" fonc(n32, Adresse, PtrMut[n32]) : e32 }
+    fixe f_next: externe "C" fonc(n32) : n32 = non_sûr { s_next comme externe "C" fonc(n32) : n32 }
+    fixe f_rel: externe "C" fonc(n32) : e32 = non_sûr { s_rel comme externe "C" fonc(n32) : e32 }
+
+    fixe acc = "IOAccelerator".vers_cstr()
+    fixe md = non_sûr { f_match(acc.comme_ptr()) }
+    si md.est_nulle() { rendre out }
+    var iter: n32 = 0
+    fixe p_it: PtrMut[n32] = PtrMut.depuis(mut iter)
+    si (non_sûr { f_get(0, md, p_it) }) != 0 { rendre out }
+
+    tant ✅ {
+        fixe svc = non_sûr { f_next(iter) }
+        si svc == 0 { rompre }
+        var modele = ""
+        si non s_par.est_nulle() {
+            fixe f_par: externe "C" fonc(n32, Ptr[n8], PtrMut[n32]) : e32 = non_sûr { s_par comme externe "C" fonc(n32, Ptr[n8], PtrMut[n32]) : e32 }
+            fixe plane = "IOService".vers_cstr()
+            var par_obj: n32 = 0
+            fixe p_par: PtrMut[n32] = PtrMut.depuis(mut par_obj)
+            si (non_sûr { f_par(svc, plane.comme_ptr(), p_par) }) == 0 et par_obj != 0 {
+                modele = mac_io_prop_str(iok, cf, par_obj, "model")
+                si modele.est_vide() { modele = mac_io_prop_str(iok, cf, par_obj, "IOClass") }
+                fixe _ = non_sûr { f_rel(par_obj) }
+            }
+        }
+        si modele.est_vide() { modele = mac_io_prop_str(iok, cf, svc, "model") }
+        si modele.est_vide() et non s_name.est_nulle() {
+            fixe f_name: externe "C" fonc(n32, PtrMut[n8]) : e32 = non_sûr { s_name comme externe "C" fonc(n32, PtrMut[n8]) : e32 }
+            var nbuf: [n8; 128] = [0; 128]
+            si (non_sûr { f_name(svc, nbuf.comme_ptr_mut()) }) == 0 {
+                modele = rogner(non_sûr { Chaîne.depuis_cstr(nbuf.comme_ptr()) })
+            }
+        }
+        fixe _ = non_sûr { f_rel(svc) }
+        si non modele.est_vide() {
+            var dup = ❌
+            pour ex dans out { si ex == modele { dup = ✅; rompre } }
+            si non dup { out.pousser(modele) }
+        }
+    }
+    fixe _ = non_sûr { f_rel(iter) }
+    out
+}
+
+@sans_évasion
+fonc plat_gpu() : Chaîne {
+    fixe gs = plat_gpus()
+    si gs.est_vide() { rendre "" }
+    gs[0].cloner()
+}
+
+@sans_évasion
+fonc plat_affichage() : Chaîne {
+    fixe cg = mac_dlopen_fw("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    si cg.est_nulle() { rendre "" }
+    fixe s_main = mac_sym(cg, "CGMainDisplayID")
+    fixe s_copy = mac_sym(cg, "CGDisplayCopyDisplayMode")
+    fixe s_pw = mac_sym(cg, "CGDisplayModeGetPixelWidth")
+    fixe s_ph = mac_sym(cg, "CGDisplayModeGetPixelHeight")
+    fixe s_hz = mac_sym(cg, "CGDisplayModeGetRefreshRate")
+    fixe s_rel = mac_sym(cg, "CGDisplayModeRelease")
+    fixe s_bi = mac_sym(cg, "CGDisplayIsBuiltin")
+    fixe s_dw = mac_sym(cg, "CGDisplayPixelsWide")
+    fixe s_dh = mac_sym(cg, "CGDisplayPixelsHigh")
+    si s_main.est_nulle() { rendre "" }
+    fixe f_main: externe "C" fonc() : n32 = non_sûr { s_main comme externe "C" fonc() : n32 }
+    fixe disp = non_sûr { f_main() }
+    var w: n64 = 0
+    var h: n64 = 0
+    var hz: n64 = 0
+    si non s_copy.est_nulle() et non s_pw.est_nulle() et non s_ph.est_nulle() et non s_rel.est_nulle() {
+        fixe f_copy: externe "C" fonc(n32) : Adresse = non_sûr { s_copy comme externe "C" fonc(n32) : Adresse }
+        fixe f_pw: externe "C" fonc(Adresse) : n64 = non_sûr { s_pw comme externe "C" fonc(Adresse) : n64 }
+        fixe f_ph: externe "C" fonc(Adresse) : n64 = non_sûr { s_ph comme externe "C" fonc(Adresse) : n64 }
+        fixe f_rel: externe "C" fonc(Adresse) = non_sûr { s_rel comme externe "C" fonc(Adresse) }
+        fixe mode = non_sûr { f_copy(disp) }
+        si non mode.est_nulle() {
+            w = non_sûr { f_pw(mode) }
+            h = non_sûr { f_ph(mode) }
+            si non s_hz.est_nulle() {
+                fixe f_hz: externe "C" fonc(Adresse) : f64 = non_sûr { s_hz comme externe "C" fonc(Adresse) : f64 }
+                fixe rf = non_sûr { f_hz(mode) }
+                si rf > 0.0 { hz = (rf + 0.5) comme n64 }
+            }
+            non_sûr { f_rel(mode) }
+        }
+    }
+    si (w == 0 ou h == 0) et non s_dw.est_nulle() et non s_dh.est_nulle() {
+        fixe f_dw: externe "C" fonc(n32) : n64 = non_sûr { s_dw comme externe "C" fonc(n32) : n64 }
+        fixe f_dh: externe "C" fonc(n32) : n64 = non_sûr { s_dh comme externe "C" fonc(n32) : n64 }
+        w = non_sûr { f_dw(disp) }
+        h = non_sûr { f_dh(disp) }
+    }
+    si w == 0 ou h == 0 { rendre "" }
+    var out = décimal(w)
+    out.pousser("x")
+    out.pousser(décimal(h))
+    si hz > 0 {
+        out.pousser("@")
+        out.pousser(décimal(hz))
+        out.pousser("Hz")
+    }
+    si non s_bi.est_nulle() {
+        fixe f_bi: externe "C" fonc(n32) : e32 = non_sûr { s_bi comme externe "C" fonc(n32) : e32 }
+        si (non_sûr { f_bi(disp) }) != 0 { out.pousser(" [Internal]") }
+        sinon { out.pousser(" [External]") }
+    }
+    out
+}
+
+@sans_évasion
+fonc plat_batterie() : Chaîne {
+    fixe iok = mac_dlopen_fw("/System/Library/Frameworks/IOKit.framework/IOKit")
+    fixe cf = mac_dlopen_fw("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    si iok.est_nulle() ou cf.est_nulle() { rendre "" }
+    fixe s_info = mac_sym(iok, "IOPSCopyPowerSourcesInfo")
+    fixe s_list = mac_sym(iok, "IOPSCopyPowerSourcesList")
+    fixe s_desc = mac_sym(iok, "IOPSGetPowerSourceDescription")
+    fixe s_cnt = mac_sym(cf, "CFArrayGetCount")
+    fixe s_at = mac_sym(cf, "CFArrayGetValueAtIndex")
+    fixe s_dget = mac_sym(cf, "CFDictionaryGetValue")
+    fixe s_nval = mac_sym(cf, "CFNumberGetValue")
+    fixe s_bval = mac_sym(cf, "CFBooleanGetValue")
+    si s_info.est_nulle() ou s_list.est_nulle() ou s_desc.est_nulle() ou s_cnt.est_nulle() ou s_at.est_nulle() ou s_dget.est_nulle() ou s_nval.est_nulle() {
+        rendre ""
+    }
+    fixe f_info: externe "C" fonc() : Adresse = non_sûr { s_info comme externe "C" fonc() : Adresse }
+    fixe f_list: externe "C" fonc(Adresse) : Adresse = non_sûr { s_list comme externe "C" fonc(Adresse) : Adresse }
+    fixe f_desc: externe "C" fonc(Adresse, Adresse) : Adresse = non_sûr { s_desc comme externe "C" fonc(Adresse, Adresse) : Adresse }
+    fixe f_cnt: externe "C" fonc(Adresse) : e64 = non_sûr { s_cnt comme externe "C" fonc(Adresse) : e64 }
+    fixe f_at: externe "C" fonc(Adresse, e64) : Adresse = non_sûr { s_at comme externe "C" fonc(Adresse, e64) : Adresse }
+    fixe f_dget: externe "C" fonc(Adresse, Adresse) : Adresse = non_sûr { s_dget comme externe "C" fonc(Adresse, Adresse) : Adresse }
+    fixe f_nval: externe "C" fonc(Adresse, e32, PtrMut[e32]) : n8 = non_sûr { s_nval comme externe "C" fonc(Adresse, e32, PtrMut[e32]) : n8 }
+
+    fixe info = non_sûr { f_info() }
+    si info.est_nulle() { rendre "" }
+    fixe arr = non_sûr { f_list(info) }
+    si arr.est_nulle() { mac_cf_release(cf, info); rendre "" }
+    fixe n = non_sûr { f_cnt(arr) }
+    var res = ""
+    si n > 0 {
+        fixe ps = non_sûr { f_at(arr, 0) }
+        fixe desc = non_sûr { f_desc(info, ps) }
+        si non desc.est_nulle() {
+            fixe k_cap = mac_cf_str(cf, "Current Capacity")
+            fixe v_cap = non_sûr { f_dget(desc, k_cap) }
+            mac_cf_release(cf, k_cap)
+            si non v_cap.est_nulle() {
+                var cap: e32 = 0
+                fixe p_cap: PtrMut[e32] = PtrMut.depuis(mut cap)
+                si (non_sûr { f_nval(v_cap, 3, p_cap) }) != 0 {
+                    res = "%{"
+                    res.pousser(décimal(cap comme n64))
+                    res.pousser("}")
+                    si non s_bval.est_nulle() {
+                        fixe k_ch = mac_cf_str(cf, "Is Charging")
+                        fixe v_ch = non_sûr { f_dget(desc, k_ch) }
+                        mac_cf_release(cf, k_ch)
+                        si non v_ch.est_nulle() {
+                            fixe f_bv: externe "C" fonc(Adresse) : n8 = non_sûr { s_bval comme externe "C" fonc(Adresse) : n8 }
+                            si (non_sûr { f_bv(v_ch) }) != 0 { res.pousser(" (Charging)") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mac_cf_release(cf, arr)
+    mac_cf_release(cf, info)
+    res
+}
+
+@sans_évasion
+fonc mac_pseudo_fs(fs: Chaîne) : bool {
+    fs == "devfs" ou fs == "autofs" ou fs == "fdesc" ou fs == "procfs" ou fs == "volfs" ou fs == "nullfs" ou fs == "mtmfs"
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    var mntbuf: Adresse = Adresse.nulle()
+    fixe p_mnt: PtrMut[Adresse] = PtrMut.depuis(mut mntbuf)
+    fixe count = non_sûr { mac_getmntinfo(p_mnt, 2) }
+    si count <= 0 ou mntbuf.est_nulle() { rendre out }
+
+    var vus_dev: Liste[Chaîne] = Liste.nouvelle()
+    var i: n64 = 0
+    tant i < (count comme n64) et out.longueur() < 32 {
+        fixe entry = mntbuf.décaler_octets(i * 2168)
+        fixe fstype = non_sûr { Chaîne.depuis_cstr(entry.décaler_octets(72) comme Ptr[n8]) }
+        fixe mnt = non_sûr { Chaîne.depuis_cstr(entry.décaler_octets(88) comme Ptr[n8]) }
+        fixe dev = non_sûr { Chaîne.depuis_cstr(entry.décaler_octets(1112) comme Ptr[n8]) }
+        i += 1
+        si mac_pseudo_fs(fstype) { continuer }
+        si commence_par(mnt, "/System/Volumes/") ou commence_par(mnt, "/private/var/vm") { continuer }
+        si non tous et mnt != "/" { continuer }
+        var dup = ❌
+        var cle_dev = dev.cloner()
+        cle_dev.pousser("|")
+        cle_dev.pousser(fstype)
+        pour d dans vus_dev { si d == cle_dev { dup = ✅; rompre } }
+        si dup { continuer }
+        fixe bsize = mac_le_n32_ptr(entry, 0)
+        fixe blocks = mac_le_n64_ptr(entry, 8)
+        fixe bavail = mac_le_n64_ptr(entry, 24)
+        fixe bs: n64 = si bsize > 0 { bsize } sinon { 4096 }
+        fixe total = blocks * bs
+        si total == 0 { continuer }
+        fixe avail = bavail * bs
+        fixe used = si total > avail { total - avail } sinon { 0 }
+        fixe pct = (used * 100) / total
+        var val = formater_capacite(used)
+        val.pousser(" / ")
+        val.pousser(formater_capacite(total))
+        val.pousser(" (%{")
+        val.pousser(décimal(pct))
+        val.pousser("})")
+        si afficher_fs {
+            val.pousser(" - ")
+            val.pousser(fstype)
+        }
+        vus_dev.pousser(cle_dev)
+        out.pousser(DisqueEntree(montage: mnt, valeur: val))
+    }
+    out
+}
+
+@sans_évasion
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe phys = selon mac_sysctl_u64("hw.physicalcpu") { Présent(v) -> v, _ -> 0 }
+    fixe log = selon mac_sysctl_u64("hw.logicalcpu") { Présent(v) -> v, _ -> 0 }
+    fixe l1d = selon mac_sysctl_u64("hw.l1dcachesize") { Présent(v) -> v, _ -> 0 }
+    fixe l1i = selon mac_sysctl_u64("hw.l1icachesize") { Présent(v) -> v, _ -> 0 }
+    fixe l2 = selon mac_sysctl_u64("hw.l2cachesize") { Présent(v) -> v, _ -> 0 }
+    fixe l3 = selon mac_sysctl_u64("hw.l3cachesize") { Présent(v) -> v, _ -> 0 }
+    fixe freq = selon mac_sysctl_u64("hw.cpufrequency") { Présent(v) -> v, _ -> 0 }
+    fixe fam = selon mac_sysctl_u64("machdep.cpu.family") { Présent(v) -> v, _ -> 0 }
+    fixe mod_n = selon mac_sysctl_u64("machdep.cpu.model") { Présent(v) -> v, _ -> 0 }
+    var flags = selon mac_sysctl_str("machdep.cpu.features") { Présent(s) -> s.cloner(), _ -> "" }
+    selon mac_sysctl_str("machdep.cpu.leaf7_features") {
+        Présent(s2) -> {
+            si non flags.est_vide() { flags.pousser(" ") }
+            flags.pousser(s2.cloner())
+        }
+        _ -> {}
+    }
+    CpuCacheInfo(physiques: phys, logiques: log, l1d: l1d, l1i: l1i, l2: l2, l3: l3, freq_hz: freq, famille: fam, modele: mod_n, flags: flags)
+}

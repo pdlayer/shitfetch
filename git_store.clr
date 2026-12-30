@@ -1,0 +1,369 @@
+((( Lecture d'objets Git loose + packfiles v2 (OFS_DELTA / REF_DELTA) via libz streaming. )))
+
+importer "std/fichier.clr"
+importer "std/dossier.clr"
+importer "std/chemin.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/zlib.clr"
+
+externe "C" depuis "z" {
+    fonc gstore_zlib_ver() : Ptr[n8] comme "zlibVersion"
+    fonc gstore_inflate_init(strm: PtrMut[n8], ver: Ptr[n8], stream_size: e32) : e32 comme "inflateInit_"
+    fonc gstore_inflate(strm: PtrMut[n8], flush: e32) : e32 comme "inflate"
+    fonc gstore_inflate_end(strm: PtrMut[n8]) : e32 comme "inflateEnd"
+}
+
+forme GitObjet {
+    type_id: n8
+    donnees: Liste[n8]
+}
+
+forme GitPack {
+    idx_data: Liste[n8]
+    pack_data: Liste[n8]
+    nb_objets: n64
+}
+
+forme GitStore {
+    gitdir: Chaîne
+    packs: Liste[GitPack]
+}
+
+@sans_évasion
+fonc gstore_be32(buf: Liste[n8], off: n64) : n64 {
+    si off + 4 > buf.longueur() { rendre 0 }
+    ((buf[off] comme n64) << 24) |
+    ((buf[off + 1] comme n64) << 16) |
+    ((buf[off + 2] comme n64) << 8) |
+    (buf[off + 3] comme n64)
+}
+
+@sans_évasion
+fonc gstore_be64(buf: Liste[n8], off: n64) : n64 {
+    (gstore_be32(buf, off) << 32) | gstore_be32(buf, off + 4)
+}
+
+@sans_évasion
+fonc gstore_hex_val(b: n8) : n8 {
+    si b >= 48 et b <= 57 { rendre b - 48 }
+    si b >= 65 et b <= 70 { rendre b - 55 }
+    si b >= 97 et b <= 102 { rendre b - 87 }
+    0
+}
+
+@sans_évasion
+fonc gstore_sha_vers_octets(sha_hex: Chaîne) : Liste[n8] {
+    var out: Liste[n8] = Liste.nouvelle()
+    si sha_hex.longueur() < 40 { rendre out }
+    var i: n64 = 0
+    tant i < 40 {
+        fixe hi = gstore_hex_val(sha_hex.octet(i))
+        fixe lo = gstore_hex_val(sha_hex.octet(i + 1))
+        out.pousser((hi << 4) | lo)
+        i += 2
+    }
+    out
+}
+
+@sans_évasion
+fonc gstore_octets_vers_hex(buf: Liste[n8], off: n64, len: n64) : Chaîne {
+    fixe digits = "0123456789abcdef"
+    var out = Chaîne.nouvelle()
+    pour i dans 0..len {
+        fixe b = buf[off + i] comme n64
+        out.pousser_octet(digits.octet((b >> 4) & 15))
+        out.pousser_octet(digits.octet(b & 15))
+    }
+    out
+}
+
+@sans_évasion
+fonc gstore_ecrire_ptr(mut strm: [n8; 112], off: n64, val: n64) {
+    pour i dans 0..8 { strm[off + i] = ((val >> (i * 8)) & 255) comme n8 }
+}
+
+@sans_évasion
+fonc gstore_ecrire_u32(mut strm: [n8; 112], off: n64, val: n64) {
+    pour i dans 0..4 { strm[off + i] = ((val >> (i * 8)) & 255) comme n8 }
+}
+
+@sans_évasion
+fonc gstore_lire_u64(strm: [n8; 112], off: n64) : n64 {
+    var v: n64 = 0
+    pour i dans 0..8 { v = v | ((strm[off + i] comme n64) << (i * 8)) }
+    v
+}
+
+fonc gstore_inflate_a_offset(pack: Liste[n8], off: n64, taille_attendue: n64) : ~Liste[n8] {
+    si off >= pack.longueur() { rendre Aucun }
+    var cap: n64 = si taille_attendue > 0 { taille_attendue + 16 } sinon { 1024 }
+    si cap > 67108864 { rendre Aucun }
+    var out: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..cap { out.pousser(0) }
+
+    var strm: [n8; 112] = [0; 112]
+    fixe p_in: n64 = non_sûr { pack.comme_ptr().décaler(off).comme_adresse().comme_entier() }
+    fixe p_out: n64 = non_sûr { out.comme_ptr_mut().comme_adresse().comme_entier() }
+    gstore_ecrire_ptr(mut strm, 0, p_in)
+    gstore_ecrire_u32(mut strm, 8, pack.longueur() - off)
+    gstore_ecrire_ptr(mut strm, 24, p_out)
+    gstore_ecrire_u32(mut strm, 32, cap)
+
+    fixe ver = non_sûr { gstore_zlib_ver() }
+    fixe rc_init = non_sûr { gstore_inflate_init(strm.comme_ptr_mut(), ver, 112) }
+    si rc_init != 0 { rendre Aucun }
+    fixe rc = non_sûr { gstore_inflate(strm.comme_ptr_mut(), 4) }
+    fixe total_out = gstore_lire_u64(strm, 40)
+    fixe _ = non_sûr { gstore_inflate_end(strm.comme_ptr_mut()) }
+    si rc != 1 et rc != 0 { rendre Aucun }
+
+    var res: Liste[n8] = Liste.nouvelle()
+    fixe n_out = si total_out <= cap { total_out } sinon { cap }
+    pour i dans 0..n_out { res.pousser(out[i]) }
+    Présent(res)
+}
+
+@sans_évasion
+fonc gstore_charger_pack(idx_path: Chaîne, pack_path: Chaîne) : ~GitPack {
+    fixe idx_data = lire_octets(idx_path) attraper _ { rendre Aucun }
+    si idx_data.longueur() < 1032 { rendre Aucun }
+    si idx_data[0] != 0xFF ou idx_data[1] != 0x74 ou idx_data[2] != 0x4F ou idx_data[3] != 0x63 {
+        rendre Aucun
+    }
+    si gstore_be32(idx_data, 4) != 2 { rendre Aucun }
+    fixe nb = gstore_be32(idx_data, 8 + 255 * 4)
+    fixe pack_data = lire_octets(pack_path) attraper _ { rendre Aucun }
+    si pack_data.longueur() < 12 { rendre Aucun }
+    Présent(GitPack(idx_data: idx_data, pack_data: pack_data, nb_objets: nb))
+}
+
+fonc gstore_ouvrir(gitdir: Chaîne) : GitStore {
+    var packs: Liste[GitPack] = Liste.nouvelle()
+    fixe pdir = joindre_chemin(gitdir, "objects/pack")
+    si est_dossier(pdir) {
+        fixe entrees = lister_dossier(pdir) attraper _ { Liste.nouvelle() }
+        pour nom dans entrees {
+            si finit_par(nom, ".idx") {
+                fixe base = nom.tranche(0, nom.longueur() - 4)
+                var pnom = base.cloner()
+                pnom.pousser(".pack")
+                fixe idx_p = joindre_chemin(pdir, nom.cloner())
+                fixe pack_p = joindre_chemin(pdir, pnom)
+                si existe(pack_p) {
+                    selon gstore_charger_pack(idx_p, pack_p) {
+                        Présent(pk) -> { packs.pousser(pk.cloner()) }
+                        _ -> {}
+                    }
+                }
+            }
+        }
+    }
+    GitStore(gitdir: gitdir.cloner(), packs: packs)
+}
+
+@sans_évasion
+fonc gstore_cmp_sha(idx_data: Liste[n8], entry_off: n64, cible: Liste[n8]) : e64 {
+    pour k dans 0..20 {
+        fixe a = idx_data[entry_off + k] comme e64
+        fixe b = cible[k] comme e64
+        si a < b { rendre -1 }
+        si a > b { rendre 1 }
+    }
+    0
+}
+
+@sans_évasion
+fonc gstore_trouver_offset_dans_idx(pk: GitPack, cible: Liste[n8]) : ~n64 {
+    si cible.longueur() != 20 ou pk.nb_objets == 0 { rendre Aucun }
+    fixe b0 = cible[0] comme n64
+    fixe lo: n64 = si b0 == 0 { 0 } sinon { gstore_be32(pk.idx_data, 8 + (b0 - 1) * 4) }
+    fixe hi: n64 = gstore_be32(pk.idx_data, 8 + b0 * 4)
+    si lo >= hi { rendre Aucun }
+
+    fixe sha_base: n64 = 8 + 256 * 4
+    var l = lo
+    var r = hi
+    tant l < r {
+        fixe mid = l + (r - l) / 2
+        fixe cmp = gstore_cmp_sha(pk.idx_data, sha_base + mid * 20, cible)
+        si cmp == 0 {
+            fixe off_base = sha_base + pk.nb_objets * 20 + pk.nb_objets * 4
+            fixe raw = gstore_be32(pk.idx_data, off_base + mid * 4)
+            si (raw & 0x80000000) == 0 { rendre Présent(raw) }
+            fixe lidx = raw & 0x7FFFFFFF
+            fixe loff_base = off_base + pk.nb_objets * 4
+            rendre Présent(gstore_be64(pk.idx_data, loff_base + lidx * 8))
+        }
+        si cmp < 0 { l = mid + 1 } sinon { r = mid }
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc gstore_lire_varint_delta(buf: Liste[n8], mut pos: n64) : n64 {
+    var val: n64 = 0
+    var shift: n64 = 0
+    tant pos < buf.longueur() {
+        fixe b = buf[pos] comme n64
+        pos += 1
+        val = val | ((b & 0x7F) << shift)
+        si (b & 0x80) == 0 { rompre }
+        shift += 7
+    }
+    val
+}
+
+fonc gstore_appliquer_delta(base: Liste[n8], delta: Liste[n8]) : ~Liste[n8] {
+    var pos: n64 = 0
+    fixe _ = gstore_lire_varint_delta(delta, mut pos)
+    fixe dst_sz = gstore_lire_varint_delta(delta, mut pos)
+    var out: Liste[n8] = Liste.nouvelle()
+    tant pos < delta.longueur() {
+        fixe cmd = delta[pos] comme n64
+        pos += 1
+        si (cmd & 0x80) != 0 {
+            var cp_off: n64 = 0
+            var cp_sz: n64 = 0
+            si (cmd & 0x01) != 0 et pos < delta.longueur() { cp_off = cp_off | (delta[pos] comme n64); pos += 1 }
+            si (cmd & 0x02) != 0 et pos < delta.longueur() { cp_off = cp_off | ((delta[pos] comme n64) << 8); pos += 1 }
+            si (cmd & 0x04) != 0 et pos < delta.longueur() { cp_off = cp_off | ((delta[pos] comme n64) << 16); pos += 1 }
+            si (cmd & 0x08) != 0 et pos < delta.longueur() { cp_off = cp_off | ((delta[pos] comme n64) << 24); pos += 1 }
+            si (cmd & 0x10) != 0 et pos < delta.longueur() { cp_sz = cp_sz | (delta[pos] comme n64); pos += 1 }
+            si (cmd & 0x20) != 0 et pos < delta.longueur() { cp_sz = cp_sz | ((delta[pos] comme n64) << 8); pos += 1 }
+            si (cmd & 0x40) != 0 et pos < delta.longueur() { cp_sz = cp_sz | ((delta[pos] comme n64) << 16); pos += 1 }
+            si cp_sz == 0 { cp_sz = 0x10000 }
+            si cp_off + cp_sz > base.longueur() { rendre Aucun }
+            pour k dans 0..cp_sz { out.pousser(base[cp_off + k]) }
+        } sinon si cmd > 0 {
+            si pos + cmd > delta.longueur() { rendre Aucun }
+            pour k dans 0..cmd { out.pousser(delta[pos + k]) }
+            pos += cmd
+        } sinon {
+            rendre Aucun
+        }
+    }
+    si out.longueur() != dst_sz et dst_sz > 0 { rendre Aucun }
+    Présent(out)
+}
+
+@sans_évasion
+fonc gstore_lire_pack_a_offset(store: GitStore, pack_idx: n64, off: n64, prof: n64) : ~GitObjet {
+    si prof > 32 { rendre Aucun }
+    fixe pk = store.packs[pack_idx].cloner()
+    fixe pd = pk.pack_data.cloner()
+    si off >= pd.longueur() { rendre Aucun }
+
+    var pos = off
+    var b = pd[pos] comme n64
+    pos += 1
+    fixe obj_type: n8 = ((b >> 4) & 7) comme n8
+    var size: n64 = b & 15
+    var shift: n64 = 4
+    tant (b & 0x80) != 0 et pos < pd.longueur() {
+        b = pd[pos] comme n64
+        pos += 1
+        size = size | ((b & 0x7F) << shift)
+        shift += 7
+    }
+
+    si obj_type == 1 ou obj_type == 2 ou obj_type == 3 ou obj_type == 4 {
+        selon gstore_inflate_a_offset(pd, pos, size) {
+            Présent(d) -> { rendre Présent(GitObjet(type_id: obj_type, donnees: d.cloner())) }
+            _ -> { rendre Aucun }
+        }
+    }
+    si obj_type == 6 {
+        ((( OFS_DELTA )))
+        si pos >= pd.longueur() { rendre Aucun }
+        var c = pd[pos] comme n64
+        pos += 1
+        var neg_off = c & 0x7F
+        tant (c & 0x80) != 0 et pos < pd.longueur() {
+            c = pd[pos] comme n64
+            pos += 1
+            neg_off = ((neg_off + 1) << 7) | (c & 0x7F)
+        }
+        si neg_off > off { rendre Aucun }
+        fixe base_obj = selon gstore_lire_pack_a_offset(store, pack_idx, off - neg_off, prof + 1) {
+            Présent(o) -> o.cloner()
+            _ -> { rendre Aucun }
+        }
+        fixe delta_d = selon gstore_inflate_a_offset(pd, pos, size) {
+            Présent(d) -> d.cloner()
+            _ -> { rendre Aucun }
+        }
+        selon gstore_appliquer_delta(base_obj.donnees, delta_d) {
+            Présent(res) -> { rendre Présent(GitObjet(type_id: base_obj.type_id, donnees: res.cloner())) }
+            _ -> { rendre Aucun }
+        }
+    }
+    si obj_type == 7 {
+        ((( REF_DELTA )))
+        si pos + 20 > pd.longueur() { rendre Aucun }
+        fixe ref_hex = gstore_octets_vers_hex(pd, pos, 20)
+        pos += 20
+        fixe base_obj = selon gstore_lire_objet(store, ref_hex) {
+            Présent(o) -> o.cloner()
+            _ -> { rendre Aucun }
+        }
+        fixe delta_d = selon gstore_inflate_a_offset(pd, pos, size) {
+            Présent(d) -> d.cloner()
+            _ -> { rendre Aucun }
+        }
+        selon gstore_appliquer_delta(base_obj.donnees, delta_d) {
+            Présent(res) -> { rendre Présent(GitObjet(type_id: base_obj.type_id, donnees: res.cloner())) }
+            _ -> { rendre Aucun }
+        }
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc gstore_lire_loose(gitdir: Chaîne, sha_hex: Chaîne) : ~GitObjet {
+    si sha_hex.longueur() < 40 { rendre Aucun }
+    fixe dir2 = sha_hex.tranche(0, 2)
+    fixe rest = sha_hex.tranche(2, 40)
+    fixe obj_p = joindre_chemin(joindre_chemin(joindre_chemin(gitdir, "objects"), dir2), rest)
+    si non existe(obj_p) { rendre Aucun }
+    fixe comp = lire_octets(obj_p) attraper _ { rendre Aucun }
+    fixe decomp = décompresser_zlib(comp) attraper _ { rendre Aucun }
+    var nul_i: n64 = 0
+    var trouve = ❌
+    pour i dans 0..decomp.longueur() {
+        si decomp[i] == 0 { nul_i = i; trouve = ✅; rompre }
+    }
+    si non trouve { rendre Aucun }
+    var hdr = Chaîne.nouvelle()
+    pour i dans 0..nul_i { hdr.pousser_octet(decomp[i]) }
+    var tid: n8 = 0
+    si commence_par(hdr, "commit ") { tid = 1 }
+    sinon si commence_par(hdr, "tree ") { tid = 2 }
+    sinon si commence_par(hdr, "blob ") { tid = 3 }
+    sinon si commence_par(hdr, "tag ") { tid = 4 }
+    var body: Liste[n8] = Liste.nouvelle()
+    pour i dans (nul_i + 1)..decomp.longueur() { body.pousser(decomp[i]) }
+    Présent(GitObjet(type_id: tid, donnees: body))
+}
+
+@sans_évasion
+fonc gstore_lire_objet(store: GitStore, sha_hex: Chaîne) : ~GitObjet {
+    selon gstore_lire_loose(store.gitdir.cloner(), sha_hex.cloner()) {
+        Présent(o) -> { rendre Présent(o.cloner()) }
+        _ -> {}
+    }
+    fixe cible = gstore_sha_vers_octets(sha_hex.cloner())
+    si cible.longueur() != 20 { rendre Aucun }
+    pour i dans 0..store.packs.longueur() {
+        selon gstore_trouver_offset_dans_idx(store.packs[i].cloner(), cible) {
+            Présent(off) -> {
+                selon gstore_lire_pack_a_offset(store, i, off, 0) {
+                    Présent(o) -> { rendre Présent(o.cloner()) }
+                    _ -> {}
+                }
+            }
+            _ -> {}
+        }
+    }
+    Aucun
+}

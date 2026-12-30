@@ -1,0 +1,258 @@
+((( Chargement de config.jsonc (schéma complet shitfetch.5) via std/json.clr. )))
+
+importer "types.clr"
+importer "std/json.clr"
+importer "std/fichier.clr"
+importer "std/environnement.clr"
+importer "std/chemin.clr"
+importer "std/texte.clr"
+
+forme ResultatConfig {
+    cfg: ConfigFetch
+    erreur_msg: Chaîne
+}
+
+@sans_évasion
+fonc cfg_chemin_defaut() : ~Chaîne {
+    selon variable("XDG_CONFIG_HOME") {
+        Présent(xdg) -> {
+            si non xdg.est_vide() {
+                rendre Présent(joindre_chemin(xdg.cloner(), "shitfetch/config.jsonc"))
+            }
+        }
+        _ -> {}
+    }
+    selon variable("HOME") {
+        Présent(home) -> {
+            si non home.est_vide() {
+                rendre Présent(joindre_chemin(home.cloner(), ".config/shitfetch/config.jsonc"))
+            }
+        }
+        _ -> {}
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc cfg_appliquer_bool(val_opt: ~ValeurJson, courant: bool) : bool {
+    selon val_opt.cloner() {
+        Présent(v) -> selon json_bool(v) {
+            Présent(b) -> { rendre b }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    courant
+}
+
+@sans_évasion
+fonc cfg_appliquer_str(val_opt: ~ValeurJson, courant: Chaîne) : Chaîne {
+    selon val_opt.cloner() {
+        Présent(v) -> selon json_chaine(v) {
+            Présent(s) -> { rendre s.cloner() }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    courant.cloner()
+}
+
+@sans_évasion
+fonc cfg_appliquer_u64(val_opt: ~ValeurJson, courant: n64) : n64 {
+    selon val_opt.cloner() {
+        Présent(v) -> selon json_entier(v) {
+            Présent(n) -> { si n >= 0 { rendre n comme n64 } }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    courant
+}
+
+@sans_évasion
+fonc cfg_appliquer_f64(val_opt: ~ValeurJson, courant: f64) : f64 {
+    selon val_opt.cloner() {
+        Présent(v) -> selon json_flottant(v) {
+            Présent(x) -> { rendre x }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    courant
+}
+
+fonc charger_config(chemin_opt: ~Chaîne, ignorer: bool) : ResultatConfig {
+    var cfg = config_defaut()
+    si ignorer { rendre ResultatConfig(cfg: cfg, erreur_msg: "") }
+    fixe explicite = chemin_opt.état() == ✅
+    fixe chemin_cible: Chaîne = selon chemin_opt.cloner() {
+        Présent(p) -> p.cloner()
+        _ -> selon cfg_chemin_defaut() {
+            Présent(p) -> p.cloner()
+            _ -> { rendre ResultatConfig(cfg: cfg, erreur_msg: "") }
+        }
+    }
+    si non existe(chemin_cible) {
+        si explicite {
+            var msg = "shitfetch: fichier de configuration introuvable : "
+            msg.pousser(chemin_cible)
+            rendre ResultatConfig(cfg: cfg, erreur_msg: msg)
+        }
+        rendre ResultatConfig(cfg: cfg, erreur_msg: "")
+    }
+    fixe contenu = lire_fichier(chemin_cible) attraper _ {
+        si explicite {
+            var msg = "shitfetch: impossible de lire la configuration : "
+            msg.pousser(chemin_cible)
+            rendre ResultatConfig(cfg: cfg, erreur_msg: msg)
+        }
+        rendre ResultatConfig(cfg: cfg, erreur_msg: "")
+    }
+    fixe racine = analyser_json(contenu) attraper _ {
+        si explicite {
+            var msg = "shitfetch: JSONC invalide dans "
+            msg.pousser(chemin_cible)
+            rendre ResultatConfig(cfg: cfg, erreur_msg: msg)
+        }
+        rendre ResultatConfig(cfg: cfg, erreur_msg: "")
+    }
+
+    fixe modele_lu = cfg_appliquer_str(json_champ(racine, "template"), cfg.modele)
+    fixe modele_norm = minuscules_ascii(rogner(modele_lu))
+    si modele_norm == "mini" {
+        cfg.modele = "mini"
+        fixe mm = modules_mini()
+        cfg.modules = mm.cloner()
+        cfg.entrees = entrees_depuis_modules(mm)
+    } sinon si modele_norm == "default" {
+        cfg.modele = "default"
+    }
+
+    cfg.logo = cfg_appliquer_str(json_champ(racine, "logo"), cfg.logo)
+    cfg.separateur = cfg_appliquer_str(json_champ(racine, "separator"), cfg.separateur)
+    cfg.dossier_ascii = cfg_appliquer_str(json_champ(racine, "asciiDir"), cfg.dossier_ascii)
+    cfg.afficher_logo = cfg_appliquer_bool(json_champ(racine, "showLogo"), cfg.afficher_logo)
+    cfg.afficher_entete = cfg_appliquer_bool(json_champ(racine, "showHeader"), cfg.afficher_entete)
+    cfg.afficher_perf = cfg_appliquer_bool(json_champ(racine, "perf"), cfg.afficher_perf)
+    cfg.uwu = cfg_appliquer_bool(json_champ(racine, "uwu"), cfg.uwu)
+    cfg.feu = cfg_appliquer_bool(json_champ(racine, "fire"), cfg.feu)
+    cfg.image_proto = cfg_appliquer_str(json_champ(racine, "imageProtocol"), cfg.image_proto)
+
+    selon json_champ(racine, "image") {
+        Présent(v) -> selon json_chaine(v) {
+            Présent(s) -> { si non s.est_vide() { cfg.image_chemin = Présent(s.cloner()) } }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "custom_logo") {
+        Présent(v) -> selon json_chaine(v) {
+            Présent(s) -> { si non s.est_vide() { cfg.logo_perso = Présent(s.cloner()) } }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "color") {
+        Présent(v) -> selon json_bool(v) {
+            Présent(b) -> { cfg.couleurs = Présent(b) }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "show_ansi") {
+        Présent(v) -> selon json_bool(v) {
+            Présent(b) -> { cfg.couleurs = Présent(b) }
+            _ -> {}
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "colors") {
+        Présent(co) -> {
+            cfg.couleur_cle = cfg_appliquer_str(json_champ(co, "key"), cfg.couleur_cle)
+            cfg.couleur_val = cfg_appliquer_str(json_champ(co, "value"), cfg.couleur_val)
+            cfg.couleur_entete = cfg_appliquer_str(json_champ(co, "header"), cfg.couleur_entete)
+            cfg.couleur_logo = cfg_appliquer_str(json_champ(co, "logo"), cfg.couleur_logo)
+        }
+        _ -> {}
+    }
+
+    selon json_champ(racine, "modules") {
+        Présent(mv) -> selon json_elements(mv) {
+            Présent(elems) -> {
+                var mods: Liste[Chaîne] = Liste.nouvelle()
+                var ents: Liste[ModuleEntree] = Liste.nouvelle()
+                pour elem dans elems {
+                    fixe as_s = json_chaine(elem)
+                    si as_s.état() == ✅ {
+                        selon as_s {
+                            Présent(s) -> {
+                                fixe nm = minuscules_ascii(rogner(s.cloner()))
+                                si non nm.est_vide() {
+                                    mods.pousser(nm.cloner())
+                                    ents.pousser(entree_module(nm))
+                                }
+                            }
+                            _ -> {}
+                        }
+                    } sinon {
+                        fixe typ = minuscules_ascii(rogner(cfg_appliquer_str(json_champ(elem, "type"), "module")))
+                        fixe mod_nm = minuscules_ascii(rogner(cfg_appliquer_str(json_champ(elem, "module"), typ)))
+                        fixe cle = cfg_appliquer_str(json_champ(elem, "key"), "")
+                        fixe ccol = cfg_appliquer_str(json_champ(elem, "keyColor"), "")
+                        fixe fmt = cfg_appliquer_str(json_champ(elem, "format"), "")
+                        fixe txt = cfg_appliquer_str(json_champ(elem, "text"), "")
+                        si typ == "break" ou typ == "separator" ou typ == "custom" ou typ == "colors" {
+                            ents.pousser(ModuleEntree(genre: typ.cloner(), module: "", cle: cle.cloner(), couleur_cle: ccol.cloner(), format: fmt.cloner(), texte: txt.cloner()))
+                        } sinon si non mod_nm.est_vide() {
+                            mods.pousser(mod_nm.cloner())
+                            ents.pousser(ModuleEntree(genre: "module", module: mod_nm.cloner(), cle: cle.cloner(), couleur_cle: ccol.cloner(), format: fmt.cloner(), texte: txt.cloner()))
+                        }
+                    }
+                }
+                si non ents.est_vide() {
+                    cfg.modules = mods
+                    cfg.entrees = ents
+                }
+            }
+            _ -> {}
+        }
+        _ -> {}
+    }
+
+    selon json_champ(racine, "disk") {
+        Présent(dv) -> {
+            cfg.disque_tous = cfg_appliquer_bool(json_champ(dv, "all"), cfg.disque_tous)
+            cfg.disque_afficher_fs = cfg_appliquer_bool(json_champ(dv, "showFs"), cfg.disque_afficher_fs)
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "git") {
+        Présent(gv) -> {
+            cfg.git.max_commits = cfg_appliquer_u64(json_champ(gv, "maxCommits"), cfg.git.max_commits)
+            cfg.git.max_auteurs = cfg_appliquer_u64(json_champ(gv, "maxAuthors"), cfg.git.max_auteurs)
+            cfg.git.max_langages = cfg_appliquer_u64(json_champ(gv, "maxLanguages"), cfg.git.max_langages)
+            cfg.git.max_deps = cfg_appliquer_u64(json_champ(gv, "maxDeps"), cfg.git.max_deps)
+            cfg.git.largeur_barre = cfg_appliquer_u64(json_champ(gv, "barWidth"), cfg.git.largeur_barre)
+            cfg.git.detail_loc = cfg_appliquer_bool(json_champ(gv, "locBreakdown"), cfg.git.detail_loc)
+        }
+        _ -> {}
+    }
+    selon json_champ(racine, "spin") {
+        Présent(sv) -> {
+            cfg.spin.actif = cfg_appliquer_bool(json_champ(sv, "enabled"), cfg.spin.actif)
+            cfg.spin.axe = cfg_appliquer_str(json_champ(sv, "axis"), cfg.spin.axe)
+            cfg.spin.lumiere = cfg_appliquer_str(json_champ(sv, "light"), cfg.spin.lumiere)
+            cfg.spin.ombrage = cfg_appliquer_str(json_champ(sv, "shade"), cfg.spin.ombrage)
+            cfg.spin.vitesse = cfg_appliquer_f64(json_champ(sv, "speed"), cfg.spin.vitesse)
+            cfg.spin.taille = cfg_appliquer_f64(json_champ(sv, "size"), cfg.spin.taille)
+            cfg.spin.profondeur = cfg_appliquer_f64(json_champ(sv, "depth"), cfg.spin.profondeur)
+            cfg.spin.hauteur = cfg_appliquer_u64(json_champ(sv, "height"), cfg.spin.hauteur)
+            cfg.spin.frames = cfg_appliquer_u64(json_champ(sv, "frames"), cfg.spin.frames)
+            cfg.spin.fps = cfg_appliquer_u64(json_champ(sv, "fps"), cfg.spin.fps)
+            cfg.spin.rampe = cfg_appliquer_str(json_champ(sv, "chars"), cfg.spin.rampe)
+        }
+        _ -> {}
+    }
+
+    ResultatConfig(cfg: cfg, erreur_msg: "")
+}

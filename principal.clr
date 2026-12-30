@@ -1,0 +1,459 @@
+((( Point d'entrée principal de shitfetch 3.0 (port complet en Clair pur). )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "logo.clr"
+importer "config.clr"
+importer "detect.clr"
+importer "render.clr"
+importer "hw.clr"
+importer "git.clr"
+importer "qr.clr"
+importer "fire.clr"
+importer "obj.clr"
+importer "spin.clr"
+importer "image.clr"
+importer "std/terminal.clr"
+importer "std/environnement.clr"
+importer "std/identite.clr"
+importer "std/dossier.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+@sans_évasion
+fonc cli_afficher_aide() {
+    afficher("shitfetch - fast, minimal system fetch (Clair 3.0)")
+    afficher("")
+    afficher("usage:")
+    afficher("  shitfetch [options]")
+    afficher("")
+    afficher("options:")
+    afficher("  -h, --help                show help")
+    afficher("  -v, --version             show version")
+    afficher("  -g, --git [PATH]          show git/repository info (packfiles + heatmap, no git binary)")
+    afficher("      --cpu                 show detailed CPU architecture info")
+    afficher("      --gpu                 show detailed GPU hardware info")
+    afficher("  -l, --logo NAME           set logo name (or clair / none)")
+    afficher("      --image PATH          render PNG image logo (kitty, iterm2, halfblock)")
+    afficher("      --image-protocol MODE auto, kitty, iterm2, halfblock")
+    afficher("      --save PATH           export rendered output as a PNG terminal card")
+    afficher("      --obj PATH            render a Wavefront .obj/.mtl 3D mesh")
+    afficher("  -t, --template NAME       set template (default or mini)")
+    afficher("      --modules CSV         set module order, e.g. os,kernel,cpu,gpu,memory,disk")
+    afficher("  -c, --config PATH         load JSONC config file")
+    afficher("      --no-config           skip automatic config loading")
+    afficher("      --color / --no-color  force or disable ANSI colors")
+    afficher("      --perf                show per-module execution time in milliseconds")
+    afficher("      --fire                animate PSX DOOM fire burning the logo")
+    afficher("      --qr[=TEXT]           render a QR code as the logo (defaults to repo URL or host)")
+    afficher("      --uwu                 uwu-ify the info text")
+    afficher("")
+    afficher("spin options:")
+    afficher("      --spin[=AXIS]         animate logo in 2.5D voxel relief (x, y, xy, z)")
+    afficher("      --spin-speed N        radians per second (0.05-20, default 1)")
+    afficher("      --spin-size N         projection scale (0.5-5, default 1)")
+    afficher("      --spin-depth N        relief thickness (0.1-10, 0 = auto)")
+    afficher("      --spin-height N       target rows (6-40, 0 = auto)")
+    afficher("      --spin-frames N       stop after N frames (0 = until key press)")
+    afficher("      --frames N            alias for --spin-frames")
+    afficher("      --spin-fps N          frames per second (1-120, default 30)")
+    afficher("      --spin-light DIR      top-left, top, top-right, left, front, right, bottom-*")
+    afficher("      --spin-shade MODE     auto, ascii, braille, blocks")
+    afficher("      --spin-chars STR      custom shading ramp")
+}
+
+@sans_évasion
+fonc cli_extraire_eq(arg: Chaîne, nom: Chaîne) : ~Chaîne {
+    var pref = nom.cloner()
+    pref.pousser("=")
+    si commence_par(arg, pref) {
+        rendre Présent(arg.tranche(pref.longueur(), arg.longueur()))
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc cli_est_flag(arg: Chaîne, nom: Chaîne) : bool {
+    si arg == nom { rendre ✅ }
+    var pref = nom.cloner()
+    pref.pousser("=")
+    commence_par(arg, pref)
+}
+
+@sans_évasion
+fonc cli_arg_suivant(index: n64, nb: n64) : ~Chaîne {
+    si index + 1 >= nb { rendre Aucun }
+    selon Sys.arg(index + 1) {
+        Présent(v) -> { rendre Présent(v.cloner()) }
+        _ -> { rendre Aucun }
+    }
+}
+
+fonc cli_parser_modules(csv: Chaîne) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    pour part dans découper(csv, 44) {
+        fixe nm = minuscules_ascii(rogner(part.cloner()))
+        si non nm.est_vide() { out.pousser(nm) }
+    }
+    out
+}
+
+@sans_évasion
+fonc cli_repertoire_courant() : Chaîne {
+    selon dossier_courant() {
+        Présent(c) -> c.cloner()
+        _ -> "."
+    }
+}
+
+fonc cli_construire_entete_et_infos_sys(d: DonneesSys, cfg: ConfigFetch, lcol: Chaîne, couleurs: bool) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe user = imprimable(environnement("USER", "user"))
+    fixe host = imprimable(systeme().hote)
+    si cfg.afficher_entete {
+        fixe col_hdr = resoudre_couleur(cfg.couleur_entete.cloner(), lcol.cloner())
+        var hdr = rnd_sgr(user.cloner(), col_hdr.cloner(), couleurs)
+        hdr.pousser("@")
+        hdr.pousser(rnd_sgr(host.cloner(), col_hdr, couleurs))
+        out.pousser(hdr)
+        var sep = Chaîne.nouvelle()
+        pour _ dans 0..(user.longueur() + 1 + host.longueur()) { sep.pousser("-") }
+        out.pousser(sep)
+    }
+    pour l dans construire_infos_systeme(d, cfg, lcol, couleurs) { out.pousser(l.cloner()) }
+    out
+}
+
+fonc principal() : e64 {
+    var couleurs_cli: ~bool = Aucun
+    var logo_cli: ~Chaîne = Aucun
+    var modele_cli: ~Chaîne = Aucun
+    var modules_cli: ~Liste[Chaîne] = Aucun
+    var config_cli: ~Chaîne = Aucun
+    var no_config = ❌
+    var perf_cli = ❌
+    var uwu_cli = ❌
+    var fire_cli = ❌
+    var git_mode = ❌
+    var git_chemin: ~Chaîne = Aucun
+    var cpu_mode = ❌
+    var gpu_mode = ❌
+    var qr_mode = ❌
+    var qr_texte: ~Chaîne = Aucun
+    var obj_cli: ~Chaîne = Aucun
+    var image_cli: ~Chaîne = Aucun
+    var image_proto_cli: ~Chaîne = Aucun
+    var save_cli: ~Chaîne = Aucun
+
+    var spin_cli_actif = ❌
+    var spin_axe_cli: ~Chaîne = Aucun
+    var spin_light_cli: ~Chaîne = Aucun
+    var spin_shade_cli: ~Chaîne = Aucun
+    var spin_chars_cli: ~Chaîne = Aucun
+    var spin_speed_cli: ~f64 = Aucun
+    var spin_size_cli: ~f64 = Aucun
+    var spin_depth_cli: ~f64 = Aucun
+    var spin_height_cli: ~n64 = Aucun
+    var spin_frames_cli: ~n64 = Aucun
+    var spin_fps_cli: ~n64 = Aucun
+
+    fixe nb = Sys.nb_args()
+    var index: n64 = 1
+    tant index < nb {
+        fixe arg = selon Sys.arg(index) {
+            Présent(a) -> a.cloner()
+            _ -> { index += 1; continuer }
+        }
+        si arg == "-h" ou arg == "--help" { cli_afficher_aide(); rendre 0 }
+        si arg == "-v" ou arg == "--version" {
+            var v = "shitfetch "; v.pousser(shitfetch_version()); v.pousser(" (Clair)")
+            afficher(v); rendre 0
+        }
+        si arg == "--color" { couleurs_cli = Présent(✅) }
+        sinon si arg == "--no-color" { couleurs_cli = Présent(❌) }
+        sinon si arg == "--no-config" { no_config = ✅ }
+        sinon si arg == "--perf" { perf_cli = ✅ }
+        sinon si arg == "--uwu" { uwu_cli = ✅ }
+        sinon si arg == "--fire" { fire_cli = ✅ }
+        sinon si arg == "--cpu" { cpu_mode = ✅ }
+        sinon si arg == "--gpu" { gpu_mode = ✅ }
+        sinon si arg == "--spin" { spin_cli_actif = ✅ }
+        sinon si commence_par(arg, "--spin=") {
+            spin_cli_actif = ✅
+            spin_axe_cli = Présent(arg.tranche(7, arg.longueur()))
+        }
+        sinon si arg == "--qr" {
+            qr_mode = ✅
+            selon cli_arg_suivant(index, nb) {
+                Présent(nxt) -> { si non commence_par(nxt, "-") { qr_texte = Présent(nxt.cloner()); index += 1 } }
+                _ -> {}
+            }
+        }
+        sinon si commence_par(arg, "--qr=") {
+            qr_mode = ✅
+            qr_texte = Présent(arg.tranche(5, arg.longueur()))
+        }
+        sinon si arg == "-g" ou arg == "--git" {
+            git_mode = ✅
+            selon cli_arg_suivant(index, nb) {
+                Présent(nxt) -> { si non commence_par(nxt, "-") { git_chemin = Présent(nxt.cloner()); index += 1 } }
+                _ -> {}
+            }
+        }
+        sinon si cli_est_flag(arg, "-l") ou cli_est_flag(arg, "--logo") {
+            fixe nm = si cli_est_flag(arg, "-l") { "-l" } sinon { "--logo" }
+            fixe eq = cli_extraire_eq(arg, nm)
+            si eq.état() == ✅ { selon eq { Présent(v) -> { logo_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { logo_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --logo requires a name"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "-t") ou cli_est_flag(arg, "--template") {
+            fixe nm = si cli_est_flag(arg, "-t") { "-t" } sinon { "--template" }
+            fixe eq = cli_extraire_eq(arg, nm)
+            si eq.état() == ✅ { selon eq { Présent(v) -> { modele_cli = Présent(minuscules_ascii(rogner(v.cloner()))) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { modele_cli = Présent(minuscules_ascii(rogner(v.cloner()))); index += 1 }, _ -> { afficher("shitfetch: --template requires default or mini"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--modules") {
+            fixe eq = cli_extraire_eq(arg, "--modules")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { modules_cli = Présent(cli_parser_modules(v.cloner())) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { modules_cli = Présent(cli_parser_modules(v.cloner())); index += 1 }, _ -> { afficher("shitfetch: --modules requires CSV"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "-c") ou cli_est_flag(arg, "--config") {
+            fixe nm = si cli_est_flag(arg, "-c") { "-c" } sinon { "--config" }
+            fixe eq = cli_extraire_eq(arg, nm)
+            si eq.état() == ✅ { selon eq { Présent(v) -> { config_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { config_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --config requires path"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--image") {
+            fixe eq = cli_extraire_eq(arg, "--image")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { image_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { image_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --image requires path"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--image-protocol") {
+            fixe eq = cli_extraire_eq(arg, "--image-protocol")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { image_proto_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { image_proto_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --image-protocol requires mode"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--save") {
+            fixe eq = cli_extraire_eq(arg, "--save")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { save_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { save_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --save requires path"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--obj") {
+            fixe eq = cli_extraire_eq(arg, "--obj")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { obj_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { obj_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --obj requires path"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--spin-shade") {
+            fixe eq = cli_extraire_eq(arg, "--spin-shade")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { spin_shade_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { spin_shade_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --spin-shade requires mode"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--spin-chars") {
+            fixe eq = cli_extraire_eq(arg, "--spin-chars")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { spin_chars_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { spin_chars_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --spin-chars requires ramp"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--spin-light") {
+            fixe eq = cli_extraire_eq(arg, "--spin-light")
+            si eq.état() == ✅ { selon eq { Présent(v) -> { spin_light_cli = Présent(v.cloner()) }, _ -> {} } }
+            sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { spin_light_cli = Présent(v.cloner()); index += 1 }, _ -> { afficher("shitfetch: --spin-light requires direction"); rendre 2 } } }
+        }
+        sinon si cli_est_flag(arg, "--spin-speed") {
+            fixe eq = cli_extraire_eq(arg, "--spin-speed")
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-speed"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon obj_parser_f64(v.cloner()) { Présent(x) -> { spin_speed_cli = Présent(x) }, _ -> { afficher("shitfetch: invalid --spin-speed"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon si cli_est_flag(arg, "--spin-size") {
+            fixe eq = cli_extraire_eq(arg, "--spin-size")
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-size"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon obj_parser_f64(v.cloner()) { Présent(x) -> { spin_size_cli = Présent(x) }, _ -> { afficher("shitfetch: invalid --spin-size"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon si cli_est_flag(arg, "--spin-depth") {
+            fixe eq = cli_extraire_eq(arg, "--spin-depth")
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-depth"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon obj_parser_f64(v.cloner()) { Présent(x) -> { spin_depth_cli = Présent(x) }, _ -> { afficher("shitfetch: invalid --spin-depth"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon si cli_est_flag(arg, "--spin-height") {
+            fixe eq = cli_extraire_eq(arg, "--spin-height")
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-height"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon naturel(v.cloner()) { Présent(n) -> { spin_height_cli = Présent(n) }, _ -> { afficher("shitfetch: invalid --spin-height"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon si cli_est_flag(arg, "--spin-frames") ou cli_est_flag(arg, "--frames") {
+            fixe nm = si cli_est_flag(arg, "--frames") { "--frames" } sinon { "--spin-frames" }
+            fixe eq = cli_extraire_eq(arg, nm)
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-frames"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon naturel(v.cloner()) { Présent(n) -> { spin_frames_cli = Présent(n) }, _ -> { afficher("shitfetch: invalid --spin-frames"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon si cli_est_flag(arg, "--spin-fps") {
+            fixe eq = cli_extraire_eq(arg, "--spin-fps")
+            fixe raw = si eq.état() == ✅ { eq } sinon { selon cli_arg_suivant(index, nb) { Présent(v) -> { index += 1; Présent(v.cloner()) }, _ -> { afficher("shitfetch: missing --spin-fps"); rendre 2 } } }
+            selon raw { Présent(v) -> { selon naturel(v.cloner()) { Présent(n) -> { spin_fps_cli = Présent(n) }, _ -> { afficher("shitfetch: invalid --spin-fps"); rendre 2 } } }, _ -> { rendre 2 } }
+        }
+        sinon {
+            var err = "shitfetch: unknown option: "; err.pousser(arg)
+            afficher(err); rendre 2
+        }
+        index += 1
+    }
+
+    fixe res_cfg = charger_config(config_cli, no_config)
+    si non res_cfg.erreur_msg.est_vide() { afficher(res_cfg.erreur_msg.cloner()); rendre 1 }
+    var cfg = res_cfg.cfg.cloner()
+
+    selon modele_cli.cloner() {
+        Présent(m) -> {
+            si m == "mini" {
+                cfg.modele = "mini"
+                fixe mm = modules_mini()
+                cfg.modules = mm.cloner()
+                cfg.entrees = entrees_depuis_modules(mm)
+            } sinon si m == "default" {
+                cfg.modele = "default"
+                fixe md = modules_defaut()
+                cfg.modules = md.cloner()
+                cfg.entrees = entrees_depuis_modules(md)
+            } sinon {
+                var err = "shitfetch: unknown template: "; err.pousser(m.cloner())
+                afficher(err); rendre 2
+            }
+        }
+        _ -> {}
+    }
+    selon modules_cli.cloner() {
+        Présent(ms) -> {
+            si non ms.est_vide() {
+                cfg.modules = ms.cloner()
+                cfg.entrees = entrees_depuis_modules(ms.cloner())
+            }
+        }
+        _ -> {}
+    }
+    selon logo_cli.cloner() { Présent(l) -> { cfg.logo = l.cloner() }, _ -> {} }
+    selon image_cli.cloner() { Présent(p) -> { cfg.image_chemin = Présent(p.cloner()) }, _ -> {} }
+    selon image_proto_cli.cloner() { Présent(pr) -> { cfg.image_proto = pr.cloner() }, _ -> {} }
+    selon save_cli.cloner() { Présent(s) -> { cfg.save_chemin = Présent(s.cloner()) }, _ -> {} }
+    si perf_cli { cfg.afficher_perf = ✅ }
+    si uwu_cli { cfg.uwu = ✅ }
+    si fire_cli { cfg.feu = ✅ }
+    si spin_cli_actif { cfg.spin.actif = ✅ }
+    selon spin_axe_cli.cloner() { Présent(a) -> { cfg.spin.axe = a.cloner() }, _ -> {} }
+    selon spin_light_cli.cloner() { Présent(l) -> { cfg.spin.lumiere = l.cloner() }, _ -> {} }
+    selon spin_shade_cli.cloner() { Présent(s) -> { cfg.spin.ombrage = s.cloner() }, _ -> {} }
+    selon spin_chars_cli.cloner() { Présent(c) -> { cfg.spin.rampe = c.cloner() }, _ -> {} }
+    selon spin_speed_cli { Présent(x) -> { cfg.spin.vitesse = x }, _ -> {} }
+    selon spin_size_cli { Présent(x) -> { cfg.spin.taille = x }, _ -> {} }
+    selon spin_depth_cli { Présent(x) -> { cfg.spin.profondeur = x }, _ -> {} }
+    selon spin_height_cli { Présent(n) -> { cfg.spin.hauteur = n }, _ -> {} }
+    selon spin_frames_cli { Présent(n) -> { cfg.spin.frames = n }, _ -> {} }
+    selon spin_fps_cli { Présent(n) -> { cfg.spin.fps = n }, _ -> {} }
+
+    var couleurs = est_terminal(1) et environnement("NO_COLOR", "").est_vide()
+    selon cfg.couleurs { Présent(b) -> { couleurs = b }, _ -> {} }
+    selon couleurs_cli { Présent(b) -> { couleurs = b }, _ -> {} }
+
+    fixe save_actif = cfg.save_chemin.état() == ✅
+
+    ((( Construire le logo spécial (--qr, --image, --obj statique) )))
+    var logo_override: ~LogoResolu = Aucun
+    si qr_mode {
+        fixe payload: Chaîne = selon qr_texte.cloner() {
+            Présent(t) -> t.cloner()
+            _ -> {
+                si git_mode {
+                    fixe dep = selon git_chemin.cloner() { Présent(p) -> p.cloner(), _ -> cli_repertoire_courant() }
+                    selon git_trouver_remote_url(dep) { Présent(u) -> u.cloner(), _ -> imprimable(systeme().hote) }
+                } sinon {
+                    imprimable(systeme().hote)
+                }
+            }
+        }
+        selon qr_vers_logo(payload, couleurs et non save_actif) {
+            Présent(ql) -> { logo_override = Présent(ql.cloner()) }
+            _ -> { afficher("shitfetch: texte QR trop long (max 78 octets pour V1-V4)"); rendre 2 }
+        }
+    } sinon si cfg.image_chemin.état() == ✅ {
+        selon cfg.image_chemin.cloner() {
+            Présent(ip) -> {
+                fixe proto = si save_actif { "halfblock" } sinon { cfg.image_proto.cloner() }
+                selon img_charger_logo(ip, proto, couleurs) {
+                    Présent(il) -> { logo_override = Présent(il.cloner()) }
+                    _ -> { afficher("shitfetch: impossible de charger l'image PNG"); rendre 1 }
+                }
+            }
+            _ -> {}
+        }
+    } sinon si obj_cli.état() == ✅ et non cfg.spin.actif {
+        selon obj_cli.cloner() {
+            Présent(op) -> {
+                selon obj_rendre_statique(op, 36, 16, cfg.spin.lumiere.cloner(), couleurs) {
+                    Présent(ol) -> { logo_override = Présent(ol.cloner()) }
+                    _ -> { afficher("shitfetch: impossible de charger le fichier OBJ"); rendre 1 }
+                }
+            }
+            _ -> {}
+        }
+    }
+
+    ((( Modes animés : --fire et --spin (côte à côte avec les infos) )))
+    var code_ret: e64 = 0
+    si cfg.feu ou cfg.spin.actif {
+        var logo_anim: LogoResolu = selon logo_override.cloner() {
+            Présent(lo) -> lo.cloner()
+            _ -> {
+                si git_mode {
+                    fixe dep = selon git_chemin.cloner() { Présent(p) -> p.cloner(), _ -> cli_repertoire_courant() }
+                    fixe top_l = git_top_lang_pour_repo(dep)
+                    var cg = cfg.cloner()
+                    si cfg.logo == "auto" { cg.logo = top_l.cloner() }
+                    resoudre_logo(cg, top_l, ✅)
+                } sinon {
+                    resoudre_logo(cfg, plat_os_id(), ❌)
+                }
+            }
+        }
+        fixe info_anim: Liste[Chaîne] = si git_mode {
+            fixe dep = selon git_chemin.cloner() { Présent(p) -> p.cloner(), _ -> cli_repertoire_courant() }
+            var c_no = cfg.cloner(); c_no.afficher_logo = ❌
+            construire_git_lignes(dep, c_no, couleurs, Aucun)
+        } sinon {
+            fixe d = collecter_donnees(cfg)
+            cli_construire_entete_et_infos_sys(d, cfg, logo_anim.palette[0].cloner(), couleurs)
+        }
+        si cfg.feu {
+            code_ret = lancer_feu(logo_anim, info_anim, cfg.spin.frames)
+        } sinon {
+            code_ret = spin_lancer_animation(logo_anim, info_anim, cfg.spin.cloner(), obj_cli, couleurs)
+        }
+    } sinon {
+        ((( Modes statiques : --cpu, --gpu, -g/--git, système )))
+        fixe lignes_finales: Liste[Chaîne] = si cpu_mode {
+            construire_hw_cpu_lignes(cfg, couleurs)
+        } sinon si gpu_mode {
+            construire_hw_gpu_lignes(cfg, couleurs)
+        } sinon si git_mode {
+            fixe dep = selon git_chemin.cloner() { Présent(p) -> p.cloner(), _ -> cli_repertoire_courant() }
+            construire_git_lignes(dep, cfg, couleurs, logo_override)
+        } sinon {
+            fixe d = collecter_donnees(cfg)
+            rendre_systeme_lignes(d, cfg, couleurs, logo_override)
+        }
+
+        si save_actif {
+            selon cfg.save_chemin.cloner() {
+                Présent(sp) -> {
+                    si non img_exporter_carte_png(lignes_finales, sp) {
+                        afficher("shitfetch: échec de l'export PNG")
+                        code_ret = 1
+                    }
+                }
+                _ -> {}
+            }
+        } sinon {
+            pour l dans lignes_finales { afficher(l.cloner()) }
+            si git_mode et lignes_finales.longueur() == 1 et commence_par(lignes_finales[0].cloner(), "shitfetch:") {
+                code_ret = 1
+            }
+        }
+    }
+    code_ret
+}

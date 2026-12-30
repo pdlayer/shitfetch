@@ -1,0 +1,305 @@
+((( Animation 3D : relief voxel 2.5D du logo (ascii/braille/blocks + 9 lumières) ou .obj ombré. )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "logo.clr"
+importer "obj.clr"
+importer "std/maths.clr"
+importer "std/terminal.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+statique mut SPIN_STOP: bool = ❌
+
+externe "C" fonc spin_sur_sig(sig: e32) comme "shitfetch_spin_sig" {
+    fixe _ = sig
+    SPIN_STOP = ✅
+}
+
+copie forme SpinVoxel {
+    x: f64
+    y: f64
+    z: f64
+    ci: n8
+}
+
+@sans_évasion
+fonc spin_pousser_str(mut out: Liste[n8], s: Chaîne) {
+    pour i dans 0..s.longueur() { out.pousser(s.octet(i)) }
+}
+
+@sans_évasion
+fonc spin_pousser_braille(mut out: Liste[n8], mask: n8) {
+    ((( Encodage UTF-8 de U+2800 + mask )))
+    fixe cp: n64 = 0x2800 + (mask comme n64)
+    out.pousser((0xE0 | (cp >> 12)) comme n8)
+    out.pousser((0x80 | ((cp >> 6) & 0x3F)) comme n8)
+    out.pousser((0x80 | (cp & 0x3F)) comme n8)
+}
+
+fonc spin_extraire_voxels(logo: LogoResolu, profondeur: f64) : Liste[SpinVoxel] {
+    var out: Liste[SpinVoxel] = Liste.nouvelle()
+    fixe bruts = lignes(logo.texte)
+    si bruts.est_vide() { rendre out }
+
+    var rows_c: Liste[Chaîne] = Liste.nouvelle()
+    var rows_ci: Liste[Liste[n8]] = Liste.nouvelle()
+    var max_c: n64 = 0
+    var cur_ci: n8 = 0
+    pour raw dans bruts {
+        fixe src = raw.cloner()
+        var txt = Chaîne.nouvelle()
+        var cis: Liste[n8] = Liste.nouvelle()
+        var i: n64 = 0
+        fixe n = src.longueur()
+        tant i < n {
+            fixe b = src.octet(i)
+            si b == 13 { i += 1; continuer }
+            si b == 27 et i + 1 < n et src.octet(i + 1) == 91 {
+                i += 2
+                tant i < n {
+                    fixe c = src.octet(i); i += 1
+                    si c >= 64 et c <= 126 { rompre }
+                }
+                continuer
+            }
+            si b == 36 et i + 1 < n {
+                fixe nxt = src.octet(i + 1)
+                si nxt >= 49 et nxt <= 57 { cur_ci = nxt - 49; i += 2; continuer }
+                si nxt == 123 et i + 3 < n et src.octet(i + 3) == 125 {
+                    fixe ch = src.octet(i + 2)
+                    si ch >= 49 et ch <= 57 { cur_ci = ch - 49; i += 4; continuer }
+                }
+                si nxt == 36 { i += 1 }
+            }
+            fixe clen: n64 = si b >= 240 { 4 } sinon si b >= 224 { 3 } sinon si b >= 192 { 2 } sinon { 1 }
+            si b == 32 ou b == 9 { txt.pousser_octet(32); cis.pousser(cur_ci) }
+            sinon { txt.pousser_octet(35); cis.pousser(cur_ci) }
+            i += clen
+        }
+        si txt.longueur() > max_c { max_c = txt.longueur() }
+        rows_c.pousser(txt)
+        rows_ci.pousser(cis)
+    }
+
+    fixe rows = rows_c.longueur()
+    si rows == 0 ou max_c == 0 { rendre out }
+    fixe norm = max_f64(rows comme f64, max_c comme f64) * 0.5
+    fixe demi_r = (rows comme f64) * 0.5
+    fixe demi_c = (max_c comme f64) * 0.5
+    fixe ep = si profondeur > 0.0 { profondeur * 0.14 } sinon { 0.24 }
+    fixe layers: n64 = 4
+    pour ry dans 0..rows {
+        fixe rtxt = rows_c[ry].cloner()
+        fixe rci = rows_ci[ry].cloner()
+        pour cx dans 0..rtxt.longueur() {
+            si rtxt.octet(cx) == 35 {
+                fixe x = ((cx comme f64) - demi_c) / norm
+                fixe y = (demi_r - (ry comme f64)) / norm
+                pour lz dans 0..layers {
+                    fixe frac = ((lz comme f64) / ((layers - 1) comme f64)) - 0.5
+                    out.pousser(SpinVoxel(x: x, y: y, z: frac * ep * 2.0, ci: rci[cx]))
+                }
+            }
+        }
+    }
+    out
+}
+
+@sans_évasion
+fonc spin_init_voxels(mode_obj: bool, logo: LogoResolu, profondeur: f64) : Liste[SpinVoxel] {
+    si mode_obj { rendre Liste.nouvelle() }
+    spin_extraire_voxels(logo.cloner(), profondeur)
+}
+
+@sans_évasion
+fonc spin_lancer_animation(
+    logo: LogoResolu,
+    info_lignes: Liste[Chaîne],
+    cfg_spin: ConfigSpin,
+    obj_opt: ~Chaîne,
+    couleurs: bool
+) : e64 {
+    fixe mode_obj = obj_opt.état() == ✅
+    fixe obj_mod: ObjModele = selon obj_opt.cloner() {
+        Présent(chemin) -> selon obj_charger(chemin) {
+            Présent(m) -> m.cloner()
+            _ -> {
+                afficher("shitfetch: impossible de charger le fichier OBJ")
+                rendre 1
+            }
+        }
+        _ -> ObjModele(sommets: Liste.nouvelle(), triangles: Liste.nouvelle())
+    }
+
+    fixe voxels = spin_init_voxels(mode_obj, logo.cloner(), cfg_spin.profondeur)
+    SPIN_STOP = ❌
+    fixe max_frames = cfg_spin.frames
+    fixe interactif = est_terminal(0) et max_frames == 0
+    var etat_term = EtatTerminal(octets: [0; 72], valide: ❌)
+    si interactif {
+        fixe _ = installer_signal(SIGINT, spin_sur_sig)
+        fixe _ = installer_signal(SIGTERM, spin_sur_sig)
+        selon activer_mode_brut(0) {
+            Présent(et_t) -> { etat_term = et_t }
+            _ -> {}
+        }
+    }
+
+    fixe w: n64 = 38
+    var rows: n64 = si cfg_spin.hauteur >= 6 et cfg_spin.hauteur <= 40 { cfg_spin.hauteur } sinon { 18 }
+    si rows < info_lignes.longueur() { rows = info_lignes.longueur() }
+    si rows > 36 { rows = 36 }
+
+    fixe mode_sh_raw = minuscules_ascii(rogner(cfg_spin.ombrage.cloner()))
+    fixe mode_sh = si mode_sh_raw == "auto" ou mode_sh_raw.est_vide() {
+        si couleurs { "blocks" } sinon { "ascii" }
+    } sinon { mode_sh_raw.cloner() }
+    fixe rampe = si cfg_spin.rampe.est_vide() { ".,-~:;=!*#$@" } sinon { cfg_spin.rampe.cloner() }
+    fixe lumiere = obj_lumiere_dir(cfg_spin.lumiere.cloner())
+
+    fixe fps = borner_e64(cfg_spin.fps comme e64, 1, 120) comme n64
+    fixe dt_ms = 1000 / fps
+    fixe vitesse = borner_f64(cfg_spin.vitesse, 0.05, 20.0)
+    fixe taille_f = borner_f64(cfg_spin.taille, 0.5, 5.0)
+    fixe d_ang = vitesse * (dt_ms comme f64) / 1000.0
+    fixe axe = minuscules_ascii(rogner(cfg_spin.axe.cloner()))
+    fixe rot_x = axe == "x" ou axe == "xy" ou axe == "yx" ou axe == "both"
+    fixe rot_y = axe == "y" ou axe == "xy" ou axe == "yx" ou axe == "both" ou axe.est_vide()
+    fixe rot_z = axe == "z" ou axe == "cw" ou axe == "clockwise"
+
+    var init_seq: Liste[n8] = Liste.nouvelle()
+    spin_pousser_str(mut init_seq, "\x1b[?25l\x1b[2J")
+    fixe _ = écrire_stdout(init_seq)
+
+    var ax: f64 = si rot_x { 0.35 } sinon { 0.0 }
+    var ay: f64 = 0.0
+    var az: f64 = 0.0
+    var frame: n64 = 0
+
+    tant non SPIN_STOP {
+        var out: Liste[n8] = Liste.nouvelle()
+        spin_pousser_str(mut out, "\x1b[H")
+        si mode_obj {
+            fixe rendu = obj_rendre_buffer(obj_mod, w, rows * 2, ax, ay, az, lumiere, couleurs)
+            fixe rlines = lignes(rendu)
+            pour r dans 0..rows {
+                si r < rlines.longueur() { spin_pousser_str(mut out, rlines[r].cloner()) }
+                sinon { pour _ dans 0..w { out.pousser(32) } }
+                spin_pousser_str(mut out, "  ")
+                si r < info_lignes.longueur() { spin_pousser_str(mut out, info_lignes[r].cloner()) }
+                out.pousser(10)
+            }
+        } sinon si mode_sh == "braille" {
+            fixe bw = w * 2
+            fixe bh = rows * 4
+            var occ: Liste[n8] = Liste.nouvelle()
+            pour _ dans 0..(bw * bh) { occ.pousser(0) }
+            fixe sc = min_f64(bw comme f64, bh comme f64) * 0.72 * taille_f
+            pour v dans voxels {
+                fixe vr = obj_tourner(ObjVec3(x: v.x, y: v.y, z: v.z), ax, ay, az)
+                fixe inv = 1.0 / max_f64(0.4, 2.5 - vr.z)
+                fixe px = ((bw comme f64) * 0.5 + vr.x * sc * inv) comme e64
+                fixe py = ((bh comme f64) * 0.5 - vr.y * sc * inv) comme e64
+                si px >= 0 et py >= 0 et (px comme n64) < bw et (py comme n64) < bh {
+                    occ[(py comme n64) * bw + (px comme n64)] = 1
+                }
+            }
+            pour r dans 0..rows {
+                si couleurs { spin_pousser_str(mut out, "\x1b["); spin_pousser_str(mut out, logo.palette[0].cloner()); spin_pousser_str(mut out, "m") }
+                pour c dans 0..w {
+                    var mask: n8 = 0
+                    fixe bx = c * 2; fixe by = r * 4
+                    si occ[by * bw + bx] != 0 { mask = mask | 0x01 }
+                    si occ[(by + 1) * bw + bx] != 0 { mask = mask | 0x02 }
+                    si occ[(by + 2) * bw + bx] != 0 { mask = mask | 0x04 }
+                    si occ[by * bw + bx + 1] != 0 { mask = mask | 0x08 }
+                    si occ[(by + 1) * bw + bx + 1] != 0 { mask = mask | 0x10 }
+                    si occ[(by + 2) * bw + bx + 1] != 0 { mask = mask | 0x20 }
+                    si occ[(by + 3) * bw + bx] != 0 { mask = mask | 0x40 }
+                    si occ[(by + 3) * bw + bx + 1] != 0 { mask = mask | 0x80 }
+                    si mask == 0 { out.pousser(32) } sinon { spin_pousser_braille(mut out, mask) }
+                }
+                si couleurs { spin_pousser_str(mut out, "\x1b[0m") }
+                spin_pousser_str(mut out, "  ")
+                si r < info_lignes.longueur() { spin_pousser_str(mut out, info_lignes[r].cloner()) }
+                out.pousser(10)
+            }
+        } sinon {
+            var buf: Liste[n8] = Liste.nouvelle()
+            var cibuf: Liste[n8] = Liste.nouvelle()
+            var zbuf: Liste[f64] = Liste.nouvelle()
+            pour _ dans 0..(w * rows) { buf.pousser(0); cibuf.pousser(0); zbuf.pousser(-999.0) }
+            fixe sc = min_f64((w comme f64) * 0.5, rows comme f64) * 1.45 * taille_f
+            fixe rlen = rampe.longueur()
+            pour v dans voxels {
+                fixe vr = obj_tourner(ObjVec3(x: v.x, y: v.y, z: v.z), ax, ay, az)
+                fixe inv = 1.0 / max_f64(0.4, 2.5 - vr.z)
+                fixe px = ((w comme f64) * 0.5 + vr.x * sc * inv * 1.8) comme e64
+                fixe py = ((rows comme f64) * 0.5 - vr.y * sc * inv) comme e64
+                si px >= 0 et py >= 0 et (px comme n64) < w et (py comme n64) < rows {
+                    fixe idx = (py comme n64) * w + (px comme n64)
+                    si vr.z > zbuf[idx] {
+                        zbuf[idx] = vr.z
+                        cibuf[idx] = v.ci
+                        fixe lum = borner_f64((vr.z + 1.0) * 0.5 + lumiere.z * 0.15, 0.0, 1.0)
+                        si mode_sh == "blocks" {
+                            buf[idx] = (1 + ((lum * 3.0) comme n8))
+                        } sinon {
+                            fixe ci = borner_e64((lum * ((rlen - 1) comme f64)) comme e64, 0, (rlen - 1) comme e64) comme n64
+                            buf[idx] = rampe.octet(ci)
+                        }
+                    }
+                }
+            }
+            pour r dans 0..rows {
+                pour c dans 0..w {
+                    fixe idx = r * w + c
+                    fixe ch = buf[idx]
+                    si ch == 0 {
+                        out.pousser(32)
+                    } sinon {
+                        si couleurs {
+                            fixe pi = si c < w et (cibuf[idx] comme n64) < 9 { cibuf[idx] comme n64 } sinon { 0 }
+                            spin_pousser_str(mut out, "\x1b[")
+                            spin_pousser_str(mut out, logo.palette[pi].cloner())
+                            spin_pousser_str(mut out, "m")
+                        }
+                        si mode_sh == "blocks" {
+                            si ch == 1 { out.pousser(226); out.pousser(150); out.pousser(145) }
+                            sinon si ch == 2 { out.pousser(226); out.pousser(150); out.pousser(146) }
+                            sinon si ch == 3 { out.pousser(226); out.pousser(150); out.pousser(147) }
+                            sinon { out.pousser(226); out.pousser(150); out.pousser(136) }
+                        } sinon {
+                            out.pousser(ch)
+                        }
+                    }
+                }
+                si couleurs { spin_pousser_str(mut out, "\x1b[0m") }
+                spin_pousser_str(mut out, "  ")
+                si r < info_lignes.longueur() { spin_pousser_str(mut out, info_lignes[r].cloner()) }
+                out.pousser(10)
+            }
+        }
+        fixe _ = écrire_stdout(out)
+
+        si rot_x { ax = ax + d_ang * 0.65 }
+        si rot_y { ay = ay + d_ang }
+        si rot_z { az = az + d_ang }
+        frame += 1
+        si max_frames > 0 et frame >= max_frames { rompre }
+        si interactif {
+            selon lire_touche(0) {
+                Présent(k) -> { si k == 113 ou k == 81 ou k == 27 ou k == 3 { rompre } }
+                _ -> {}
+            }
+        }
+        dormir_ms(dt_ms)
+    }
+
+    var fin_seq: Liste[n8] = Liste.nouvelle()
+    spin_pousser_str(mut fin_seq, "\x1b[0m\x1b[?25h")
+    fixe _ = écrire_stdout(fin_seq)
+    si interactif et etat_term.valide { fixe _ = restaurer_terminal(0, etat_term) }
+    0
+}

@@ -1,0 +1,374 @@
+((( Moteur de rendu complet : entrées personnalisées, jetons, multi-GPU/disque, palette. )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "palettes.clr"
+importer "logo.clr"
+importer "uwu.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/table.clr"
+importer "std/environnement.clr"
+importer "std/identite.clr"
+
+@sans_évasion
+fonc rnd_sgr(s: Chaîne, code: Chaîne, couleurs: bool) : Chaîne {
+    si non couleurs { rendre s.cloner() }
+    var out = "\x1b["
+    out.pousser(code)
+    out.pousser("m")
+    out.pousser(s)
+    out.pousser("\x1b[0m")
+    out
+}
+
+@sans_évasion
+fonc rnd_formater_ms(us: n64) : Chaîne {
+    fixe ms_ent = us / 1000
+    fixe ms_dec = (us % 1000) / 100
+    var s = "("
+    s.pousser(décimal(ms_ent))
+    s.pousser(".")
+    s.pousser(décimal(ms_dec))
+    s.pousser(" ms)")
+    s
+}
+
+@sans_évasion
+fonc rnd_appliquer_format(fmt: Chaîne, valeur: Chaîne) : Chaîne {
+    si fmt.est_vide() { rendre valeur.cloner() }
+    remplacer(fmt, "{}", valeur)
+}
+
+@sans_évasion
+fonc rnd_cle_val_ex(
+    cle: Chaîne,
+    val: Chaîne,
+    col_cle_spec: Chaîne,
+    cfg: ConfigFetch,
+    logo_col: Chaîne,
+    couleurs: bool,
+    perf_us: ~n64
+) : Chaîne {
+    fixe spec_eff = si col_cle_spec.est_vide() { cfg.couleur_cle.cloner() } sinon { col_cle_spec.cloner() }
+    fixe col_cle = resoudre_couleur(spec_eff, logo_col)
+    fixe col_val = resoudre_couleur(cfg.couleur_val, "39")
+    fixe val_uwu = si cfg.uwu { uwuifier(val) } sinon { val.cloner() }
+    fixe val_pct = formater_pct(val_uwu, couleurs, col_val)
+    var out = rnd_sgr(cle, col_cle, couleurs)
+    out.pousser(rnd_sgr(cfg.separateur, col_cle, couleurs))
+    out.pousser(rnd_sgr(val_pct, col_val, couleurs))
+    si cfg.afficher_perf {
+        selon perf_us {
+            Présent(us) -> {
+                out.pousser(" ")
+                fixe ms_txt = rnd_formater_ms(us)
+                fixe pcol = si us >= 50000 { "31" } sinon si us >= 10000 { "33" } sinon { "38;5;244" }
+                out.pousser(rnd_sgr(ms_txt, pcol, couleurs))
+            }
+            _ -> {}
+        }
+    }
+    out
+}
+
+@sans_évasion
+fonc rnd_cle_val(
+    cle: Chaîne,
+    val: Chaîne,
+    cfg: ConfigFetch,
+    logo_col: Chaîne,
+    couleurs: bool,
+    perf_us: ~n64
+) : Chaîne {
+    rnd_cle_val_ex(cle, val, "", cfg, logo_col, couleurs, perf_us)
+}
+
+fonc rnd_barres_couleurs(couleurs: bool) : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    si non couleurs { rendre out }
+    var l1 = Chaîne.nouvelle()
+    pour i dans 0..8 {
+        l1.pousser("\x1b[4"); l1.pousser(décimal(i)); l1.pousser("m   ")
+    }
+    l1.pousser("\x1b[0m")
+    var l2 = Chaîne.nouvelle()
+    pour i dans 0..8 {
+        l2.pousser("\x1b[10"); l2.pousser(décimal(i)); l2.pousser("m   ")
+    }
+    l2.pousser("\x1b[0m")
+    out.pousser(l1)
+    out.pousser(l2)
+    out
+}
+
+@sans_évasion
+fonc rnd_valeur_perf(d: DonneesSys, mod_nom: Chaîne) : ~n64 {
+    selon obtenir(d.temps_ms, mod_nom) {
+        Présent(v) -> { rendre Présent(v comme n64) }
+        _ -> {}
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc rnd_jeton_valeur(nom: Chaîne, d: DonneesSys, user: Chaîne, host: Chaîne) : Chaîne {
+    si nom == "user" { rendre user.cloner() }
+    si nom == "host" { rendre host.cloner() }
+    si nom == "os" { rendre d.os_joli.cloner() }
+    si nom == "osid" ou nom == "os-id" { rendre d.os_id.cloner() }
+    si nom == "kernel" { rendre d.noyau.cloner() }
+    si nom == "init" { rendre d.init.cloner() }
+    si nom == "wm" ou nom == "dewm" { rendre d.dewm.cloner() }
+    si nom == "term" ou nom == "terminal" { rendre d.term.cloner() }
+    si nom == "locale" ou nom == "lang" { rendre d.locale.cloner() }
+    si nom == "ip" ou nom == "local_ip" ou nom == "local-ip" { rendre d.local_ip.cloner() }
+    si nom == "battery" ou nom == "bat" { rendre d.batterie.cloner() }
+    si nom == "cpu" { rendre d.cpu.cloner() }
+    si nom == "gpu" { rendre d.gpu.cloner() }
+    si nom == "memory" { rendre d.memoire.cloner() }
+    si nom == "disk" { rendre d.disque.cloner() }
+    si nom == "shell" { rendre d.shell.cloner() }
+    si nom == "uptime" { rendre d.uptime.cloner() }
+    si nom == "packages" { rendre d.paquets.cloner() }
+    si nom == "display" { rendre d.affichage.cloner() }
+    ""
+}
+
+@sans_évasion
+fonc rnd_construire_ligne_perso(src: Chaîne, d: DonneesSys, user: Chaîne, host: Chaîne) : Chaîne {
+    var out = Chaîne.nouvelle()
+    fixe n = src.longueur()
+    var i: n64 = 0
+    tant i < n {
+        var consomme = ❌
+        si src.octet(i) == 123 {
+            var j = i + 1
+            tant j < n et src.octet(j) != 125 { j += 1 }
+            si j < n et src.octet(j) == 125 {
+                fixe expr = src.tranche(i + 1, j)
+                fixe parts = découper(expr, 58)
+                si non parts.est_vide() {
+                    fixe nom = minuscules_ascii(rogner(parts[0].cloner()))
+                    var width: n64 = 0
+                    var lower = ❌
+                    pour k dans 1..parts.longueur() {
+                        fixe p = minuscules_ascii(rogner(parts[k].cloner()))
+                        si p == "lower" { lower = ✅ }
+                        sinon { selon naturel(p) { Présent(w) -> { width = w }, _ -> {} } }
+                    }
+                    fixe val_raw = rnd_jeton_valeur(nom, d, user, host)
+                    fixe val_eff = si lower { minuscules_ascii(val_raw) } sinon { val_raw.cloner() }
+                    out.pousser(val_eff.cloner())
+                    si width > val_eff.longueur() {
+                        pour _ dans val_eff.longueur()..width { out.pousser(" ") }
+                    }
+                }
+                i = j + 1
+                consomme = ✅
+            }
+        }
+        si non consomme {
+            out.pousser_octet(src.octet(i))
+            i += 1
+        }
+    }
+    out
+}
+
+fonc rendre_fetch_lignes(
+    logo: LogoResolu,
+    entete_g: Chaîne,
+    entete_d: Chaîne,
+    lignes_info: Liste[Chaîne],
+    cfg: ConfigFetch,
+    couleurs: bool
+) : Liste[Chaîne] {
+    var logo_rendus: Liste[LigneLogo] = Liste.nouvelle()
+    var max_vis: n64 = 0
+    si non logo.texte.est_vide() {
+        pour raw dans lignes(logo.texte) {
+            fixe lr = logo_ligne(raw.cloner(), logo.palette, couleurs)
+            si lr.visibles > max_vis { max_vis = lr.visibles }
+            logo_rendus.pousser(lr)
+        }
+    }
+    fixe pad_total: n64 = si max_vis > 0 { max_vis + 2 } sinon { 0 }
+
+    var info: Liste[Chaîne] = Liste.nouvelle()
+    si cfg.afficher_entete et (non entete_g.est_vide() ou non entete_d.est_vide()) {
+        fixe col_hdr = resoudre_couleur(cfg.couleur_entete, logo.palette[0])
+        fixe g = si cfg.uwu { uwuifier(entete_g) } sinon { entete_g.cloner() }
+        fixe d = si cfg.uwu { uwuifier(entete_d) } sinon { entete_d.cloner() }
+        var hdr = rnd_sgr(g, col_hdr, couleurs)
+        var vis_hdr = g.longueur()
+        si non d.est_vide() {
+            hdr.pousser("@")
+            hdr.pousser(rnd_sgr(d, col_hdr, couleurs))
+            vis_hdr += 1 + d.longueur()
+        }
+        info.pousser(hdr)
+        var sep = Chaîne.nouvelle()
+        pour _ dans 0..vis_hdr { sep.pousser("-") }
+        info.pousser(sep)
+    }
+    pour l dans lignes_info { info.pousser(l.cloner()) }
+
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe n_logo = logo_rendus.longueur()
+    fixe n_info = info.longueur()
+    fixe total = si n_logo > n_info { n_logo } sinon { n_info }
+    pour i dans 0..total {
+        var ligne = Chaîne.nouvelle()
+        si i < n_logo {
+            fixe txt_l = logo_rendus[i].texte.cloner()
+            fixe vis_l = logo_rendus[i].visibles
+            ligne.pousser(txt_l)
+            pour _ dans vis_l..pad_total { ligne.pousser(" ") }
+        } sinon {
+            pour _ dans 0..pad_total { ligne.pousser(" ") }
+        }
+        si i < n_info { ligne.pousser(info[i].cloner()) }
+        out.pousser(ligne)
+    }
+    out
+}
+
+@sans_évasion
+fonc rendre_fetch(
+    logo: LogoResolu,
+    entete_g: Chaîne,
+    entete_d: Chaîne,
+    lignes_info: Liste[Chaîne],
+    cfg: ConfigFetch,
+    couleurs: bool
+) {
+    fixe ls = rendre_fetch_lignes(logo, entete_g, entete_d, lignes_info, cfg, couleurs)
+    pour l dans ls { afficher(l.cloner()) }
+}
+
+@sans_évasion
+fonc construire_infos_systeme(d: DonneesSys, cfg: ConfigFetch, logo_col: Chaîne, couleurs: bool) : Liste[Chaîne] {
+    var info: Liste[Chaîne] = Liste.nouvelle()
+    fixe user = imprimable(environnement("USER", "user"))
+    fixe host = imprimable(systeme().hote)
+
+    var ents = cfg.entrees.cloner()
+    si ents.est_vide() { ents = entrees_depuis_modules(cfg.modules.cloner()) }
+
+    pour ent dans ents {
+        fixe genre = ent.genre.cloner()
+        si genre == "break" {
+            info.pousser("")
+        } sinon si genre == "separator" {
+            fixe s_txt = si ent.texte.est_vide() { "----------------" } sinon { ent.texte.cloner() }
+            info.pousser(rnd_sgr(s_txt, resoudre_couleur(cfg.couleur_cle, logo_col), couleurs))
+        } sinon si genre == "custom" {
+            fixe raw = rnd_construire_ligne_perso(ent.texte.cloner(), d, user, host)
+            fixe txt_u = si cfg.uwu { uwuifier(raw) } sinon { raw.cloner() }
+            info.pousser(formater_pct(txt_u, couleurs, resoudre_couleur(cfg.couleur_val, "39")))
+        } sinon si genre == "colors" {
+            si couleurs {
+                info.pousser("")
+                pour bl dans rnd_barres_couleurs(couleurs) { info.pousser(bl.cloner()) }
+            }
+        } sinon {
+            fixe mod_nom = ent.module.cloner()
+            fixe c_cle = ent.cle.cloner()
+            fixe c_col = ent.couleur_cle.cloner()
+            fixe c_fmt = ent.format.cloner()
+            fixe p_us = rnd_valeur_perf(d, mod_nom)
+
+            si mod_nom == "os" et non d.os_joli.est_vide() {
+                fixe k = si c_cle.est_vide() { "OS" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.os_joli.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "host" et non d.hote.est_vide() {
+                fixe k = si c_cle.est_vide() { "Host" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.hote.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "kernel" et non d.noyau.est_vide() {
+                fixe k = si c_cle.est_vide() { "Kernel" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.noyau.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "init" et non d.init.est_vide() {
+                fixe k = si c_cle.est_vide() { "Init" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.init.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "uptime" et non d.uptime.est_vide() {
+                fixe k = si c_cle.est_vide() { "Uptime" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.uptime.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "packages" et non d.paquets.est_vide() {
+                fixe k = si c_cle.est_vide() { "Packages" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.paquets.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "shell" et non d.shell.est_vide() {
+                fixe k = si c_cle.est_vide() { "Shell" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.shell.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "dewm" et non d.dewm.est_vide() {
+                fixe k = si c_cle.est_vide() { "DE/WM" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.dewm.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "term" et non d.term.est_vide() {
+                fixe k = si c_cle.est_vide() { "Term" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.term.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "display" et non d.affichage.est_vide() {
+                fixe k = si c_cle.est_vide() { "Display" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.affichage.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "cpu" et non d.cpu.est_vide() {
+                fixe k = si c_cle.est_vide() { "CPU" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.cpu.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "gpu" {
+                si d.gpus.longueur() > 1 {
+                    pour gi dans 0..d.gpus.longueur() {
+                        var k = si c_cle.est_vide() { "GPU " } sinon { c_cle.cloner() }
+                        si c_cle.est_vide() { k.pousser(décimal(gi + 1)) }
+                        info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.gpus[gi].cloner()), c_col, cfg, logo_col, couleurs, p_us))
+                    }
+                } sinon si non d.gpu.est_vide() {
+                    fixe k = si c_cle.est_vide() { "GPU" } sinon { c_cle.cloner() }
+                    info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.gpu.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+                }
+            } sinon si mod_nom == "memory" et non d.memoire.est_vide() {
+                fixe k = si c_cle.est_vide() { "Memory" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.memoire.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "swap" et non d.swap.est_vide() {
+                fixe k = si c_cle.est_vide() { "Swap" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.swap.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "disk" {
+                si d.disques_montages.longueur() > 0 {
+                    pour di dans 0..d.disques_montages.longueur() {
+                        var k = si c_cle.est_vide() { "Disk (" } sinon { c_cle.cloner() }
+                        si c_cle.est_vide() { k.pousser(d.disques_montages[di].cloner()); k.pousser(")") }
+                        info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.disques_valeurs[di].cloner()), c_col, cfg, logo_col, couleurs, p_us))
+                    }
+                } sinon si non d.disque.est_vide() {
+                    fixe k = si c_cle.est_vide() { "Disk (/)" } sinon { c_cle.cloner() }
+                    info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.disque.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+                }
+            } sinon si (mod_nom == "local-ip" ou mod_nom == "local_ip") et non d.local_ip.est_vide() {
+                fixe k = si c_cle.est_vide() { "Local IP" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.local_ip.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "battery" et non d.batterie.est_vide() {
+                fixe k = si c_cle.est_vide() { "Battery" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.batterie.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            } sinon si mod_nom == "locale" et non d.locale.est_vide() {
+                fixe k = si c_cle.est_vide() { "Locale" } sinon { c_cle.cloner() }
+                info.pousser(rnd_cle_val_ex(k, rnd_appliquer_format(c_fmt, d.locale.cloner()), c_col, cfg, logo_col, couleurs, p_us))
+            }
+        }
+    }
+    info
+}
+
+@sans_évasion
+fonc rendre_systeme_lignes(d: DonneesSys, cfg: ConfigFetch, couleurs: bool, logo_override: ~LogoResolu) : Liste[Chaîne] {
+    fixe logo = selon logo_override.cloner() {
+        Présent(lo) -> lo.cloner()
+        _ -> resoudre_logo(cfg, d.os_id.cloner(), ❌)
+    }
+    fixe info = construire_infos_systeme(d, cfg, logo.palette[0].cloner(), couleurs)
+    fixe user = imprimable(environnement("USER", "user"))
+    fixe host = imprimable(systeme().hote)
+    rendre_fetch_lignes(logo, user, host, info, cfg, couleurs)
+}
+
+@sans_évasion
+fonc rendre_systeme(d: DonneesSys, cfg: ConfigFetch, couleurs: bool) {
+    fixe ls = rendre_systeme_lignes(d, cfg, couleurs, Aucun)
+    pour l dans ls { afficher(l.cloner()) }
+}

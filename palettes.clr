@@ -1,0 +1,75 @@
+((( Toutes les palettes de couleurs (706 entrées de color.zig + Clair + vendeurs HW). )))
+
+importer "palettes_1.clr"
+importer "palettes_2.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+@sans_évasion
+fonc palette_defaut() : [Chaîne; 9] {
+    ["37", "36", "32", "34", "35", "31", "33", "90", "97"]
+}
+
+@sans_évasion
+fonc palette_pour_os(nom: Chaîne) : [Chaîne; 9] {
+    fixe cle = minuscules_ascii(rogner(nom))
+    si cle == "clair" { rendre ["38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248", "38;2;56;189;248"] }
+    si cle == "amd" { rendre ["38;2;237;28;36", "38;2;237;28;36", "37", "37", "37", "37", "37", "37", "37"] }
+    si cle == "intel" { rendre ["38;2;0;113;197", "38;2;0;113;197", "37", "37", "37", "37", "37", "37", "37"] }
+    si cle == "nvidia" { rendre ["38;2;118;185;0", "38;2;118;185;0", "37", "37", "37", "37", "37", "37", "37"] }
+    si cle == "generic_cpu" ou cle == "generic_gpu" { rendre ["36", "36", "36", "37", "37", "37", "37", "90", "97"] }
+    selon pal1_trouver(cle) { Présent(p) -> { rendre p.cloner() }, _ -> {} }
+    selon pal2_trouver(cle) { Présent(p) -> { rendre p.cloner() }, _ -> {} }
+    si cle == "macos" ou cle == "darwin" { rendre ["32", "33", "31", "35", "34", "36", "37", "90", "97"] }
+    palette_defaut()
+}
+
+@sans_évasion
+fonc pal_hex_octet(s: Chaîne, off: n64) : ~n64 {
+    si off + 2 > s.longueur() { rendre Aucun }
+    hexadécimal(s.tranche(off, off + 2))
+}
+
+@sans_évasion
+fonc resoudre_couleur(spec: Chaîne, defaut: Chaîne) : Chaîne {
+    fixe c = minuscules_ascii(rogner(spec))
+    si c.est_vide() ou c == "default" ou c == "reset" { rendre "39" }
+    si c == "logo" { rendre defaut.cloner() }
+    si c == "black" { rendre "30" }
+    si c == "red" { rendre "31" }
+    si c == "green" { rendre "32" }
+    si c == "yellow" { rendre "33" }
+    si c == "blue" { rendre "34" }
+    si c == "magenta" ou c == "purple" { rendre "35" }
+    si c == "cyan" { rendre "36" }
+    si c == "white" { rendre "37" }
+    si c == "gray" ou c == "grey" ou c == "bright_black" { rendre "90" }
+    si c == "bright_red" { rendre "91" }
+    si c == "bright_green" { rendre "92" }
+    si c == "bright_yellow" { rendre "93" }
+    si c == "bright_blue" { rendre "94" }
+    si c == "bright_magenta" { rendre "95" }
+    si c == "bright_cyan" { rendre "96" }
+    si c == "bright_white" { rendre "97" }
+    si c.longueur() == 7 et c.octet(0) == 35 {
+        selon pal_hex_octet(c, 1) {
+            Présent(r) -> selon pal_hex_octet(c, 3) {
+                Présent(g) -> selon pal_hex_octet(c, 5) {
+                    Présent(b) -> {
+                        var out = "38;2;"
+                        out.pousser(décimal(r))
+                        out.pousser(";")
+                        out.pousser(décimal(g))
+                        out.pousser(";")
+                        out.pousser(décimal(b))
+                        rendre out
+                    }
+                    _ -> {}
+                }
+                _ -> {}
+            }
+            _ -> {}
+        }
+    }
+    rogner(spec)
+}

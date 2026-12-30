@@ -1,0 +1,290 @@
+((( Encodeur QR Code en Clair pur (mode Byte, ECC L, versions 1 à 4, max 78 octets). )))
+
+importer "logo.clr"
+importer "std/terminal.clr"
+
+copie forme QrInfo {
+    version: n64
+    taille: n64
+    data_cw: n64
+    ecc_cw: n64
+    align: n64
+}
+
+@sans_évasion
+fonc qr_choisir_version(len: n64) : ~QrInfo {
+    si len <= 17 { rendre Présent(QrInfo(version: 1, taille: 21, data_cw: 19, ecc_cw: 7, align: 0)) }
+    si len <= 32 { rendre Présent(QrInfo(version: 2, taille: 25, data_cw: 34, ecc_cw: 10, align: 18)) }
+    si len <= 53 { rendre Présent(QrInfo(version: 3, taille: 29, data_cw: 55, ecc_cw: 15, align: 22)) }
+    si len <= 78 { rendre Présent(QrInfo(version: 4, taille: 33, data_cw: 80, ecc_cw: 20, align: 26)) }
+    Aucun
+}
+
+@sans_évasion
+fonc qr_gf_mul(a: n8, b: n8, exp_t: Liste[n8], log_t: Liste[n8]) : n8 {
+    si a == 0 ou b == 0 { rendre 0 }
+    fixe s = (log_t[a comme n64] comme n64) + (log_t[b comme n64] comme n64)
+    exp_t[s]
+}
+
+@sans_évasion
+fonc qr_init_gf() : Liste[n8] {
+    var tab: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..768 { tab.pousser(0) }
+    var x: n64 = 1
+    pour i dans 0..255 {
+        tab[i] = x comme n8
+        tab[i + 255] = x comme n8
+        tab[512 + x] = i comme n8
+        x = x << 1
+        si (x & 0x100) != 0 { x = x ^ 0x11d }
+    }
+    tab[510] = tab[0]
+    tab[511] = tab[1]
+    tab
+}
+
+fonc qr_rs_ecc(data: Liste[n8], ecc_len: n64) : Liste[n8] {
+    fixe gf = qr_init_gf()
+    var exp_t: Liste[n8] = Liste.nouvelle()
+    var log_t: Liste[n8] = Liste.nouvelle()
+    pour i dans 0..512 { exp_t.pousser(gf[i]) }
+    pour i dans 0..256 { log_t.pousser(gf[512 + i]) }
+
+    var gen: Liste[n8] = Liste.nouvelle()
+    gen.pousser(1)
+    pour i dans 0..ecc_len {
+        var next_g: Liste[n8] = Liste.nouvelle()
+        pour _ dans 0..(gen.longueur() + 1) { next_g.pousser(0) }
+        fixe alpha = exp_t[i]
+        pour j dans 0..gen.longueur() {
+            next_g[j] = next_g[j] ^ gen[j]
+            next_g[j + 1] = next_g[j + 1] ^ qr_gf_mul(gen[j], alpha, exp_t, log_t)
+        }
+        gen = next_g
+    }
+
+    var rem: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..ecc_len { rem.pousser(0) }
+    pour i dans 0..data.longueur() {
+        fixe factor = data[i] ^ rem[0]
+        pour j dans 0..(ecc_len - 1) { rem[j] = rem[j + 1] }
+        rem[ecc_len - 1] = 0
+        si factor != 0 {
+            pour j dans 0..ecc_len {
+                rem[j] = rem[j] ^ qr_gf_mul(gen[j + 1], factor, exp_t, log_t)
+            }
+        }
+    }
+    rem
+}
+
+@sans_évasion
+fonc qr_pousser_bits(mut bits: Liste[n8], val: n64, count: n64) {
+    var i = count
+    tant i > 0 {
+        i -= 1
+        bits.pousser(((val >> i) & 1) comme n8)
+    }
+}
+
+@sans_évasion
+fonc qr_encoder_donnees(texte: Chaîne, info: QrInfo) : Liste[n8] {
+    var bits: Liste[n8] = Liste.nouvelle()
+    qr_pousser_bits(mut bits, 4, 4)
+    qr_pousser_bits(mut bits, texte.longueur(), 8)
+    pour i dans 0..texte.longueur() {
+        qr_pousser_bits(mut bits, texte.octet(i) comme n64, 8)
+    }
+    fixe max_bits = info.data_cw * 8
+    var term: n64 = 0
+    tant term < 4 et bits.longueur() < max_bits {
+        bits.pousser(0)
+        term += 1
+    }
+    tant bits.longueur() % 8 != 0 { bits.pousser(0) }
+    var out: Liste[n8] = Liste.nouvelle()
+    var pos: n64 = 0
+    tant pos < bits.longueur() {
+        var octet_v: n64 = 0
+        pour k dans 0..8 {
+            octet_v = (octet_v << 1) | (bits[pos + k] comme n64)
+        }
+        out.pousser(octet_v comme n8)
+        pos += 8
+    }
+    var pad_idx: n64 = 0
+    tant out.longueur() < info.data_cw {
+        si pad_idx % 2 == 0 { out.pousser(0xec) } sinon { out.pousser(0x11) }
+        pad_idx += 1
+    }
+    out
+}
+
+@sans_évasion
+fonc qr_set_mod(mut mods: Liste[n8], mut resv: Liste[n8], taille: n64, r: n64, c: n64, noir: bool) {
+    fixe idx = r * taille + c
+    mods[idx] = si noir { 1 } sinon { 0 }
+    resv[idx] = 1
+}
+
+@sans_évasion
+fonc qr_placer_finder(mut mods: Liste[n8], mut resv: Liste[n8], taille: n64, top: n64, left: n64) {
+    pour dr dans 0..9 {
+        pour dc dans 0..9 {
+            fixe rr: e64 = (top comme e64) + (dr comme e64) - 1
+            fixe cc: e64 = (left comme e64) + (dc comme e64) - 1
+            si rr < 0 ou cc < 0 ou rr >= (taille comme e64) ou cc >= (taille comme e64) { continuer }
+            var noir = ❌
+            si dr >= 1 et dr <= 7 et dc >= 1 et dc <= 7 {
+                fixe lr = dr - 1
+                fixe lc = dc - 1
+                si lr == 0 ou lr == 6 ou lc == 0 ou lc == 6 { noir = ✅ }
+                sinon si lr >= 2 et lr <= 4 et lc >= 2 et lc <= 4 { noir = ✅ }
+            }
+            qr_set_mod(mut mods, mut resv, taille, rr comme n64, cc comme n64, noir)
+        }
+    }
+}
+
+@sans_évasion
+fonc qr_placer_align(mut mods: Liste[n8], mut resv: Liste[n8], taille: n64, cr: n64, cc: n64) {
+    pour dr dans 0..5 {
+        pour dc dans 0..5 {
+            fixe noir = (dr == 0 ou dr == 4 ou dc == 0 ou dc == 4 ou (dr == 2 et dc == 2))
+            qr_set_mod(mut mods, mut resv, taille, cr + dr - 2, cc + dc - 2, noir)
+        }
+    }
+}
+
+@sans_évasion
+fonc qr_generer_matrice(texte: Chaîne, info: QrInfo) : Liste[n8] {
+    fixe taille = info.taille
+    fixe total = taille * taille
+    var mods: Liste[n8] = Liste.nouvelle()
+    var resv: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..total { mods.pousser(0); resv.pousser(0) }
+
+    qr_placer_finder(mut mods, mut resv, taille, 0, 0)
+    qr_placer_finder(mut mods, mut resv, taille, 0, taille - 7)
+    qr_placer_finder(mut mods, mut resv, taille, taille - 7, 0)
+
+    pour i dans 8..(taille - 8) {
+        fixe noir = (i % 2 == 0)
+        qr_set_mod(mut mods, mut resv, taille, 6, i, noir)
+        qr_set_mod(mut mods, mut resv, taille, i, 6, noir)
+    }
+
+    si info.align > 0 { qr_placer_align(mut mods, mut resv, taille, info.align, info.align) }
+    qr_set_mod(mut mods, mut resv, taille, 4 * info.version + 9, 8, ✅)
+
+    pour i dans 0..9 {
+        resv[8 * taille + i] = 1
+        resv[i * taille + 8] = 1
+    }
+    pour i dans 0..8 { resv[8 * taille + (taille - 1 - i)] = 1 }
+    pour i dans 0..7 { resv[(taille - 1 - i) * taille + 8] = 1 }
+
+    fixe data_cw = qr_encoder_donnees(texte, info)
+    fixe ecc_cw = qr_rs_ecc(data_cw, info.ecc_cw)
+    var codewords: Liste[n8] = Liste.nouvelle()
+    pour b dans data_cw { codewords.pousser(b) }
+    pour b dans ecc_cw { codewords.pousser(b) }
+
+    var bit_idx: n64 = 0
+    fixe total_bits = codewords.longueur() * 8
+    var col: e64 = (taille comme e64) - 1
+    var vers_haut = ✅
+    tant col > 0 {
+        si col == 6 { col -= 1 }
+        pour step dans 0..taille {
+            fixe r = si vers_haut { taille - 1 - step } sinon { step }
+            pour dx dans 0..2 {
+                fixe c = (col comme n64) - dx
+                fixe idx = r * taille + c
+                si resv[idx] == 0 {
+                    var bit: n8 = 0
+                    si bit_idx < total_bits {
+                        fixe cw = codewords[bit_idx / 8] comme n64
+                        fixe shift = 7 - (bit_idx % 8)
+                        bit = ((cw >> shift) & 1) comme n8
+                        bit_idx += 1
+                    }
+                    si (r + c) % 2 == 0 { bit = bit ^ 1 }
+                    mods[idx] = bit
+                }
+            }
+        }
+        col -= 2
+        vers_haut = non vers_haut
+    }
+
+    fixe fmt: n64 = 0x77c4
+    pour i dans 0..15 {
+        fixe b = ((fmt >> i) & 1) != 0
+        si i <= 5 { qr_set_mod(mut mods, mut resv, taille, i, 8, b) }
+        sinon si i == 6 { qr_set_mod(mut mods, mut resv, taille, 7, 8, b) }
+        sinon si i == 7 { qr_set_mod(mut mods, mut resv, taille, 8, 8, b) }
+        sinon si i == 8 { qr_set_mod(mut mods, mut resv, taille, 8, 7, b) }
+        sinon { qr_set_mod(mut mods, mut resv, taille, 8, 14 - i, b) }
+        si i <= 7 { qr_set_mod(mut mods, mut resv, taille, 8, taille - 1 - i, b) }
+        sinon { qr_set_mod(mut mods, mut resv, taille, taille - 15 + i, 8, b) }
+    }
+    mods
+}
+
+@sans_évasion
+fonc qr_module_avec_marge(mods: Liste[n8], taille: n64, r: n64, c: n64, marge: n64) : bool {
+    si r < marge ou c < marge { rendre ❌ }
+    fixe mr = r - marge
+    fixe mc = c - marge
+    si mr >= taille ou mc >= taille { rendre ❌ }
+    mods[mr * taille + mc] != 0
+}
+
+fonc qr_vers_logo(texte: Chaîne, couleurs: bool) : ~LogoResolu {
+    fixe info = selon qr_choisir_version(texte.longueur()) {
+        Présent(inf) -> inf
+        _ -> { rendre Aucun }
+    }
+    fixe mods = qr_generer_matrice(texte, info)
+    fixe marge: n64 = 2
+    fixe dim = info.taille + marge * 2
+    var out = Chaîne.nouvelle()
+    var r: n64 = 0
+    tant r < dim {
+        si r > 0 { out.pousser_octet(10) }
+        si couleurs { out.pousser("\x1b[30;47m") }
+        pour c dans 0..dim {
+            fixe haut = qr_module_avec_marge(mods, info.taille, r, c, marge)
+            fixe bas = si r + 1 < dim { qr_module_avec_marge(mods, info.taille, r + 1, c, marge) } sinon { ❌ }
+            si haut et bas {
+                out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(136)
+            } sinon si haut {
+                out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(128)
+            } sinon si bas {
+                out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(132)
+            } sinon {
+                out.pousser_octet(32)
+            }
+        }
+        si couleurs { out.pousser("\x1b[0m") }
+        r += 2
+    }
+    fixe pal: [Chaîne; 9] = ["39", "39", "39", "39", "39", "39", "39", "39", "39"]
+    Présent(LogoResolu(texte: out, palette: pal))
+}
+
+@sans_évasion
+fonc afficher_qr(texte: Chaîne, couleurs: bool) : e64 {
+    selon qr_vers_logo(texte, couleurs) {
+        Présent(logo) -> {
+            afficher(logo.texte)
+            rendre 0
+        }
+        _ -> {
+            afficher("shitfetch: texte QR trop long (max 78 octets pour V1-V4)")
+            rendre 2
+        }
+    }
+}

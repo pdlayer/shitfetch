@@ -1,0 +1,6 @@
+{
+  "disk": {
+    "mounts": ["/"],
+    "showFs": true
+  }
+}

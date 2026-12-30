@@ -1,10 +1,7 @@
 build/
-pkg/
-src/
-zig-out/
-.zig-cache/
-zig-pkg/
+dist/
+widget/build/
+shitfetch
+shitfetch-linux
 *.o
-*.deb
-*.pkg.tar.zst
-*.tar.gz
+.DS_Store

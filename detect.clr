@@ -1,0 +1,253 @@
+((( Collecte complète des données système avec chronométrage --perf et IP locale POSIX. )))
+
+importer "types.clr"
+importer "ansi.clr"
+importer "os/{os}/detect.clr"
+importer "std/identite.clr"
+importer "std/materiel.clr"
+importer "std/temps.clr"
+importer "std/environnement.clr"
+importer "std/texte.clr"
+importer "std/chemin.clr"
+importer "std/nombres.clr"
+importer "std/table.clr"
+
+externe "C" {
+    fonc det_clock_gettime(clk_id: e32, ts: PtrMut[e64]) : e32 comme "clock_gettime"
+    fonc det_getifaddrs(ifap: PtrMut[Adresse]) : e32 comme "getifaddrs"
+    fonc det_freeifaddrs(ifa: Adresse) comme "freeifaddrs"
+}
+
+@sans_évasion
+fonc det_maintenant_ns() : n64 {
+    var ts: [e64; 2] = [0; 2]
+    fixe rc = non_sûr { det_clock_gettime(DET_CLOCK_MONO, ts.comme_ptr_mut()) }
+    si rc != 0 { rendre 0 }
+    ((ts[0] comme n64) * 1000000000) + (ts[1] comme n64)
+}
+
+@sans_évasion
+fonc det_enregistrer_ms(mut d: DonneesSys, nom: Chaîne, t0: n64) {
+    fixe t1 = det_maintenant_ns()
+    fixe dt_us = si t1 > t0 { (t1 - t0) / 1000 } sinon { 0 }
+    mettre(mut d.temps_ms, nom, dt_us)
+}
+
+@sans_évasion
+fonc det_module_actif(cfg: ConfigFetch, nom: Chaîne) : bool {
+    pour m dans cfg.modules.cloner() {
+        si m == nom { rendre ✅ }
+    }
+    ❌
+}
+
+@sans_évasion
+fonc det_shell() : Chaîne {
+    fixe sh = imprimable(environnement("SHELL", ""))
+    si sh.est_vide() { rendre "unknown" }
+    nom_fichier(sh)
+}
+
+@sans_évasion
+fonc det_term() : Chaîne {
+    fixe tp = imprimable(environnement("TERM_PROGRAM", ""))
+    si non tp.est_vide() {
+        si tp == "Apple_Terminal" { rendre "Apple Terminal" }
+        si tp == "iTerm.app" { rendre "iTerm2" }
+        si tp == "vscode" { rendre "VS Code" }
+        si tp == "ghostty" { rendre "Ghostty" }
+        si tp == "WarpTerminal" { rendre "Warp" }
+        rendre tp
+    }
+    fixe t = imprimable(environnement("TERM", ""))
+    si t.est_vide() { rendre "unknown" }
+    t
+}
+
+@sans_évasion
+fonc det_cpu() : Chaîne {
+    var nom = selon processeur() {
+        Présent(cpu) -> imprimable(cpu.cloner())
+        _ -> "unknown"
+    }
+    selon coeurs_cpu() {
+        Présent(n) -> {
+            si n > 0 { nom.pousser(" ("); nom.pousser(décimal(n)); nom.pousser(")") }
+        }
+        _ -> {}
+    }
+    nom
+}
+
+@sans_évasion
+fonc det_locale() : Chaîne {
+    fixe lc = imprimable(environnement("LC_ALL", ""))
+    si non lc.est_vide() { rendre lc }
+    fixe lg = imprimable(environnement("LANG", ""))
+    si non lg.est_vide() { rendre lg }
+    "unknown"
+}
+
+@sans_évasion
+fonc det_lire_ptr(base: Adresse, off: n64) : Adresse {
+    non_sûr {
+        fixe p: Ptr[Adresse] = base.décaler_octets(off) comme Ptr[Adresse]
+        p.lire()
+    }
+}
+
+@sans_évasion
+fonc det_lire_u32(base: Adresse, off: n64) : n64 {
+    non_sûr {
+        fixe bp: Ptr[n8] = base.décaler_octets(off) comme Ptr[n8]
+        (bp.décaler(0).lire() comme n64) |
+        ((bp.décaler(1).lire() comme n64) << 8) |
+        ((bp.décaler(2).lire() comme n64) << 16) |
+        ((bp.décaler(3).lire() comme n64) << 24)
+    }
+}
+
+@sans_évasion
+fonc det_local_ip() : Chaîne {
+    var head: Adresse = Adresse.nulle()
+    fixe p_head: PtrMut[Adresse] = PtrMut.depuis(mut head)
+    si (non_sûr { det_getifaddrs(p_head) }) != 0 ou head.est_nulle() { rendre "" }
+    var cur = head
+    var res = ""
+    tant non cur.est_nulle() {
+        fixe flags = det_lire_u32(cur, 16)
+        fixe sa = det_lire_ptr(cur, 24)
+        si (flags & 8) == 0 et non sa.est_nulle() {
+            fixe fam = non_sûr { (sa.décaler_octets(DET_AF_INET_OFF) comme Ptr[n8]).lire() }
+            si fam == 2 {
+                fixe a = non_sûr { (sa.décaler_octets(4) comme Ptr[n8]).lire() }
+                fixe b = non_sûr { (sa.décaler_octets(5) comme Ptr[n8]).lire() }
+                fixe c = non_sûr { (sa.décaler_octets(6) comme Ptr[n8]).lire() }
+                fixe d = non_sûr { (sa.décaler_octets(7) comme Ptr[n8]).lire() }
+                si a != 127 {
+                    res = décimal(a comme n64)
+                    res.pousser(".")
+                    res.pousser(décimal(b comme n64))
+                    res.pousser(".")
+                    res.pousser(décimal(c comme n64))
+                    res.pousser(".")
+                    res.pousser(décimal(d comme n64))
+                    rompre
+                }
+            }
+        }
+        cur = det_lire_ptr(cur, 0)
+    }
+    non_sûr { det_freeifaddrs(head) }
+    res
+}
+
+@sans_évasion
+fonc collecter_donnees(cfg: ConfigFetch) : DonneesSys {
+    var d = donnees_sys_vides()
+    d.os_id = plat_os_id()
+
+    si det_module_actif(cfg, "os") {
+        fixe t0 = det_maintenant_ns()
+        d.os_joli = plat_os_joli()
+        det_enregistrer_ms(mut d, "os", t0)
+    }
+    si det_module_actif(cfg, "host") {
+        fixe t0 = det_maintenant_ns()
+        d.hote = plat_hote()
+        det_enregistrer_ms(mut d, "host", t0)
+    }
+    si det_module_actif(cfg, "kernel") {
+        fixe t0 = det_maintenant_ns()
+        d.noyau = imprimable(systeme().noyau)
+        det_enregistrer_ms(mut d, "kernel", t0)
+    }
+    si det_module_actif(cfg, "init") {
+        fixe t0 = det_maintenant_ns()
+        d.init = plat_init()
+        det_enregistrer_ms(mut d, "init", t0)
+    }
+    si det_module_actif(cfg, "uptime") {
+        fixe t0 = det_maintenant_ns()
+        d.uptime = selon depuis_démarrage() {
+            Présent(s) -> formater_duree(s)
+            _ -> "unknown"
+        }
+        det_enregistrer_ms(mut d, "uptime", t0)
+    }
+    si det_module_actif(cfg, "packages") {
+        fixe t0 = det_maintenant_ns()
+        d.paquets = plat_paquets()
+        det_enregistrer_ms(mut d, "packages", t0)
+    }
+    si det_module_actif(cfg, "shell") {
+        fixe t0 = det_maintenant_ns()
+        d.shell = det_shell()
+        det_enregistrer_ms(mut d, "shell", t0)
+    }
+    si det_module_actif(cfg, "dewm") {
+        fixe t0 = det_maintenant_ns()
+        d.dewm = plat_dewm()
+        det_enregistrer_ms(mut d, "dewm", t0)
+    }
+    si det_module_actif(cfg, "term") {
+        fixe t0 = det_maintenant_ns()
+        d.term = det_term()
+        det_enregistrer_ms(mut d, "term", t0)
+    }
+    si det_module_actif(cfg, "display") {
+        fixe t0 = det_maintenant_ns()
+        d.affichage = plat_affichage()
+        det_enregistrer_ms(mut d, "display", t0)
+    }
+    si det_module_actif(cfg, "cpu") {
+        fixe t0 = det_maintenant_ns()
+        d.cpu = det_cpu()
+        det_enregistrer_ms(mut d, "cpu", t0)
+    }
+    si det_module_actif(cfg, "gpu") {
+        fixe t0 = det_maintenant_ns()
+        fixe gs = plat_gpus()
+        d.gpus = gs.cloner()
+        si non gs.est_vide() { d.gpu = gs[0].cloner() }
+        det_enregistrer_ms(mut d, "gpu", t0)
+    }
+    si det_module_actif(cfg, "memory") {
+        fixe t0 = det_maintenant_ns()
+        d.memoire = plat_memoire()
+        det_enregistrer_ms(mut d, "memory", t0)
+    }
+    si det_module_actif(cfg, "swap") {
+        fixe t0 = det_maintenant_ns()
+        d.swap = plat_swap()
+        det_enregistrer_ms(mut d, "swap", t0)
+    }
+    si det_module_actif(cfg, "disk") {
+        fixe t0 = det_maintenant_ns()
+        fixe ds = plat_disques(cfg.disque_tous, cfg.disque_afficher_fs)
+        pour de dans ds {
+            d.disques_montages.pousser(de.montage.cloner())
+            d.disques_valeurs.pousser(de.valeur.cloner())
+        }
+        si non d.disques_valeurs.est_vide() {
+            d.disque = d.disques_valeurs[0].cloner()
+        }
+        det_enregistrer_ms(mut d, "disk", t0)
+    }
+    si det_module_actif(cfg, "local-ip") ou det_module_actif(cfg, "local_ip") {
+        fixe t0 = det_maintenant_ns()
+        d.local_ip = det_local_ip()
+        det_enregistrer_ms(mut d, "local-ip", t0)
+    }
+    si det_module_actif(cfg, "battery") {
+        fixe t0 = det_maintenant_ns()
+        d.batterie = plat_batterie()
+        det_enregistrer_ms(mut d, "battery", t0)
+    }
+    si det_module_actif(cfg, "locale") {
+        fixe t0 = det_maintenant_ns()
+        d.locale = det_locale()
+        det_enregistrer_ms(mut d, "locale", t0)
+    }
+    d
+}

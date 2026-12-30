@@ -1,0 +1,194 @@
+((( Feu PSX DOOM truecolor brûlant les bords du logo côte à côte avec les infos. )))
+
+importer "ansi.clr"
+importer "logo.clr"
+importer "std/terminal.clr"
+importer "std/nombres.clr"
+importer "std/texte.clr"
+
+statique mut FIRE_STOP: bool = ❌
+
+externe "C" fonc fire_sur_sig(sig: e32) comme "shitfetch_fire_sig" {
+    fixe _ = sig
+    FIRE_STOP = ✅
+}
+
+((( Palette PSX DOOM 37 couleurs RGB (R,G,B concaténés = 111 octets). )))
+const FIRE_RGB: [n8; 111] = [
+    0x07,0x07,0x07, 0x1F,0x07,0x07, 0x2F,0x0F,0x07,
+    0x47,0x0F,0x07, 0x57,0x17,0x07, 0x67,0x1F,0x07,
+    0x77,0x1F,0x07, 0x8F,0x27,0x07, 0x9F,0x2F,0x07,
+    0xAF,0x3F,0x07, 0xBF,0x47,0x07, 0xC7,0x47,0x07,
+    0xDF,0x4F,0x07, 0xDF,0x57,0x07, 0xDF,0x57,0x07,
+    0xD7,0x5F,0x07, 0xD7,0x5F,0x07, 0xD7,0x67,0x0F,
+    0xCF,0x6F,0x0F, 0xCF,0x77,0x0F, 0xCF,0x7F,0x0F,
+    0xCF,0x87,0x17, 0xC7,0x87,0x17, 0xC7,0x8F,0x17,
+    0xC7,0x97,0x1F, 0xBF,0x9F,0x1F, 0xBF,0x9F,0x1F,
+    0xBF,0xA7,0x27, 0xBF,0xA7,0x27, 0xBF,0xAF,0x2F,
+    0xB7,0xAF,0x2F, 0xB7,0xB7,0x2F, 0xB7,0xB7,0x37,
+    0xCF,0xCF,0x6F, 0xDF,0xDF,0x9F, 0xEF,0xEF,0xC7,
+    0xFF,0xFF,0xFF
+]
+
+@sans_évasion
+fonc fire_xorshift(mut etat: n64) : n64 {
+    var x = etat
+    si x == 0 { x = 88172645463325252 }
+    x = x ^ (x << 13)
+    x = x ^ (x >> 7)
+    x = x ^ (x << 17)
+    etat = x
+    x
+}
+
+@sans_évasion
+fonc fire_pousser_str(mut out: Liste[n8], s: Chaîne) {
+    pour i dans 0..s.longueur() { out.pousser(s.octet(i)) }
+}
+
+@sans_évasion
+fonc fire_pousser_rgb(mut out: Liste[n8], idx: n8, est_bg: bool) {
+    fixe ci: n64 = si idx > 36 { 36 } sinon { idx comme n64 }
+    fixe base = ci * 3
+    si est_bg { fire_pousser_str(mut out, ";48;2;") }
+    sinon { fire_pousser_str(mut out, "\x1b[38;2;") }
+    fire_pousser_str(mut out, décimal(FIRE_RGB[base] comme n64))
+    fire_pousser_str(mut out, ";")
+    fire_pousser_str(mut out, décimal(FIRE_RGB[base + 1] comme n64))
+    fire_pousser_str(mut out, ";")
+    fire_pousser_str(mut out, décimal(FIRE_RGB[base + 2] comme n64))
+}
+
+@sans_évasion
+fonc lancer_feu(logo: LogoResolu, info_lignes: Liste[Chaîne], max_frames: n64) : e64 {
+    FIRE_STOP = ❌
+    fixe interactif = est_terminal(0) et max_frames == 0
+    var etat_term = EtatTerminal(octets: [0; 72], valide: ❌)
+    si interactif {
+        fixe _ = installer_signal(SIGINT, fire_sur_sig)
+        fixe _ = installer_signal(SIGTERM, fire_sur_sig)
+        selon activer_mode_brut(0) {
+            Présent(et_t) -> { etat_term = et_t }
+            _ -> {}
+        }
+    }
+
+    var strips: Liste[Chaîne] = Liste.nouvelle()
+    var logo_w: n64 = 0
+    si non logo.texte.est_vide() {
+        pour raw dans lignes(logo.texte) {
+            fixe lr = logo_ligne(raw.cloner(), logo.palette, ❌)
+            si lr.visibles > logo_w { logo_w = lr.visibles }
+            strips.pousser(lr.texte.cloner())
+        }
+    }
+    fixe logo_h = strips.longueur()
+    fixe cols: n64 = si logo_w > 0 { logo_w + 4 } sinon { 40 }
+    fixe rows_base: n64 = si logo_h > 0 { logo_h + 4 } sinon { 18 }
+    fixe rows: n64 = si info_lignes.longueur() > rows_base { info_lignes.longueur() } sinon { rows_base }
+    fixe w = cols
+    fixe h = rows * 2
+
+    var grille: Liste[n8] = Liste.nouvelle()
+    var edge_mask: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..(w * h) {
+        grille.pousser(0)
+        edge_mask.pousser(0)
+    }
+
+    ((( Marquer les bords du logo comme foyers de flamme )))
+    fixe off_y: n64 = si rows > logo_h { rows - logo_h - 1 } sinon { 0 }
+    fixe off_x: n64 = 2
+    pour ry dans 0..logo_h {
+        fixe row = strips[ry].cloner()
+        var cx: n64 = 0
+        var i: n64 = 0
+        tant i < row.longueur() {
+            fixe b = row.octet(i)
+            fixe clen: n64 = si b >= 240 { 4 } sinon si b >= 224 { 3 } sinon si b >= 192 { 2 } sinon { 1 }
+            si b != 32 et b != 9 et b != 13 {
+                fixe py = (off_y + ry) * 2
+                fixe px = off_x + cx
+                si px < w et py + 1 < h {
+                    edge_mask[py * w + px] = 1
+                    edge_mask[(py + 1) * w + px] = 1
+                }
+            }
+            cx += 1
+            i += clen
+        }
+    }
+    pour x dans 0..w { grille[(h - 1) * w + x] = 36 }
+
+    var rng: n64 = 0xCAFEBABE12345678
+    var init_seq: Liste[n8] = Liste.nouvelle()
+    fire_pousser_str(mut init_seq, "\x1b[?25l\x1b[2J")
+    fixe _ = écrire_stdout(init_seq)
+
+    var frame: n64 = 0
+    tant non FIRE_STOP {
+        ((( Allumer aléatoirement les braises sur les bords du logo )))
+        pour i dans 0..(w * h) {
+            si edge_mask[i] != 0 {
+                fixe r = fire_xorshift(mut rng)
+                si (r & 3) == 0 {
+                    grille[i] = (28 + (r >> 3) % 9) comme n8
+                }
+            }
+        }
+        pour y dans 1..h {
+            pour x dans 0..w {
+                fixe val = grille[y * w + x]
+                si val == 0 {
+                    grille[(y - 1) * w + x] = 0
+                } sinon {
+                    fixe r = fire_xorshift(mut rng)
+                    fixe decay = (r & 3) comme n8
+                    fixe drift = ((r >> 2) % 3) comme e64 - 1
+                    var dst_x: e64 = (x comme e64) + drift
+                    si dst_x < 0 { dst_x = 0 }
+                    si dst_x >= (w comme e64) { dst_x = (w comme e64) - 1 }
+                    grille[(y - 1) * w + (dst_x comme n64)] = si val > decay { val - decay } sinon { 0 }
+                }
+            }
+        }
+
+        var out: Liste[n8] = Liste.nouvelle()
+        fire_pousser_str(mut out, "\x1b[H")
+        var r_idx: n64 = 0
+        tant r_idx < rows {
+            fixe ry = r_idx * 2
+            pour x dans 0..w {
+                fixe c_top = grille[ry * w + x]
+                fixe c_bot = si ry + 1 < h { grille[(ry + 1) * w + x] } sinon { 0 }
+                fire_pousser_rgb(mut out, c_top, ❌)
+                fire_pousser_rgb(mut out, c_bot, ✅)
+                fire_pousser_str(mut out, "m")
+                out.pousser(226); out.pousser(150); out.pousser(128)
+            }
+            fire_pousser_str(mut out, "\x1b[0m  ")
+            si r_idx < info_lignes.longueur() {
+                fire_pousser_str(mut out, info_lignes[r_idx].cloner())
+            }
+            out.pousser(10)
+            r_idx += 1
+        }
+        fixe _ = écrire_stdout(out)
+
+        frame += 1
+        si max_frames > 0 et frame >= max_frames { rompre }
+        si interactif {
+            selon lire_touche(0) {
+                Présent(k) -> { si k == 113 ou k == 81 ou k == 27 ou k == 3 { rompre } }
+                _ -> {}
+            }
+        }
+        dormir_ms(33)
+    }
+
+    var fin_seq: Liste[n8] = Liste.nouvelle()
+    fire_pousser_str(mut fin_seq, "\x1b[0m\x1b[?25h")
+    fixe _ = écrire_stdout(fin_seq)
+    si interactif et etat_term.valide { fixe _ = restaurer_terminal(0, etat_term) }
+    0
+}

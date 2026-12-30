@@ -1,0 +1,356 @@
+((( Chargeur Wavefront .obj + .mtl et rastériseur 3D ombré en demi-blocs truecolor. )))
+
+importer "logo.clr"
+importer "std/maths.clr"
+importer "std/fichier.clr"
+importer "std/chemin.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+copie forme ObjVec3 {
+    x: f64
+    y: f64
+    z: f64
+}
+
+copie forme ObjRgb {
+    r: n8
+    g: n8
+    b: n8
+}
+
+copie forme ObjTri {
+    a: n64
+    b: n64
+    c: n64
+    col: ObjRgb
+}
+
+forme ObjModele {
+    sommets: Liste[ObjVec3]
+    triangles: Liste[ObjTri]
+}
+
+@sans_évasion
+fonc obj_parser_f64(s: Chaîne) : ~f64 {
+    fixe t = rogner(s)
+    si t.est_vide() { rendre Aucun }
+    var i: n64 = 0
+    var neg = ❌
+    si t.octet(0) == 45 { neg = ✅; i = 1 }
+    sinon si t.octet(0) == 43 { i = 1 }
+    si i >= t.longueur() { rendre Aucun }
+    var val: f64 = 0.0
+    var vu = ❌
+    tant i < t.longueur() {
+        fixe c = t.octet(i)
+        si c >= 48 et c <= 57 { val = val * 10.0 + (((c comme n64) - 48) comme f64); vu = ✅; i += 1 }
+        sinon { rompre }
+    }
+    si i < t.longueur() et t.octet(i) == 46 {
+        i += 1
+        var div: f64 = 10.0
+        tant i < t.longueur() {
+            fixe c = t.octet(i)
+            si c >= 48 et c <= 57 { val = val + (((c comme n64) - 48) comme f64) / div; div = div * 10.0; vu = ✅; i += 1 }
+            sinon { rompre }
+        }
+    }
+    si non vu { rendre Aucun }
+    si neg { val = 0.0 - val }
+    Présent(val)
+}
+
+@sans_évasion
+fonc obj_split_ws(ligne: Chaîne) : Liste[Chaîne] {
+    var parts: Liste[Chaîne] = Liste.nouvelle()
+    fixe n = ligne.longueur()
+    var i: n64 = 0
+    tant i < n {
+        tant i < n et (ligne.octet(i) == 32 ou ligne.octet(i) == 9) { i += 1 }
+        fixe deb = i
+        tant i < n et ligne.octet(i) != 32 et ligne.octet(i) != 9 { i += 1 }
+        si i > deb { parts.pousser(ligne.tranche(deb, i)) }
+    }
+    parts
+}
+
+@sans_évasion
+fonc obj_charger_mtl(chemin: Chaîne, mut noms: Liste[Chaîne], mut cols: Liste[ObjRgb]) {
+    fixe txt = lire_fichier(chemin) attraper _ { rendre }
+    var cur_nom = ""
+    pour l dans lignes(txt) {
+        fixe t = rogner(l.cloner())
+        si t.est_vide() ou commence_par(t, "#") { continuer }
+        fixe parts = obj_split_ws(t)
+        si parts.longueur() >= 2 et parts[0].cloner() == "newmtl" {
+            cur_nom = parts[1].cloner()
+        } sinon si parts.longueur() >= 4 et parts[0].cloner() == "Kd" et non cur_nom.est_vide() {
+            fixe r_o = obj_parser_f64(parts[1].cloner())
+            fixe g_o = obj_parser_f64(parts[2].cloner())
+            fixe b_o = obj_parser_f64(parts[3].cloner())
+            selon r_o {
+                Présent(rf) -> selon g_o {
+                    Présent(gf) -> selon b_o {
+                        Présent(bf) -> {
+                            fixe r = borner_e64((rf * 255.0) comme e64, 0, 255) comme n8
+                            fixe g = borner_e64((gf * 255.0) comme e64, 0, 255) comme n8
+                            fixe b = borner_e64((bf * 255.0) comme e64, 0, 255) comme n8
+                            noms.pousser(cur_nom.cloner())
+                            cols.pousser(ObjRgb(r: r, g: g, b: b))
+                        }
+                        _ -> {}
+                    }
+                    _ -> {}
+                }
+                _ -> {}
+            }
+        }
+    }
+}
+
+@sans_évasion
+fonc obj_trouver_couleur(nom: Chaîne, noms: Liste[Chaîne], cols: Liste[ObjRgb]) : ObjRgb {
+    pour i dans 0..noms.longueur() {
+        si noms[i].cloner() == nom { rendre cols[i] }
+    }
+    ObjRgb(r: 120, g: 200, b: 250)
+}
+
+@sans_évasion
+fonc obj_normaliser(mut m: ObjModele) {
+    si m.sommets.est_vide() { rendre }
+    var cx: f64 = 0.0; var cy: f64 = 0.0; var cz: f64 = 0.0
+    fixe n = m.sommets.longueur() comme f64
+    pour p dans m.sommets { cx = cx + p.x; cy = cy + p.y; cz = cz + p.z }
+    cx = cx / n; cy = cy / n; cz = cz / n
+    var max_r: f64 = 0.0001
+    pour i dans 0..m.sommets.longueur() {
+        fixe p = m.sommets[i]
+        fixe nx = p.x - cx; fixe ny = p.y - cy; fixe nz = p.z - cz
+        m.sommets[i] = ObjVec3(x: nx, y: ny, z: nz)
+        fixe r = racine(nx * nx + ny * ny + nz * nz)
+        si r > max_r { max_r = r }
+    }
+    pour i dans 0..m.sommets.longueur() {
+        fixe p = m.sommets[i]
+        m.sommets[i] = ObjVec3(x: p.x / max_r, y: p.y / max_r, z: p.z / max_r)
+    }
+}
+
+@sans_évasion
+fonc obj_charger(chemin: Chaîne) : ~ObjModele {
+    fixe txt = lire_fichier(chemin.cloner()) attraper _ { rendre Aucun }
+    fixe base_dir = dossier_parent(chemin)
+    var sommets: Liste[ObjVec3] = Liste.nouvelle()
+    var tris: Liste[ObjTri] = Liste.nouvelle()
+    var mtl_noms: Liste[Chaîne] = Liste.nouvelle()
+    var mtl_cols: Liste[ObjRgb] = Liste.nouvelle()
+    var cur_col = ObjRgb(r: 120, g: 200, b: 250)
+
+    pour l dans lignes(txt) {
+        fixe t = rogner(l.cloner())
+        si t.est_vide() ou commence_par(t, "#") { continuer }
+        fixe parts = obj_split_ws(t)
+        si parts.est_vide() { continuer }
+        fixe tag = parts[0].cloner()
+        si tag == "mtllib" et parts.longueur() >= 2 {
+            obj_charger_mtl(joindre_chemin(base_dir.cloner(), parts[1].cloner()), mut mtl_noms, mut mtl_cols)
+        } sinon si tag == "usemtl" et parts.longueur() >= 2 {
+            cur_col = obj_trouver_couleur(parts[1].cloner(), mtl_noms, mtl_cols)
+        } sinon si tag == "v" et parts.longueur() >= 4 {
+            fixe ox = obj_parser_f64(parts[1].cloner())
+            fixe oy = obj_parser_f64(parts[2].cloner())
+            fixe oz = obj_parser_f64(parts[3].cloner())
+            selon ox {
+                Présent(vx) -> selon oy {
+                    Présent(vy) -> selon oz {
+                        Présent(vz) -> { sommets.pousser(ObjVec3(x: vx, y: vy, z: vz)) }
+                        _ -> {}
+                    }
+                    _ -> {}
+                }
+                _ -> {}
+            }
+        } sinon si tag == "f" et parts.longueur() >= 4 {
+            var idxs: Liste[n64] = Liste.nouvelle()
+            pour k dans 1..parts.longueur() {
+                fixe tok = découper(parts[k].cloner(), 47)
+                si non tok.est_vide() {
+                    selon entier(tok[0].cloner()) {
+                        Présent(idx) -> {
+                            si idx > 0 et (idx comme n64) <= sommets.longueur() {
+                                idxs.pousser((idx comme n64) - 1)
+                            }
+                        }
+                        _ -> {}
+                    }
+                }
+            }
+            si idxs.longueur() >= 3 {
+                pour k dans 1..(idxs.longueur() - 1) {
+                    tris.pousser(ObjTri(a: idxs[0], b: idxs[k], c: idxs[k + 1], col: cur_col))
+                }
+            }
+        }
+    }
+    si sommets.est_vide() { rendre Aucun }
+    var m = ObjModele(sommets: sommets, triangles: tris)
+    obj_normaliser(mut m)
+    Présent(m)
+}
+
+@sans_évasion
+fonc obj_tourner(v: ObjVec3, ax: f64, ay: f64, az: f64) : ObjVec3 {
+    fixe sy = sinus(ay); fixe cy = cosinus(ay)
+    fixe sx = sinus(ax); fixe cx = cosinus(ax)
+    fixe sz = sinus(az); fixe cz = cosinus(az)
+    fixe x1 = v.x * cy + v.z * sy
+    fixe z1 = (0.0 - v.x) * sy + v.z * cy
+    fixe y2 = v.y * cx - z1 * sx
+    fixe z2 = v.y * sx + z1 * cx
+    ObjVec3(x: x1 * cz - y2 * sz, y: x1 * sz + y2 * cz, z: z2)
+}
+
+@sans_évasion
+fonc obj_lumiere_dir(preset: Chaîne) : ObjVec3 {
+    fixe p = minuscules_ascii(rogner(preset))
+    var lx: f64 = -0.5; var ly: f64 = 0.6; var lz: f64 = 0.7
+    si p == "top" { lx = 0.0; ly = 1.0; lz = 0.5 }
+    sinon si p == "top-right" { lx = 0.5; ly = 0.6; lz = 0.7 }
+    sinon si p == "left" { lx = -1.0; ly = 0.0; lz = 0.5 }
+    sinon si p == "front" { lx = 0.0; ly = 0.0; lz = 1.0 }
+    sinon si p == "right" { lx = 1.0; ly = 0.0; lz = 0.5 }
+    sinon si p == "bottom-left" { lx = -0.5; ly = -0.6; lz = 0.7 }
+    sinon si p == "bottom" { lx = 0.0; ly = -1.0; lz = 0.5 }
+    sinon si p == "bottom-right" { lx = 0.5; ly = -0.6; lz = 0.7 }
+    fixe len = racine(lx * lx + ly * ly + lz * lz)
+    ObjVec3(x: lx / len, y: ly / len, z: lz / len)
+}
+
+@sans_évasion
+fonc obj_edge(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64) : f64 {
+    (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+}
+
+@sans_évasion
+fonc obj_rendre_buffer(
+    m: ObjModele,
+    w: n64,
+    h_px: n64,
+    ax: f64,
+    ay: f64,
+    az: f64,
+    lumiere: ObjVec3,
+    couleurs: bool
+) : Chaîne {
+    fixe total = w * h_px
+    var zbuf: Liste[f64] = Liste.nouvelle()
+    var rbuf: Liste[n8] = Liste.nouvelle()
+    var gbuf: Liste[n8] = Liste.nouvelle()
+    var bbuf: Liste[n8] = Liste.nouvelle()
+    var occ: Liste[n8] = Liste.nouvelle()
+    pour _ dans 0..total {
+        zbuf.pousser(-999.0); rbuf.pousser(0); gbuf.pousser(0); bbuf.pousser(0); occ.pousser(0)
+    }
+
+    var rot: Liste[ObjVec3] = Liste.nouvelle()
+    pour v dans m.sommets { rot.pousser(obj_tourner(v, ax, ay, az)) }
+
+    fixe demi_w = (w comme f64) * 0.5
+    fixe demi_h = (h_px comme f64) * 0.5
+    fixe sc = min_f64(w comme f64, h_px comme f64) * 0.85
+
+    pour tr dans m.triangles {
+        fixe v0 = rot[tr.a]; fixe v1 = rot[tr.b]; fixe v2 = rot[tr.c]
+        fixe ux = v1.x - v0.x; fixe uy = v1.y - v0.y; fixe uz = v1.z - v0.z
+        fixe vx = v2.x - v0.x; fixe vy = v2.y - v0.y; fixe vz = v2.z - v0.z
+        var nx = uy * vz - uz * vy
+        var ny = uz * vx - ux * vz
+        var nz = ux * vy - uy * vx
+        fixe nlen = racine(nx * nx + ny * ny + nz * nz)
+        si nlen < 0.00001 { continuer }
+        nx = nx / nlen; ny = ny / nlen; nz = nz / nlen
+        si nz < 0.0 { nx = 0.0 - nx; ny = 0.0 - ny; nz = 0.0 - nz }
+        fixe dot = nx * lumiere.x + ny * lumiere.y + nz * lumiere.z
+        fixe lum = borner_f64(0.22 + max_f64(0.0, dot) * 0.78, 0.2, 1.0)
+        fixe cr = borner_e64(((tr.col.r comme f64) * lum) comme e64, 0, 255) comme n8
+        fixe cg = borner_e64(((tr.col.g comme f64) * lum) comme e64, 0, 255) comme n8
+        fixe cb = borner_e64(((tr.col.b comme f64) * lum) comme e64, 0, 255) comme n8
+
+        fixe inv0 = 1.0 / max_f64(0.4, 2.8 - v0.z)
+        fixe inv1 = 1.0 / max_f64(0.4, 2.8 - v1.z)
+        fixe inv2 = 1.0 / max_f64(0.4, 2.8 - v2.z)
+        fixe x0 = demi_w + v0.x * sc * inv0; fixe y0 = demi_h - v0.y * sc * inv0
+        fixe x1 = demi_w + v1.x * sc * inv1; fixe y1 = demi_h - v1.y * sc * inv1
+        fixe x2 = demi_w + v2.x * sc * inv2; fixe y2 = demi_h - v2.y * sc * inv2
+        fixe area = obj_edge(x0, y0, x1, y1, x2, y2)
+        si abs_f64(area) < 0.001 { continuer }
+
+        fixe minx = borner_e64(min_f64(x0, min_f64(x1, x2)) comme e64, 0, (w - 1) comme e64) comme n64
+        fixe maxx = borner_e64((max_f64(x0, max_f64(x1, x2)) + 1.0) comme e64, 0, (w - 1) comme e64) comme n64
+        fixe miny = borner_e64(min_f64(y0, min_f64(y1, y2)) comme e64, 0, (h_px - 1) comme e64) comme n64
+        fixe maxy = borner_e64((max_f64(y0, max_f64(y1, y2)) + 1.0) comme e64, 0, (h_px - 1) comme e64) comme n64
+
+        pour py dans miny..(maxy + 1) {
+            pour px dans minx..(maxx + 1) {
+                fixe fx = (px comme f64) + 0.5
+                fixe fy = (py comme f64) + 0.5
+                fixe w0 = obj_edge(x1, y1, x2, y2, fx, fy) / area
+                fixe w1 = obj_edge(x2, y2, x0, y0, fx, fy) / area
+                fixe w2 = obj_edge(x0, y0, x1, y1, fx, fy) / area
+                si w0 >= 0.0 et w1 >= 0.0 et w2 >= 0.0 {
+                    fixe z = w0 * v0.z + w1 * v1.z + w2 * v2.z
+                    fixe idx = py * w + px
+                    si z > zbuf[idx] {
+                        zbuf[idx] = z
+                        rbuf[idx] = cr; gbuf[idx] = cg; bbuf[idx] = cb
+                        occ[idx] = 1
+                    }
+                }
+            }
+        }
+    }
+
+    var out = Chaîne.nouvelle()
+    var ry: n64 = 0
+    tant ry < h_px {
+        si ry > 0 { out.pousser_octet(10) }
+        pour x dans 0..w {
+            fixe it = ry * w + x
+            fixe ib = (ry + 1) * w + x
+            fixe ht = occ[it] != 0
+            fixe hb = si ry + 1 < h_px { occ[ib] != 0 } sinon { ❌ }
+            si non ht et non hb {
+                out.pousser_octet(32)
+            } sinon si couleurs {
+                si ht et hb {
+                    out.pousser("\x1b[38;2;"); out.pousser(décimal(rbuf[it] comme n64)); out.pousser(";"); out.pousser(décimal(gbuf[it] comme n64)); out.pousser(";"); out.pousser(décimal(bbuf[it] comme n64))
+                    out.pousser(";48;2;"); out.pousser(décimal(rbuf[ib] comme n64)); out.pousser(";"); out.pousser(décimal(gbuf[ib] comme n64)); out.pousser(";"); out.pousser(décimal(bbuf[ib] comme n64)); out.pousser("m")
+                    out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(128)
+                } sinon si ht {
+                    out.pousser("\x1b[38;2;"); out.pousser(décimal(rbuf[it] comme n64)); out.pousser(";"); out.pousser(décimal(gbuf[it] comme n64)); out.pousser(";"); out.pousser(décimal(bbuf[it] comme n64)); out.pousser("m")
+                    out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(128)
+                } sinon {
+                    out.pousser("\x1b[38;2;"); out.pousser(décimal(rbuf[ib] comme n64)); out.pousser(";"); out.pousser(décimal(gbuf[ib] comme n64)); out.pousser(";"); out.pousser(décimal(bbuf[ib] comme n64)); out.pousser("m")
+                    out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(132)
+                }
+            } sinon {
+                si ht et hb { out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(136) }
+                sinon si ht { out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(128) }
+                sinon { out.pousser_octet(226); out.pousser_octet(150); out.pousser_octet(132) }
+            }
+        }
+        si couleurs { out.pousser("\x1b[0m") }
+        ry += 2
+    }
+    out
+}
+
+fonc obj_rendre_statique(chemin: Chaîne, w: n64, rows: n64, lumiere_nom: Chaîne, couleurs: bool) : ~LogoResolu {
+    fixe m = selon obj_charger(chemin) { Présent(x) -> x.cloner(), _ -> { rendre Aucun } }
+    fixe lum = obj_lumiere_dir(lumiere_nom)
+    fixe art = obj_rendre_buffer(m, w, rows * 2, 0.35, 0.55, 0.0, lum, couleurs)
+    fixe pal: [Chaîne; 9] = ["39", "39", "39", "39", "39", "39", "39", "39", "39"]
+    Présent(LogoResolu(texte: art, palette: pal))
+}

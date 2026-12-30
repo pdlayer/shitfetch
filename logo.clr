@@ -1,0 +1,157 @@
+((( Résolution des logos système, langages, personnalisés et palettes. )))
+
+importer "types.clr"
+importer "ascii.clr"
+importer "mini_ascii.clr"
+importer "lang_ascii.clr"
+importer "palettes.clr"
+importer "std/texte.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+
+forme LogoResolu {
+    texte: Chaîne
+    palette: [Chaîne; 9]
+}
+
+@sans_évasion
+fonc normaliser_nom_logo(nom: Chaîne) : Chaîne {
+    fixe base = minuscules_ascii(rogner(nom))
+    var out = Chaîne.nouvelle()
+    pour i dans 0..base.longueur() {
+        fixe c = base.octet(i)
+        si c == 45 ou c == 32 {
+            out.pousser_octet(95)
+        } sinon {
+            out.pousser_octet(c)
+        }
+    }
+    out
+}
+
+@sans_évasion
+fonc logo_lire_fichier_perso(dossier: Chaîne, nom: Chaîne) : ~Chaîne {
+    si nom.est_vide() ou dossier.est_vide() { rendre Aucun }
+    si contient(nom, "/") ou contient(nom, "\\") ou contient(nom, "..") { rendre Aucun }
+    fixe p = joindre_chemin(dossier, nom)
+    si non existe(p) { rendre Aucun }
+    fixe txt = lire_fichier(p) attraper _ { rendre Aucun }
+    si txt.est_vide() { rendre Aucun }
+    Présent(txt)
+}
+
+@sans_évasion
+fonc logo_appliquer_override(pal: [Chaîne; 9], spec: Chaîne) : [Chaîne; 9] {
+    si rogner(spec).est_vide() { rendre pal.cloner() }
+    fixe c = resoudre_couleur(spec, pal[0])
+    [c.cloner(), c.cloner(), c.cloner(), c.cloner(), c.cloner(), c.cloner(), c.cloner(), c.cloner(), c.cloner()]
+}
+
+@sans_évasion
+fonc logo_trouver_systeme(modele: Chaîne, dossier: Chaîne, nom: Chaîne) : ~Chaîne {
+    si modele == "mini" {
+        selon mini_logo_trouver(nom) {
+            Présent(t) -> { rendre Présent(t.cloner()) }
+            _ -> {}
+        }
+        selon logo_lire_fichier_perso(dossier, nom) {
+            Présent(t) -> { rendre Présent(t.cloner()) }
+            _ -> {}
+        }
+        selon ascii_logo_trouver(nom) {
+            Présent(t) -> { rendre Présent(t.cloner()) }
+            _ -> {}
+        }
+        rendre Aucun
+    }
+    selon ascii_logo_trouver(nom) {
+        Présent(t) -> { rendre Présent(t.cloner()) }
+        _ -> {}
+    }
+    selon mini_logo_trouver(nom) {
+        Présent(t) -> { rendre Présent(t.cloner()) }
+        _ -> {}
+    }
+    logo_lire_fichier_perso(dossier, nom)
+}
+
+fonc resoudre_logo(cfg: ConfigFetch, os_id: Chaîne, est_lang: bool) : LogoResolu {
+    fixe pal_def = palette_pour_os(os_id)
+    fixe req_brut = normaliser_nom_logo(cfg.logo)
+    si non cfg.afficher_logo ou req_brut == "none" ou req_brut == "aucun" {
+        rendre LogoResolu(texte: "", palette: pal_def)
+    }
+    selon cfg.logo_perso.cloner() {
+        Présent(perso) -> {
+            si non perso.est_vide() {
+                fixe pal_p = logo_appliquer_override(pal_def, cfg.couleur_logo)
+                rendre LogoResolu(texte: perso.cloner(), palette: pal_p)
+            }
+        }
+        _ -> {}
+    }
+
+    fixe cible = si req_brut.est_vide() ou req_brut == "auto" {
+        normaliser_nom_logo(os_id)
+    } sinon {
+        req_brut.cloner()
+    }
+
+    si est_lang {
+        selon lang_logo_trouver(cible) {
+            Présent(t) -> {
+                fixe lp = selon lang_palette_trouver(cible) {
+                    Présent(p) -> p.cloner()
+                    _ -> palette_pour_os(cible)
+                }
+                rendre LogoResolu(texte: t.cloner(), palette: logo_appliquer_override(lp, cfg.couleur_logo))
+            }
+            _ -> {}
+        }
+        selon logo_lire_fichier_perso(cfg.dossier_ascii, cible) {
+            Présent(t) -> {
+                rendre LogoResolu(texte: t.cloner(), palette: logo_appliquer_override(palette_pour_os(cible), cfg.couleur_logo))
+            }
+            _ -> {}
+        }
+        selon logo_trouver_systeme(cfg.modele, cfg.dossier_ascii, cible) {
+            Présent(t) -> {
+                rendre LogoResolu(texte: t.cloner(), palette: logo_appliquer_override(palette_pour_os(cible), cfg.couleur_logo))
+            }
+            _ -> {}
+        }
+        fixe fb_t = selon lang_logo_trouver("clair") {
+            Présent(t) -> t.cloner()
+            _ -> ""
+        }
+        fixe fb_p = selon lang_palette_trouver("clair") {
+            Présent(p) -> p.cloner()
+            _ -> palette_pour_os("clair")
+        }
+        rendre LogoResolu(texte: fb_t, palette: logo_appliquer_override(fb_p, cfg.couleur_logo))
+    }
+
+    selon logo_trouver_systeme(cfg.modele, cfg.dossier_ascii, cible) {
+        Présent(t) -> {
+            rendre LogoResolu(texte: t.cloner(), palette: logo_appliquer_override(palette_pour_os(cible), cfg.couleur_logo))
+        }
+        _ -> {}
+    }
+
+    fixe os_norm = normaliser_nom_logo(os_id)
+    si os_norm != cible {
+        selon logo_trouver_systeme(cfg.modele, cfg.dossier_ascii, os_norm) {
+            Présent(t) -> {
+                rendre LogoResolu(texte: t.cloner(), palette: logo_appliquer_override(palette_pour_os(os_norm), cfg.couleur_logo))
+            }
+            _ -> {}
+        }
+    }
+
+    fixe fallback_nom = si Sys.os() == "linux" { "linux" } sinon { "macos" }
+    fixe fb_txt = selon logo_trouver_systeme(cfg.modele, cfg.dossier_ascii, fallback_nom) {
+        Présent(t) -> t.cloner()
+        _ -> ""
+    }
+    LogoResolu(texte: fb_txt, palette: logo_appliquer_override(palette_pour_os(fallback_nom), cfg.couleur_logo))
+}
