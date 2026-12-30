@@ -1,0 +1,161 @@
+((( Interprétation pure des valeurs NetBSD et DRM : testable sans noyau BSD. )))
+importer "std/texte.clr"
+importer "std/nombres.clr"
+
+@sans_évasion
+fonc nb_hote_valide(s: Chaîne) : bool {
+    fixe t = minuscules_ascii(rogner(s))
+    non t.est_vide() et t != "to be filled by o.e.m." et t != "system product name" et t != "default string" et t != "not specified" et t != "none"
+}
+
+@sans_évasion
+fonc nb_pourcent(utilise: n64, total: n64) : n64 {
+    si total == 0 { rendre 0 }
+    si utilise >= total { rendre 100 }
+    ((( Le calcul en flottant évite le débordement de utilise * 100. )))
+    ((utilise comme f64) * 100.0 / (total comme f64)) comme n64
+}
+
+@sans_évasion
+fonc nb_formater_mem(use: n64, total: n64) : Chaîne {
+    var out = décimal(use / 1048576)
+    out.pousser(" MiB / "); out.pousser(décimal(total / 1048576))
+    out.pousser(" MiB (%{"); out.pousser(décimal(nb_pourcent(use, total))); out.pousser("})")
+    out
+}
+
+@sans_évasion
+fonc nb_gpu_ligne(raw: Chaîne) : Chaîne {
+    var l = rogner(raw)
+    ((( NetBSD dmesg peut préfixer les messages par un horodatage. )))
+    si commence_par(l, "[") {
+        selon trouver(l, "]") {
+            Présent(i) -> { l = rogner(l.tranche(i + 1, l.longueur())) }
+            _ -> {}
+        }
+    }
+    fixe préfixes: [Chaîne; 8] = ["vga", "inteldrm", "radeondrm", "amdgpu", "i915drmkms", "nouveau", "radeon", "genfb"]
+    var valide = ❌
+    pour p dans préfixes {
+        si commence_par(l, p) et l.longueur() > p.longueur() {
+            fixe b = l.octet(p.longueur())
+            si b >= 48 et b <= 57 { valide = ✅; rompre }
+        }
+    }
+    si non valide ou (non contient(l, " at pci") et non contient(l, " at mainbus")) { rendre "" }
+    selon trouver(l, "\"") {
+        Présent(i) -> {
+            fixe reste = l.tranche(i + 1, l.longueur())
+            selon trouver(reste, "\"") {
+                Présent(j) -> { rendre imprimable(rogner(reste.tranche(0, j))) }
+                _ -> {}
+            }
+        }
+        _ -> {}
+    }
+    selon trouver(l, ":") {
+        Présent(i) -> {
+            var desc = rogner(l.tranche(i + 1, l.longueur()))
+            selon trouver(desc, " (rev.") {
+                Présent(j) -> { desc = rogner(desc.tranche(0, j)) }
+                _ -> {}
+            }
+            rendre imprimable(desc)
+        }
+        _ -> {}
+    }
+    ""
+}
+
+@sans_évasion
+fonc nb_pseudo_fs(fs: Chaîne) : bool {
+    fixe modes: [Chaîne; 15] = ["devfs", "fdescfs", "procfs", "linprocfs", "linsysfs", "tmpfs", "kernfs", "ptyfs", "nullfs", "autofs", "mfs", "unionfs", "puffs", "devtmpfs", "proc"]
+    pour m dans modes { si fs == m { rendre ✅ } }
+    ❌
+}
+
+@sans_évasion
+fonc nb_plist_nombre(xml: Chaîne, clé: Chaîne) : ~n64 {
+    fixe i = selon trouver(xml, clé) { Présent(v) -> v, _ -> { rendre Aucun } }
+    fixe après = rogner(xml.tranche(i + clé.longueur(), xml.longueur()))
+    si non commence_par(après, "<integer>") { rendre Aucun }
+    selon trouver(après, "</integer>") {
+        Présent(j) -> {
+            fixe texte = rogner(après.tranche(9, j))
+            si commence_par(texte, "0x") { rendre hexadécimal(texte.tranche(2, texte.longueur())) }
+            rendre naturel(texte)
+        }
+        _ -> {}
+    }
+    Aucun
+}
+
+@sans_évasion
+fonc nb_batterie_xml(xml: Chaîne) : Chaîne {
+    selon trouver(xml, "<key>acpibat") {
+        Présent(i) -> {
+            fixe reste = xml.tranche(i, xml.longueur())
+            fixe a = selon trouver(reste, "<array>") { Présent(v) -> v, _ -> { rendre "" } }
+            fixe b = selon trouver(reste, "</array>") { Présent(v) -> v, _ -> { rendre "" } }
+            si b <= a { rendre "" }
+            var section = reste.tranche(a + 7, b)
+            var charge: ~n64 = Aucun
+            var statut = ""
+            tant non section.est_vide() {
+                fixe d = selon trouver(section, "<dict>") { Présent(v) -> v, _ -> { rompre } }
+                fixe f = selon trouver(section, "</dict>") { Présent(v) -> v, _ -> { rompre } }
+                si f <= d { rompre }
+                fixe dic = section.tranche(d, f)
+                section = section.tranche(f + 7, section.longueur())
+                si contient(dic, "<string>invalid</string>") { continuer }
+                si contient(dic, "<string>present</string>") {
+                    selon nb_plist_nombre(dic, "<key>cur-value</key>") {
+                        Présent(v) -> { si v == 0 { rendre "" } }
+                        _ -> {}
+                    }
+                }
+                si contient(dic, "<string>charge</string>") {
+                    selon nb_plist_nombre(dic, "<key>cur-value</key>") {
+                        Présent(cur) -> {
+                            selon nb_plist_nombre(dic, "<key>max-value</key>") {
+                                Présent(max) -> { si max > 0 { charge = Présent(nb_pourcent(cur, max)) } }
+                                _ -> {}
+                            }
+                        }
+                        _ -> {}
+                    }
+                } sinon si contient(dic, "<string>charging</string>") {
+                    selon nb_plist_nombre(dic, "<key>cur-value</key>") {
+                        Présent(v) -> { si v == 1 { statut = "Charging" } }
+                        _ -> {}
+                    }
+                }
+            }
+            selon charge {
+                Présent(pct) -> {
+                    var out = "%{"
+                    out.pousser(décimal(pct)); out.pousser("}")
+                    si non statut.est_vide() { out.pousser(" ("); out.pousser(statut); out.pousser(")") }
+                    rendre out
+                }
+                _ -> {}
+            }
+        }
+        _ -> {}
+    }
+    ""
+}
+
+@sans_évasion
+fonc nb_mode_display(p: Adresse, genre: n32) : Chaîne {
+    fixe w = non_sûr { (p comme Ptr[n16]).lire_à(2) }
+    fixe h = non_sûr { (p comme Ptr[n16]).lire_à(7) }
+    fixe hz = non_sûr { (p comme Ptr[n32]).lire_à(6) }
+    si w == 0 ou h == 0 { rendre "" }
+    var out = décimal(w comme n64)
+    out.pousser("x"); out.pousser(décimal(h comme n64))
+    si hz > 0 { out.pousser("@"); out.pousser(décimal(hz comme n64)); out.pousser("Hz") }
+    si genre == 7 ou genre == 14 ou genre == 16 { out.pousser(" [Internal]") }
+    sinon si genre != 0 { out.pousser(" [External]") }
+    out
+}

@@ -1,0 +1,27 @@
+importer "parse.clr"
+
+fonc principal() : e64 {
+    si nb_gpu_ligne("[    1.000000] i915drmkms0 at pci0 dev 2 function 0: Intel HD Graphics 520 (rev. 0x07)") != "Intel HD Graphics 520" { rendre 1 }
+    si nb_gpu_ligne("vga0 at pci0 dev 2 function 0 \"QEMU Standard VGA\"") != "QEMU Standard VGA" { rendre 2 }
+    si nb_gpu_ligne("cpu0: AMD Ryzen 5600G") != "" { rendre 3 }
+    si nb_gpu_ligne("radeonish0 at pci0 : ignored") != "" { rendre 4 }
+    si non nb_pseudo_fs("tmpfs") ou nb_pseudo_fs("ffs") { rendre 5 }
+    si nb_hote_valide("To Be Filled By O.E.M.") ou non nb_hote_valide("ThinkStation") { rendre 6 }
+    si nb_formater_mem(1048576, 4194304) != "1 MiB / 4 MiB (%{25})" { rendre 7 }
+    si nb_formater_mem(0, 0) != "0 MiB / 0 MiB (%{0})" { rendre 8 }
+    si nb_pourcent(0xffffffffffffffff, 0xffffffffffffffff) != 100 { rendre 9 }
+    fixe xml = "<key>acpibat0</key><array><dict><key>description</key><string>charge</string><key>cur-value</key><integer>0x2a</integer><key>max-value</key><integer>0x3c</integer></dict><dict><key>description</key><string>charging</string><key>cur-value</key><integer>0x1</integer></dict></array>"
+    si nb_batterie_xml(xml) != "%{70} (Charging)" { rendre 10 }
+    fixe incomplet = "<key>acpibat0</key><array><dict><string>charge</string><key>cur-value</key><integer>5</integer></dict><dict><key>max-value</key><integer>10</integer></dict></array>"
+    si nb_batterie_xml(incomplet) != "" { rendre 11 }
+    si nb_batterie_xml("") != "" { rendre 12 }
+    var mode: [n32; 17] = [0; 17]
+    mode[1] = 1920
+    mode[3] = 1080 << 16
+    mode[6] = 60
+    si nb_mode_display(mode.comme_ptr().comme_adresse(), 14) != "1920x1080@60Hz [Internal]" { rendre 13 }
+    fixe invalide = "<key>acpibat0</key><array><dict><string>charge</string><string>invalid</string><key>cur-value</key><integer>1</integer><key>max-value</key><integer>2</integer></dict></array>"
+    si nb_batterie_xml(invalide) != "" { rendre 14 }
+    afficher("NetBSD : parsers OK")
+    0
+}

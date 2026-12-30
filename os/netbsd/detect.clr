@@ -1,0 +1,401 @@
+((( NetBSD amd64 : la collecte reprend les sources natives de detect_bsd.zig,
+    detect_pkgs.zig, detect_battery.zig et detect_display.zig (1754368).
+    ABI vérifiée dans les en-têtes NetBSD netbsd-10 :
+    sys/sys/{statvfs,fstypes,ansi,envsys,ioccom}.h,
+    sys/uvm/{uvm_extern,uvm_param}.h et
+    sys/external/bsd/drm2/dist/include/uapi/drm/{drm,drm_mode}.h.
+    Pas de commande externe ; une source indisponible ne donne pas de faux 0. )))
+
+importer "../../ansi.clr"
+importer "parse.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/environnement.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/materiel.clr"
+
+const DET_CLOCK_MONO: e32 = 3
+const DET_AF_INET_OFF: n64 = 1
+
+externe "C" {
+    fonc nb_sysctlbyname(nom: Ptr[n8], sortie: Adresse, taille: PtrMut[n64], entree: Ptr[n8], len: n64) : e32 comme "sysctlbyname"
+    fonc nb_sysctl(mib: Ptr[e32], len: n32, sortie: Adresse, taille: PtrMut[n64], entree: Ptr[n8], nlen: n64) : e32 comme "sysctl"
+    fonc nb_getmntinfo(sortie: PtrMut[Adresse], flags: e32) : e32 comme "__getmntinfo90"
+    fonc nb_open(path: Ptr[n8], flags: e32) : e32 comme "open"
+    fonc nb_close(fd: e32) : e32 comme "close"
+    fonc nb_ioctl(fd: e32, requête: n64, arg: Adresse) : e32 comme "ioctl"
+    fonc nb_munmap(ptr: Adresse, len: n64) : e32 comme "munmap"
+    fonc nb_errno() : Ptr[e32] comme "__errno"
+}
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+@sans_évasion
+fonc nb_texte_borne(p: Adresse, taille: n64) : Chaîne {
+    var out = Chaîne.nouvelle()
+    non_sûr {
+        fixe ptr = p comme Ptr[n8]
+        pour i dans 0..taille {
+            fixe b = ptr.lire_à(i)
+            si b == 0 { rompre }
+            out.pousser_octet(b)
+        }
+    }
+    out
+}
+
+fonc nb_chaine_sysctl(cle: Chaîne) : Chaîne {
+    fixe nom = cle.vers_cstr()
+    var buf: [n8; 1024] = [0; 1024]
+    var taille: n64 = 1023
+    fixe ptr = buf.comme_ptr_mut().comme_adresse()
+    fixe rc = non_sûr { nb_sysctlbyname(nom.comme_ptr(), ptr, PtrMut.depuis(mut taille), Ptr.nul(), 0) }
+    si rc != 0 ou taille > 1023 { rendre "" }
+    imprimable(rogner(nb_texte_borne(ptr, taille)))
+}
+
+fonc nb_nombre_sysctl(cle: Chaîne) : n64 {
+    fixe nom = cle.vers_cstr()
+    var n: n64 = 0
+    var taille: n64 = 8
+    fixe rc = non_sûr { nb_sysctlbyname(nom.comme_ptr(), PtrMut.depuis(mut n).comme_adresse(), PtrMut.depuis(mut taille), Ptr.nul(), 0) }
+    si rc != 0 { rendre 0 }
+    si taille == 4 { rendre n & 0xffffffff }
+    si taille == 8 { rendre n }
+    0
+}
+
+fonc nb_os_release_champ(cle: Chaîne) : Chaîne {
+    fixe txt = lire_fichier("/etc/os-release") attraper _ { rendre "" }
+    var pref = cle.cloner()
+    pref.pousser("=")
+    pour l dans lignes(txt) {
+        si non commence_par(l, pref) { continuer }
+        fixe v = rogner(l.tranche(pref.longueur(), l.longueur()))
+        si v.longueur() >= 2 et ((v.octet(0) == 34 et v.octet(v.longueur() - 1) == 34) ou (v.octet(0) == 39 et v.octet(v.longueur() - 1) == 39)) {
+            rendre imprimable(v.tranche(1, v.longueur() - 1))
+        }
+        rendre imprimable(v)
+    }
+    ""
+}
+
+fonc plat_os_id() : Chaîne {
+    fixe id = nb_os_release_champ("ID")
+    si non id.est_vide() { rendre minuscules_ascii(id) }
+    "netbsd"
+}
+
+fonc plat_os_joli() : Chaîne {
+    fixe joli = nb_os_release_champ("PRETTY_NAME")
+    si non joli.est_vide() { rendre joli }
+    var nom = nb_os_release_champ("NAME")
+    var ver = nb_os_release_champ("VERSION_ID")
+    si nom.est_vide() {
+        nom = "NetBSD"
+        ver = nb_chaine_sysctl("kern.osrelease")
+    }
+    si non ver.est_vide() { nom.pousser(" "); nom.pousser(ver) }
+    nom
+}
+
+fonc plat_hote() : Chaîne {
+    var vendeur = nb_chaine_sysctl("machdep.dmi.system-vendor")
+    var produit = nb_chaine_sysctl("machdep.dmi.system-product")
+    si non nb_hote_valide(vendeur) { vendeur = nb_chaine_sysctl("machdep.dmi.board-vendor") }
+    si non nb_hote_valide(produit) { produit = nb_chaine_sysctl("machdep.dmi.board-product") }
+    si nb_hote_valide(produit) {
+        si non nb_hote_valide(vendeur) ou commence_par(minuscules_ascii(produit), minuscules_ascii(vendeur)) { rendre produit }
+        vendeur.pousser(" "); vendeur.pousser(produit); rendre vendeur
+    }
+    si nb_hote_valide(vendeur) { rendre vendeur }
+    fixe h = nb_chaine_sysctl("kern.hostname")
+    si non h.est_vide() { rendre h }
+    imprimable(systeme().hote)
+}
+
+@sans_évasion
+fonc plat_init() : Chaîne {
+    si existe("/etc/rc") { rendre "rc" }
+    si existe("/sbin/init") { rendre "init" }
+    ""
+}
+
+@sans_évasion
+fonc plat_dewm() : Chaîne {
+    fixe cur = environnement("XDG_CURRENT_DESKTOP", "")
+    si non cur.est_vide() { rendre imprimable(cur) }
+    imprimable(environnement("DESKTOP_SESSION", ""))
+}
+
+forme NbMem {
+    page: n64
+    total: n64
+    utilise: n64
+    swtotal: n64
+    swutilise: n64
+}
+
+((( CTL_VM=2 VM_UVMEXP2=5 ; uvmexp_sysctl est en i64.
+    pagesize[0], npages[3], active[5], wired[8], swpages[17], swpginuse[18]. )))
+fonc nb_memoire() : ~NbMem {
+    var mib: [e32; 2] = [2, 5]
+    var buf: [e64; 128] = [0; 128]
+    var taille: n64 = 1024
+    fixe rc = non_sûr { nb_sysctl(mib.comme_ptr(), 2, buf.comme_ptr_mut().comme_adresse(), PtrMut.depuis(mut taille), Ptr.nul(), 0) }
+    si rc != 0 ou taille < 152 ou taille > 1024 { rendre Aucun }
+    si buf[0] <= 0 ou buf[3] <= 0 ou buf[5] < 0 ou buf[8] < 0 ou buf[17] < 0 ou buf[18] < 0 { rendre Aucun }
+    fixe page = buf[0] comme n64
+    fixe total = buf[3] comme n64
+    fixe actif = buf[5] comme n64
+    fixe cablé = buf[8] comme n64
+    fixe swap = buf[17] comme n64
+    fixe swuse = buf[18] comme n64
+    fixe used = si actif >= total { total } sinon si cablé >= total - actif { total } sinon { actif + cablé }
+    si total > 0xffffffffffffffff / page ou swap > 0xffffffffffffffff / page { rendre Aucun }
+    Présent(NbMem(page: page, total: total * page, utilise: used * page,
+        swtotal: swap * page, swutilise: (si swuse > swap { swap } sinon { swuse }) * page))
+}
+
+fonc plat_memoire() : Chaîne {
+    selon nb_memoire() {
+        Présent(m) -> { rendre nb_formater_mem(m.utilise, m.total) }
+        _ -> {}
+    }
+    "unknown"
+}
+
+fonc plat_swap() : Chaîne {
+    selon nb_memoire() {
+        Présent(m) -> { rendre nb_formater_mem(m.swutilise, m.swtotal) }
+        _ -> {}
+    }
+    "unknown"
+}
+
+fonc nb_compter_pkgsrc(chemin: Chaîne) : ~n64 {
+    fixe entrées = lister_dossier(chemin) attraper _ { rendre Aucun }
+    var n: n64 = 0
+    pour ent dans entrées {
+        si commence_par(ent, ".") { continuer }
+        si existe(joindre_chemin(joindre_chemin(chemin, ent), "+CONTENTS")) { n += 1 }
+    }
+    Présent(n)
+}
+
+fonc plat_paquets() : Chaîne {
+    var n: n64 = 0
+    var connu: bool = ❌
+    fixe chemins: [Chaîne; 2] = ["/usr/pkg/pkgdb", "/var/db/pkg"]
+    pour p dans chemins {
+        selon nb_compter_pkgsrc(p) {
+            Présent(v) -> { connu = ✅; n = v; si n > 0 { rompre } }
+            _ -> {}
+        }
+    }
+    si non connu { rendre "" }
+    var out = décimal(n)
+    out.pousser(" (pkgsrc)")
+    out
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe txt = lire_fichier("/var/run/dmesg.boot") attraper _ { rendre out }
+    pour l dans lignes(txt) {
+        fixe nom = nb_gpu_ligne(l)
+        si nom.est_vide() { continuer }
+        var dup = ❌
+        pour vu dans out { si vu == nom { dup = ✅; rompre } }
+        si non dup { out.pousser(nom) }
+        si out.longueur() >= 16 { rompre }
+    }
+    out
+}
+
+fonc plat_gpu() : Chaîne {
+    fixe gs = plat_gpus()
+    si gs.est_vide() { rendre "" }
+    gs[0].cloner()
+}
+
+((( statvfs90 : ABI LP64, 3296 octets (voir detect_bsd.zig).
+    Lire les champs numériques en mots alignés et borner chaque champ texte. )))
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    var tampon = Adresse.nulle()
+    fixe count = non_sûr { nb_getmntinfo(PtrMut.depuis(mut tampon), 2) }
+    si count <= 0 ou tampon.est_nulle() { rendre out }
+    var vus: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..(count comme n64) {
+        fixe p = tampon.décaler_octets(i * 3296)
+        fixe fs = nb_texte_borne(p.décaler_octets(192), 32)
+        fixe montage = nb_texte_borne(p.décaler_octets(224), 1024)
+        si fs.est_vide() ou montage.est_vide() ou non commence_par(montage, "/") ou nb_pseudo_fs(fs) { continuer }
+        si non tous et montage != "/" { continuer }
+        fixe mots = non_sûr { p comme Ptr[n64] }
+        fixe id = non_sûr { mots.lire_à(16) }
+        var dup = ❌
+        pour v dans vus { si v == id { dup = ✅; rompre } }
+        si dup { continuer }
+        fixe taille = non_sûr { mots.lire_à(2) }
+        fixe bs = si taille != 0 { taille } sinon { non_sûr { mots.lire_à(1) } }
+        fixe blocks = non_sûr { mots.lire_à(4) }
+        fixe disp = non_sûr { mots.lire_à(6) }
+        si bs == 0 ou blocks == 0 ou blocks > 0xffffffffffffffff / bs { continuer }
+        fixe total = blocks * bs
+        fixe used = si disp >= blocks { 0 } sinon { (blocks - disp) * bs }
+        var val = formater_capacite(used)
+        val.pousser(" / "); val.pousser(formater_capacite(total))
+        val.pousser(" (%{"); val.pousser(décimal(nb_pourcent(used, total))); val.pousser("})")
+        si afficher_fs { val.pousser(" - "); val.pousser(imprimable(fs)) }
+        vus.pousser(id)
+        out.pousser(DisqueEntree(montage: imprimable(montage), valeur: val))
+        si out.longueur() >= 32 { rompre }
+    }
+    out
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe log = nb_nombre_sysctl("hw.ncpu")
+    var mhz = nb_nombre_sysctl("machdep.cpu.frequency.current")
+    si mhz == 0 { mhz = nb_nombre_sysctl("dev.cpu.0.freq") }
+    fixe freq: n64 = si mhz > 0 et mhz < 100000 { mhz * 1000000 } sinon { 0 }
+    ((( Aucun sysctl portable pour les caches, le nombre de coeurs physiques
+        ou le CPUID : laisser les champs inconnus, pas de valeurs inventées. )))
+    CpuCacheInfo(physiques: 0, logiques: log, l1d: 0, l1i: 0, l2: 0, l3: 0, freq_hz: freq, famille: 0, modele: 0, flags: "")
+}
+
+((( ENVSYS_GETDICTIONARY : _IOWR('E', 0, struct plistref), LP64 deux mots.
+    La mémoire retournée par le noyau appartient à mmap, et est libérée par
+    munmap même si le dictionnaire n'est pas exploitable. )))
+
+fonc plat_batterie() : Chaîne {
+    fixe path = "/dev/sysmon".vers_cstr()
+    fixe fd = non_sûr { nb_open(path.comme_ptr(), 0x00400000) }
+    si fd < 0 { rendre "" }
+    var pref: [n64; 2] = [0; 2]
+    fixe rc = non_sûr { nb_ioctl(fd, 0xc0104500, pref.comme_ptr_mut().comme_adresse()) }
+    fixe _ = non_sûr { nb_close(fd) }
+    si rc != 0 ou pref[0] == 0 ou pref[1] == 0 { rendre "" }
+    fixe ptr = non_sûr { pref[0] comme Adresse }
+    var xml = ""
+    si pref[1] <= 4194304 { xml = nb_texte_borne(ptr, pref[1]) }
+    fixe _ = non_sûr { nb_munmap(ptr, pref[1]) }
+    nb_batterie_xml(xml)
+}
+
+((( DRM/KMS : interrogations uniquement (pas de modesetting). Les tailles
+    proviennent de CardRes=64, GetConnector=80, GetEncoder=20, Crtc=104,
+    ModeInfo=68 dans l'ancienne implémentation Zig. On lit les tableaux
+    seulement lorsque la taille renvoyée tient dans le tampon. )))
+@sans_évasion
+fonc nb_drm(fd: e32, code: n64, p: Adresse) : bool {
+    pour i dans 0..3 {
+        fixe err = non_sûr {
+            si nb_ioctl(fd, code, p) == 0 { 0 } sinon {
+                fixe e = nb_errno().lire()
+                si e > 0 { e } sinon { 5 }
+            }
+        }
+        si err == 0 { rendre ✅ }
+        si err != 4 et err != 35 { rendre ❌ }
+    }
+    ❌
+}
+
+fonc nb_drm_display(fd: e32) : Chaîne {
+    var res: [n64; 8] = [0; 8]
+    fixe resptr = res.comme_ptr_mut().comme_adresse()
+    si non nb_drm(fd, 0xc04064a0, resptr) { rendre "" }
+    fixe nconns = non_sûr { (resptr comme Ptr[n32]).lire_à(10) }
+    si nconns == 0 ou nconns > 256 { rendre "" }
+    var ids: [n32; 256] = [0; 256]
+    var res2: [n64; 8] = [0; 8]
+    res2[2] = ids.comme_ptr_mut().comme_adresse() comme n64
+    res2[5] = nconns comme n64
+    fixe res2ptr = res2.comme_ptr_mut().comme_adresse()
+    si non nb_drm(fd, 0xc04064a0, res2ptr) { rendre "" }
+    fixe n2 = non_sûr { (res2ptr comme Ptr[n32]).lire_à(10) }
+    si n2 > nconns { rendre "" }
+    pour i dans 0..(n2 comme n64) {
+        var conn: [n64; 10] = [0; 10]
+        conn[6] = ids[i] comme n64
+        fixe cp = conn.comme_ptr_mut().comme_adresse()
+        si non nb_drm(fd, 0xc05064a7, cp) { continuer }
+        fixe c = non_sûr { cp comme Ptr[n32] }
+        si non_sûr { c.lire_à(15) } != 1 { continuer }
+        fixe genre = non_sûr { c.lire_à(13) }
+        fixe encid = non_sûr { c.lire_à(11) }
+        si encid != 0 {
+            var enc: [n32; 5] = [0; 5]
+            enc[0] = encid
+            si nb_drm(fd, 0xc01464a6, enc.comme_ptr_mut().comme_adresse()) et enc[2] != 0 {
+                var crtc: [n64; 13] = [0; 13]
+                crtc[1] = (enc[2] comme n64) << 32
+                fixe p = crtc.comme_ptr_mut().comme_adresse()
+                si nb_drm(fd, 0xc06864a1, p) {
+                    si non_sûr { (p comme Ptr[n32]).lire_à(8) } != 0 {
+                        fixe txt = nb_mode_display(p.décaler_octets(36), genre)
+                        si non txt.est_vide() { rendre txt }
+                    }
+                }
+            }
+        }
+        ((( Mode préféré annoncé si le connecteur n'a pas de CRTC actif.
+            Ce mode n'est pas présenté comme la résolution active. )))
+        fixe nmodes = non_sûr { c.lire_à(8) }
+        si nmodes == 0 ou nmodes > 256 { continuer }
+        var modes: [n32; 4352] = [0; 4352]
+        var query: [n64; 10] = [0; 10]
+        query[1] = modes.comme_ptr_mut().comme_adresse() comme n64
+        query[4] = nmodes comme n64
+        query[6] = ids[i] comme n64
+        fixe q = query.comme_ptr_mut().comme_adresse()
+        si non nb_drm(fd, 0xc05064a7, q) { continuer }
+        fixe count = non_sûr { (q comme Ptr[n32]).lire_à(8) }
+        fixe connected = non_sûr { (q comme Ptr[n32]).lire_à(15) }
+        si count > nmodes ou count == 0 ou connected != 1 { continuer }
+        var selection: n64 = 0
+        pour j dans 0..(count comme n64) {
+            si (modes[j * 17 + 8] & 8) != 0 { selection = j; rompre }
+        }
+        fixe mp = modes.comme_ptr().comme_adresse().décaler_octets(selection * 68)
+        var txt = nb_mode_display(mp, genre)
+        si non txt.est_vide() { txt.pousser(" (advertised)"); rendre txt }
+    }
+    ""
+}
+
+fonc plat_affichage() : Chaîne {
+    pour i dans 0..8 {
+        var chemin = "/dev/dri/card"
+        chemin.pousser(décimal(i))
+        fixe path = chemin.vers_cstr()
+        fixe fd = non_sûr { nb_open(path.comme_ptr(), 0x00400000) }
+        si fd < 0 { continuer }
+        fixe res = nb_drm_display(fd)
+        fixe _ = non_sûr { nb_close(fd) }
+        si non res.est_vide() { rendre res }
+    }
+    ""
+}
