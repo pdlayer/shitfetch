@@ -1,0 +1,20 @@
+importer "detect.clr"
+
+fonc principal() : e64 {
+    si ob_gpu_ligne("vga0 at pci0 dev 2 function 0 \"QEMU Standard VGA\"") != "QEMU Standard VGA" { rendre 1 }
+    si ob_gpu_ligne("inteldrm0 at pci0 dev 2 function 0: Intel HD Graphics 520 (rev. 0x07)") != "Intel HD Graphics 520" { rendre 2 }
+    si non ob_gpu_ligne("cpu0: AMD Ryzen").est_vide() { rendre 3 }
+    fixe journal = "cpu0: Intel(R) Core(TM), 2500.00 MHz, 06-9e-0a\ncpu0: 32KB 64b/line 8-way D-cache, 32KB 64b/line 8-way I-cache, 256KB 64b/line 4-way L2 cache, 6MB 64b/line 12-way L3 cache\ncpu0: cpuid 1 edx=123<FPU,SSE2> ecx=1<SSE4.2,AES>\ncpu0: cpuid 7.0 ebx=123<AVX2>\ncpu0: smt 0, core 0, package 0, type P\ncpu1: smt 1, core 0, package 0, type P\ncpu2: smt 0, core 1, package 0, type P\ncpu3: smt 1, core 1, package 0, type P"
+    fixe info = ob_cpu_journal(journal, 4, 4, 2500000000)
+    si info.l1d != 32768 ou info.l1i != 32768 ou info.l2 != 262144 ou info.l3 != 6291456 { rendre 4 }
+    si info.physiques != 2 ou info.logiques != 4 ou info.freq_hz != 2500000000 { rendre 5 }
+    si info.famille != 6 ou info.modele != 0x9e ou non contient(info.flags, "avx2") { rendre 6 }
+    fixe partiel = ob_cpu_journal(journal, 4, 8, 0)
+    si partiel.physiques != 0 { rendre 7 }
+    si ob_cache_taille("18446744073709551615MB 64b/line") != 0 { rendre 8 }
+    si ob_cache_taille("junk 64b/line") != 0 { rendre 9 }
+    si ob_mib_format(1048576, 4194304, faux) != "1 MiB / 4 MiB (%{25})" { rendre 10 }
+    si ob_mib_format(1048576, 0, vrai) != "0 MiB / 0 MiB (%{0})" { rendre 11 }
+    afficher("openbsd detections ok")
+    0
+}

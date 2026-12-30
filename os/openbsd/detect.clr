@@ -1,0 +1,436 @@
+((( OpenBSD amd64 : sysctl, UVM, getmntinfo, journaux de démarrage,
+    APM et framebuffer wsdisplay. Toutes les consultations sont en lecture seule. )))
+
+importer "../../ansi.clr"
+importer "../../types.clr"
+importer "std/texte.clr"
+importer "std/nombres.clr"
+importer "std/dossier.clr"
+importer "std/identite.clr"
+importer "std/chemin.clr"
+importer "std/fichier.clr"
+importer "std/environnement.clr"
+
+const DET_CLOCK_MONO: e32 = 3
+const DET_AF_INET_OFF: n64 = 1
+
+externe "C" {
+    fonc ob_sysctl(mib: Ptr[e32], nombre: n32, sortie: Adresse, taille: PtrMut[n64], entrée: Ptr[n8], len: n64) : e32 comme "sysctl"
+    fonc ob_getmntinfo(sortie: PtrMut[Adresse], flags: e32) : e32 comme "getmntinfo"
+    fonc ob_open(nom: Ptr[n8], flags: e32) : e32 comme "open"
+    fonc ob_close(fd: e32) : e32 comme "close"
+    fonc ob_ioctl(fd: e32, demande: n64, sortie: Adresse) : e32 comme "ioctl"
+}
+
+forme DisqueEntree {
+    montage: Chaîne
+    valeur: Chaîne
+}
+
+forme CpuCacheInfo {
+    physiques: n64
+    logiques: n64
+    l1d: n64
+    l1i: n64
+    l2: n64
+    l3: n64
+    freq_hz: n64
+    famille: n64
+    modele: n64
+    flags: Chaîne
+}
+
+@sans_évasion
+fonc ob_sys(classe: e32, cle: e32, sortie: Adresse, mut taille: n64) : bool {
+    fixe mib: [e32; 2] = [classe, cle]
+    fixe cap = taille
+    fixe rc = non_sûr { ob_sysctl(mib.comme_ptr(), 2, sortie, PtrMut.depuis(mut taille), Ptr.nul(), 0) }
+    rc == 0 et taille <= cap
+}
+
+@sans_évasion
+fonc ob_texte_borne(base: Adresse, taille: n64) : Chaîne {
+    var out = Chaîne.nouvelle()
+    pour i dans 0..taille {
+        fixe b = non_sûr { (base.décaler_octets(i) comme Ptr[n8]).lire() }
+        si b == 0 { rompre }
+        out.pousser_octet(b)
+    }
+    rogner(imprimable(out))
+}
+
+@sans_évasion
+fonc ob_sys_texte(classe: e32, cle: e32) : Chaîne {
+    var buf: [n8; 512] = [0; 512]
+    var n = buf.longueur()
+    si non ob_sys(classe, cle, buf.comme_ptr_mut().comme_adresse(), mut n) { rendre "" }
+    ob_texte_borne(buf.comme_ptr().comme_adresse(), n)
+}
+
+@sans_évasion
+fonc ob_hw_int(cle: e32) : n64 {
+    var v: e32 = 0
+    var taille: n64 = 4
+    si non ob_sys(6, cle, PtrMut.depuis(mut v).comme_adresse(), mut taille) ou taille != 4 ou v <= 0 { rendre 0 }
+    v comme n64
+}
+
+@sans_évasion
+fonc plat_os_id() : Chaîne { "openbsd" }
+
+@sans_évasion
+fonc plat_os_joli() : Chaîne {
+    fixe rel = ob_sys_texte(1, 2)
+    var res = "OpenBSD"
+    si non rel.est_vide() { res.pousser(" "); res.pousser(rel) }
+    res
+}
+
+@sans_évasion
+fonc ob_hote_valide(s: Chaîne) : bool {
+    fixe t = minuscules_ascii(s)
+    non t.est_vide() et t != "to be filled by o.e.m." et t != "system product name" et t != "default string" et t != "not specified" et t != "none"
+}
+
+@sans_évasion
+fonc plat_hote() : Chaîne {
+    fixe vendeur = ob_sys_texte(6, 14)
+    fixe produit = ob_sys_texte(6, 15)
+    si ob_hote_valide(produit) {
+        si non ob_hote_valide(vendeur) ou commence_par(minuscules_ascii(produit), minuscules_ascii(vendeur)) { rendre produit }
+        var res = vendeur.cloner()
+        res.pousser(" "); res.pousser(produit)
+        rendre res
+    }
+    si ob_hote_valide(vendeur) { rendre vendeur }
+    fixe h = imprimable(systeme().hote)
+    si h.est_vide() { rendre "unknown" }
+    h
+}
+
+@sans_évasion
+fonc plat_init() : Chaîne { si existe("/etc/rc") { "rc" } sinon { "init" } }
+
+@sans_évasion
+fonc plat_dewm() : Chaîne {
+    fixe cur = imprimable(environnement("XDG_CURRENT_DESKTOP", ""))
+    si non cur.est_vide() { rendre cur }
+    imprimable(environnement("DESKTOP_SESSION", ""))
+}
+
+@sans_évasion
+fonc ob_mib_format(utilisé: n64, total: n64, swap: bool) : Chaîne {
+    si total == 0 {
+        si swap { rendre "0 MiB / 0 MiB (%{0})" }
+        rendre "unknown"
+    }
+    fixe u = si utilisé > total { total } sinon { utilisé }
+    var res = décimal(u / 1048576)
+    res.pousser(" MiB / "); res.pousser(décimal(total / 1048576))
+    res.pousser(" MiB (%{"); res.pousser(décimal((u comme f64 * 100.0 / total comme f64) comme n64)); res.pousser("})")
+    res
+}
+
+@sans_évasion
+fonc ob_mem_swap(swap: bool) : Chaîne {
+    ((( sys/uvm/uvmexp.h : CTL_VM=2, VM_UVMEXP=4. Préfixe public de 28 int.
+        Ne lire aucun compteur si sysctl échoue ou renvoie moins de 112 octets. )))
+    var buf: [e32; 256] = [0; 256]
+    var n: n64 = 1024
+    si non ob_sys(2, 4, buf.comme_ptr_mut().comme_adresse(), mut n) ou n < 112 { rendre "unknown" }
+    si buf[0] <= 0 { rendre "unknown" }
+    fixe ps = buf[0] comme n64
+    si swap {
+        si buf[26] < 0 ou buf[27] < 0 { rendre "unknown" }
+        rendre ob_mib_format((buf[27] comme n64) * ps, (buf[26] comme n64) * ps, vrai)
+    }
+    si buf[3] <= 0 ou buf[5] < 0 ou buf[7] < 0 ou buf[8] < 0 { rendre "unknown" }
+    fixe total = buf[3] comme n64
+    fixe used = (buf[5] comme n64) + (buf[7] comme n64) + (buf[8] comme n64)
+    ob_mib_format(used * ps, total * ps, faux)
+}
+
+@sans_évasion
+fonc plat_memoire() : Chaîne { ob_mem_swap(faux) }
+@sans_évasion
+fonc plat_swap() : Chaîne { ob_mem_swap(vrai) }
+
+fonc plat_paquets() : Chaîne {
+    fixe entrees = lister_dossier("/var/db/pkg") attraper _ { rendre "unknown" }
+    var n: n64 = 0
+    pour nom dans entrees {
+        si commence_par(nom, ".") { continuer }
+        si est_dossier(joindre_chemin("/var/db/pkg", nom)) { n += 1 }
+    }
+    var res = décimal(n)
+    res.pousser(" (pkg)")
+    res
+}
+
+@sans_évasion
+fonc ob_gpu_ligne(ligne: Chaîne) : Chaîne {
+    fixe s = rogner(ligne)
+    fixe prefixes: Liste[Chaîne] = ["vga", "inteldrm", "radeondrm", "amdgpu", "i915drmkms", "nouveau", "radeon", "genfb", "viogpu", "efifb"]
+    var reconnu = faux
+    pour p dans prefixes {
+        fixe n = p.longueur()
+        si commence_par(s, p) et s.longueur() > n {
+            fixe b = s.octet(n)
+            si b >= 48 et b <= 57 { reconnu = vrai; rompre }
+        }
+    }
+    si non reconnu ou (non contient(s, " at pci") et non contient(s, " at mainbus")) { rendre "" }
+    selon trouver(s, "\"") {
+        Présent(i) -> {
+            fixe suite = s.tranche(i + 1, s.longueur())
+            selon trouver(suite, "\"") {
+                Présent(j) -> rendre rogner(imprimable(suite.tranche(0, j)))
+                _ -> {}
+            }
+        }
+        _ -> {}
+    }
+    selon trouver(s, ":") {
+        Présent(i) -> {
+            var desc = rogner(s.tranche(i + 1, s.longueur()))
+            selon trouver(desc, " (") {
+                Présent(j) -> { desc = rogner(desc.tranche(0, j)) }
+                _ -> {}
+            }
+            rendre imprimable(desc)
+        }
+        _ -> {}
+    }
+    ""
+}
+
+fonc plat_gpus() : Liste[Chaîne] {
+    var out: Liste[Chaîne] = Liste.nouvelle()
+    fixe txt = lire_fichier("/var/run/dmesg.boot") attraper _ { rendre out }
+    pour ligne dans lignes(txt) {
+        fixe nom = ob_gpu_ligne(ligne)
+        si nom.est_vide() { continuer }
+        var vu = faux
+        pour v dans out.cloner() { si v == nom { vu = vrai; rompre } }
+        si non vu { out.pousser(nom) }
+        si out.longueur() >= 16 { rompre }
+    }
+    out
+}
+
+@sans_évasion
+fonc plat_gpu() : Chaîne {
+    fixe g = plat_gpus()
+    si g.est_vide() { rendre "unknown" }
+    g[0].cloner()
+}
+
+@sans_évasion
+fonc plat_affichage() : Chaîne {
+    ((( wsconsio.h : WSDISPLAYIO_GINFO _IOR('W',65,24), height,width,... .
+        OpenBSD 7.8 et antérieurs : ancienne structure 16 octets.
+        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC. Aucune activation. )))
+    fixe chemin = "/dev/ttyC0".vers_cstr()
+    fixe fd = non_sûr { ob_open(chemin.comme_ptr(), 0x18004) }
+    si fd < 0 { rendre "" }
+    var info: [n32; 6] = [0; 6]
+    var rc = non_sûr { ob_ioctl(fd, 0x40185741, info.comme_ptr_mut().comme_adresse()) }
+    si rc != 0 {
+        rc = non_sûr { ob_ioctl(fd, 0x40105741, info.comme_ptr_mut().comme_adresse()) }
+    }
+    fixe _ = non_sûr { ob_close(fd) }
+    si rc != 0 ou info[0] == 0 ou info[1] == 0 { rendre "" }
+    var res = décimal(info[1] comme n64)
+    res.pousser("x"); res.pousser(décimal(info[0] comme n64))
+    res
+}
+
+@sans_évasion
+fonc plat_batterie() : Chaîne {
+    ((( machine/apmvar.h : APM_IOC_GETPOWER _IOR('A',3,32). )))
+    fixe chemin = "/dev/apm".vers_cstr()
+    fixe fd = non_sûr { ob_open(chemin.comme_ptr(), 0x18004) }
+    si fd < 0 { rendre "" }
+    var buf: [n32; 8] = [0; 8]
+    fixe rc = non_sûr { ob_ioctl(fd, 0x40204103, buf.comme_ptr_mut().comme_adresse()) }
+    fixe _ = non_sûr { ob_close(fd) }
+    si rc != 0 { rendre "" }
+    fixe état = buf[0] & 255
+    fixe ac = (buf[0] >> 8) & 255
+    fixe pct = (buf[0] >> 16) & 255
+    si état >= 4 ou pct > 100 { rendre "" }
+    var res = "%{"
+    res.pousser(décimal(pct comme n64)); res.pousser("}")
+    si état == 3 { res.pousser(" (Charging)") }
+    sinon si ac == 1 {
+        si pct == 100 { res.pousser(" (AC, Full)") }
+        sinon { res.pousser(" (AC)") }
+    } sinon si ac == 0 { res.pousser(" (Discharging)") }
+    si buf[1] > 0 et buf[1] < 65535 {
+        res.pousser(" "); res.pousser(décimal(buf[1] comme n64)); res.pousser(" min")
+    }
+    res
+}
+
+@sans_évasion
+fonc ob_pseudo_fs(fs: Chaîne) : bool {
+    fs == "devfs" ou fs == "fdescfs" ou fs == "procfs" ou fs == "tmpfs" ou fs == "kernfs" ou fs == "ptyfs" ou fs == "nullfs" ou fs == "autofs" ou fs == "mfs" ou fs == "unionfs" ou fs == "proc"
+}
+
+fonc plat_disques(tous: bool, afficher_fs: bool) : Liste[DisqueEntree] {
+    var out: Liste[DisqueEntree] = Liste.nouvelle()
+    var ptr = Adresse.nulle()
+    ((( sys/mount.h : MNT_NOWAIT=2, struct statfs au pas LP64 de 568 octets.
+        Tableau statique libc valable jusqu'au prochain getmntinfo. )))
+    fixe n = non_sûr { ob_getmntinfo(PtrMut.depuis(mut ptr), 2) }
+    si n <= 0 ou ptr.est_nulle() { rendre out }
+    var vus: Liste[n64] = Liste.nouvelle()
+    pour i dans 0..(n comme n64) {
+        fixe st = ptr.décaler_octets(i * 568)
+        fixe fs = ob_texte_borne(st.décaler_octets(120), 16)
+        fixe mnt = ob_texte_borne(st.décaler_octets(136), 90)
+        si fs.est_vide() ou mnt.est_vide() ou ob_pseudo_fs(fs) { continuer }
+        si non tous et mnt != "/" { continuer }
+        fixe id = non_sûr { (st.décaler_octets(96) comme Ptr[n64]).lire() }
+        var vu = faux
+        pour j dans 0..vus.longueur() {
+            si vus[j] == id {
+                vu = vrai
+                si mnt.longueur() < out[j].montage.longueur() {
+                    fixe entrée = DisqueEntree(montage: mnt.cloner(), valeur: out[j].valeur.cloner())
+                    out[j] = entrée
+                }
+                rompre
+            }
+        }
+        si vu ou out.longueur() >= 32 { continuer }
+        fixe bs = non_sûr { (st.décaler_octets(4) comme Ptr[n32]).lire() } comme n64
+        fixe blocs = non_sûr { (st.décaler_octets(16) comme Ptr[n64]).lire() }
+        fixe dispo = non_sûr { (st.décaler_octets(32) comme Ptr[e64]).lire() }
+        si bs == 0 ou blocs == 0 ou blocs > 0xffffffffffffffff / bs { continuer }
+        fixe total = bs * blocs
+        fixe libre = si dispo > 0 { dispo comme n64 } sinon { 0 }
+        fixe utilisé = si libre >= blocs { 0 } sinon { blocs - libre }
+        fixe pct = (utilisé comme f64 * 100.0 / blocs comme f64) comme n64
+        var res = formater_capacite(utilisé * bs)
+        res.pousser(" / "); res.pousser(formater_capacite(total))
+        res.pousser(" (%{"); res.pousser(décimal(pct)); res.pousser("})")
+        si afficher_fs { res.pousser(" - "); res.pousser(fs) }
+        vus.pousser(id)
+        out.pousser(DisqueEntree(montage: mnt, valeur: res))
+    }
+    out
+}
+
+((( Les formats proviennent de amd64/amd64/cacheinfo.c et identcpu.c.
+    Les tailles publiées sont celles du CPU d'amorçage ; elles ne sont pas
+    multipliées arbitrairement par le nombre de cœurs. )))
+@sans_évasion
+fonc ob_cache_taille(segment: Chaîne) : n64 {
+    fixe champs = découper(rogner(segment), 32)
+    si champs.est_vide() { rendre 0 }
+    fixe mot = champs[0].cloner()
+    si mot.longueur() < 3 { rendre 0 }
+    fixe suffixe = mot.tranche(mot.longueur() - 2, mot.longueur())
+    fixe facteur: n64 = si suffixe == "KB" { 1024 } sinon si suffixe == "MB" { 1048576 } sinon { 0 }
+    si facteur == 0 { rendre 0 }
+    selon naturel(mot.tranche(0, mot.longueur() - 2)) {
+        Présent(n) -> { si n <= 0xffffffffffffffff / facteur { rendre n * facteur } }
+        _ -> {}
+    }
+    0
+}
+
+fonc ob_cpu_journal(txt: Chaîne, log: n64, trouvés: n64, freq: n64) : CpuCacheInfo {
+    var out = CpuCacheInfo(physiques: 0, logiques: log, l1d: 0, l1i: 0, l2: 0, l3: 0, freq_hz: freq, famille: 0, modele: 0, flags: "")
+    var coeurs: Liste[Chaîne] = Liste.nouvelle()
+    var cpus: Liste[n64] = Liste.nouvelle()
+    pour l dans lignes(txt) {
+        si non commence_par(l, "cpu") { continuer }
+        selon trouver(l, ": smt ") {
+            Présent(i) -> {
+                selon naturel(l.tranche(3, i)) {
+                    Présent(cpu) -> {
+                        fixe champs = découper(l.tranche(i + 2, l.longueur()), 32)
+                        si champs.longueur() >= 6 et champs[0] == "smt" et champs[2] == "core" et champs[4] == "package" {
+                            fixe core = champs[3].cloner()
+                            fixe pkg = champs[5].cloner()
+                            si finit_par(core, ",") et finit_par(pkg, ",") {
+                                fixe c = core.tranche(0, core.longueur() - 1)
+                                fixe p = pkg.tranche(0, pkg.longueur() - 1)
+                                selon naturel(c) {
+                                    Présent(_) -> {
+                                        selon naturel(p) {
+                                            Présent(_) -> {
+                                                var doublon = faux
+                                                pour v dans cpus.cloner() { si v == cpu { doublon = vrai; rompre } }
+                                                si non doublon {
+                                                    cpus.pousser(cpu)
+                                                    var cle = p.cloner()
+                                                    cle.pousser(":"); cle.pousser(c)
+                                                    var vu = faux
+                                                    pour v dans coeurs.cloner() { si v == cle { vu = vrai; rompre } }
+                                                    si non vu { coeurs.pousser(cle) }
+                                                }
+                                            }
+                                            _ -> {}
+                                        }
+                                    }
+                                    _ -> {}
+                                }
+                            }
+                        }
+                    }
+                    _ -> {}
+                }
+            }
+            _ -> {}
+        }
+        si non commence_par(l, "cpu0: ") { continuer }
+        fixe data = l.tranche(6, l.longueur())
+        si commence_par(data, "FPU,") ou commence_par(data, "cpuid ") {
+            out.flags.pousser(" ")
+            out.flags.pousser(minuscules_ascii(imprimable(data)))
+        }
+        pour morceau dans découper(data, 44) {
+            fixe s = rogner(morceau)
+            fixe taille = ob_cache_taille(s)
+            si taille > 0 {
+                si finit_par(s, " D-cache") { out.l1d = taille }
+                sinon si finit_par(s, " I-cache") { out.l1i = taille }
+                sinon si finit_par(s, " L2 cache") { out.l2 = taille }
+                sinon si finit_par(s, " L3 cache") { out.l3 = taille }
+            }
+            ((( Signature famille-modèle-stepping imprimée en hexadécimal. )))
+            fixe t = découper(s, 45)
+            si contient(data, " MHz,") et t.longueur() == 3 et t[0].longueur() == 2 et t[1].longueur() == 2 et t[2].longueur() == 2 {
+                selon hexadécimal(t[0]) {
+                    Présent(a) -> {
+                        selon hexadécimal(t[1]) {
+                            Présent(b) -> {
+                                selon hexadécimal(t[2]) {
+                                    Présent(step) -> { si step <= 15 { out.famille = a; out.modele = b } }
+                                    _ -> {}
+                                }
+                            }
+                            _ -> {}
+                        }
+                    }
+                    _ -> {}
+                }
+            }
+        }
+    }
+    si trouvés > 0 et cpus.longueur() == trouvés {
+        out.physiques = coeurs.longueur()
+    }
+    out.flags = rogner(out.flags.cloner())
+    out
+}
+
+fonc plat_cpu_caches() : CpuCacheInfo {
+    fixe log = ob_hw_int(25)
+    fixe freq = ob_hw_int(12) * 1000000
+    fixe txt = lire_fichier("/var/run/dmesg.boot") attraper _ { "" }
+    ob_cpu_journal(txt, log, ob_hw_int(21), freq)
+}
